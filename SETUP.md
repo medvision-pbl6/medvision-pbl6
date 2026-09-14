@@ -1,28 +1,32 @@
-# MedVision — local MVP setup
+# MedVision — Hướng dẫn cài đặt và chạy hệ thống (Local Setup)
 
-The active scope is the master MVP request archived in PROMPTS.md entry 9. Phase 01 is historical and complete. Read AGENTS.md, README.md, docs/02-TECH-STACK.md and docs/03-ARCHITECTURE.md before editing. Keep the approved framework versions.
+Dự án MedVision Web đã hoàn thành giai đoạn MVP. Vui lòng đọc kỹ `AGENTS.md`, `README.md`, `docs/02-TECH-STACK.md` và `docs/03-ARCHITECTURE.md` trước khi chỉnh sửa code. Vui lòng giữ nguyên các phiên bản framework đã được phê duyệt.
 
-## Prerequisites
+## 1. Yêu cầu hệ thống (Prerequisites)
 
-- Docker Desktop with Linux containers on Windows/macOS, or Docker Engine on Linux.
-- Git. Host Python/Node are unnecessary for the app; the optional Chrome smoke test needs Node24 and Chrome.
-- Ports 5432, 6379, 8000, 5173; optional pgAdmin 5050.
-- The verified Windows environment is Docker Client/Server 29.5.3, Compose 5.1.4, Desktop 4.78.0. Target versions remain separately documented in the stack guide.
+- **Docker Desktop** với Linux containers trên Windows/macOS, hoặc Docker Engine trên Linux.
+- **Git** (để clone và quản lý mã nguồn). Không cần cài đặt Python/NodeJS trực tiếp trên máy host vì mọi thứ đã chạy trong Docker. (Lưu ý: script test tự động bằng Chrome sẽ cần Node24 và trình duyệt Chrome).
+- Các port (cổng) cần được để trống trên máy: `5432` (Postgres), `6379` (Redis), `8000` (Backend), `5173` (Frontend), và `5050` (pgAdmin - tùy chọn).
 
-## Configure
+## 2. Cấu hình môi trường (Configure)
 
-From the directory containing compose.yml, copy .env.example only if .env does not exist:
+Từ thư mục gốc chứa file `compose.yml`, hãy copy file `.env.example` thành `.env` (chỉ làm nếu file `.env` chưa tồn tại):
 
+**Trên Windows (PowerShell):**
 ```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Linux/macOS: `test -f .env || cp .env.example .env`.
+**Trên Linux/macOS:**
+```bash
+test -f .env || cp .env.example .env
+```
 
-Set POSTGRES_PASSWORD and the matching DATABASE_URL, PGADMIN_DEFAULT_PASSWORD, a random AUTH_SECRET_KEY of at least 32 characters, and DEV_SEED_PASSWORD of at least 12 characters. Replace CHANGE_ME placeholders. Keep .env private and untracked. Changing environment passwords does not update an already initialized PostgreSQL volume.
+**Cập nhật các biến môi trường trong file `.env`:**
+- Thay đổi các giá trị `CHANGE_ME...` thành mật khẩu của riêng bạn: `POSTGRES_PASSWORD`, `PGADMIN_DEFAULT_PASSWORD`, `AUTH_SECRET_KEY` (chuỗi ngẫu nhiên ít nhất 32 ký tự), và `DEV_SEED_PASSWORD` (ít nhất 12 ký tự).
+- Lưu ý: File `.env` chứa mật khẩu nhạy cảm, tuyệt đối **không được commit lên Git**.
 
-Generate a secret in PowerShell without external packages:
-
+*Cách tạo `AUTH_SECRET_KEY` ngẫu nhiên an toàn bằng PowerShell:*
 ```powershell
 $secretBytes = New-Object byte[] 48
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -31,15 +35,9 @@ $rng.GetBytes($secretBytes)
 $rng.Dispose()
 ```
 
-Copy the generated value into AUTH_SECRET_KEY; do not paste it into Git or issue logs.
+## 3. Cách chạy hệ thống (Build and Start)
 
-Use APP_ENV=development, COOKIE_SECURE=false for local HTTP, and INTEGRATION_MODE=mock for the standalone demo. Mock outputs are visibly labeled and perform no medical inference/reasoning. Production rejects mock mode and requires secure cookies and a generated auth secret.
-
-DATABASE_URL and REDIS_URL use service hosts postgres/redis inside Compose. VITE_API_BASE_URL is the browser URL, normally http://localhost:8000. CORS_ORIGINS must include the actual frontend origin. If ports change, update these values together. CORS accepts CSV or JSON array.
-
-## Build and start
-
-Run each command only after the previous one succeeds:
+Chạy các lệnh dưới đây theo thứ tự (chỉ chạy lệnh tiếp theo khi lệnh trước đã thành công):
 
 ```bash
 docker version
@@ -51,47 +49,49 @@ docker compose exec -T backend python -m app.modules.auth.seed
 docker compose ps
 ```
 
-Wait for builds to finish. Backend automatically applies Alembic migrations under a PostgreSQL advisory lock. The explicit seed is development-only, idempotent, and never resets existing passwords.
+**Giải thích:**
+- Lệnh `up -d` sẽ khởi chạy toàn bộ Database (Postgres), Redis, Backend, Frontend, và Worker ở chế độ ngầm (background). Backend sẽ tự động chạy các file migrate database (Alembic) để khởi tạo cấu trúc bảng.
+- Lệnh `python -m app.modules.auth.seed` dùng để tạo các tài khoản mẫu (demo) để bạn test thử. Mật khẩu cho các tài khoản này chính là giá trị `DEV_SEED_PASSWORD` bạn đặt trong file `.env`.
 
-- Login: http://localhost:5173/login
-- Development status: http://localhost:5173/dev/status
-- Health/ready: http://localhost:8000/api/v1/health and /api/v1/ready
-- Swagger: http://localhost:8000/docs
-- Optional pgAdmin: `docker compose --profile tools up -d pgadmin`, http://localhost:5050. Use admin@example.com rather than a reserved .local email.
+**Các đường dẫn truy cập sau khi khởi động:**
+- **Đăng nhập (Frontend):** http://localhost:5173/login
+- **Trạng thái hệ thống:** http://localhost:5173/dev/status
+- **API Health/Ready:** http://localhost:8000/api/v1/health và /api/v1/ready
+- **Tài liệu API (Swagger):** http://localhost:8000/docs
+- **Quản lý Database (pgAdmin - Tùy chọn):** Chạy lệnh `docker compose --profile tools up -d pgadmin`, truy cập http://localhost:5050 (đăng nhập bằng `admin@example.com` và mật khẩu `PGADMIN_DEFAULT_PASSWORD` trong `.env`).
 
-Demo logins share the DEV_SEED_PASSWORD configured before seeding: staff@example.com, doctor@example.com, patient1@example.com, patient2@example.com, admin@example.com. Patient accounts are linked to DEMO-P001/DEMO-P002.
+**Các tài khoản đăng nhập mẫu (Demo Logins):**
+Tất cả dùng chung mật khẩu mà bạn đã cấu hình trong `DEV_SEED_PASSWORD`:
+- `staff@example.com` (Nhân viên - Dùng để thêm bệnh nhân, ảnh DICOM)
+- `doctor@example.com` (Bác sĩ - Dùng để đánh giá bệnh và viết báo cáo)
+- `patient1@example.com`, `patient2@example.com` (Bệnh nhân)
+- `admin@example.com` (Quản trị viên)
 
-## End-to-end demo
+## 4. Kịch bản chạy thử (End-to-end Demo)
 
-1. Staff: select a patient, create study, save clinical information/labs, optionally upload PDF documents.
-2. Upload original DICOM files, then Finish ingestion. Request AI analysis; poll results and provenance.
-3. Request Hermes assessment. If more data is requested, fill the listed clinical fields and resubmit.
-4. Doctor: open worklist, claim study, inspect original images and toggle AI/doctor overlays. Start review before adding image notes. Record ACCEPT/EDIT/REJECT and optional ADD findings. Complete review.
-5. Author and save the report, explicitly sign the saved revision, then explicitly release it.
-6. Linked patient: view their study and released report. Unsigned/unreleased versions and internal AI/Hermes/review data are not exposed.
-7. Admin: create/deactivate accounts, assign roles, inspect audit and job/provenance dashboard. To enable a new patient portal, create a PATIENT account, then staff links its email from the patient detail page. Existing patient links cannot be silently reassigned.
+1. **Staff (Nhân viên):** Đăng nhập -> Chọn/Tạo bệnh nhân (Patient) -> Tạo ca chụp (Study) -> Nhập dữ liệu lâm sàng/xét nghiệm.
+2. Bên trong ca chụp, tải lên file ảnh DICOM gốc -> Bấm *Finish ingestion* -> Bấm *Request AI analysis* (Gửi yêu cầu cho AI phân tích).
+3. Sau khi AI trả kết quả, bấm *Request Hermes assessment*. Nếu Hermes yêu cầu thêm thông tin, hãy điền vào các trường lâm sàng tương ứng rồi gửi lại. Trạng thái ca chụp sẽ chuyển sang **READY FOR REVIEW**.
+4. **Doctor (Bác sĩ):** Đăng xuất tài khoản Staff, đăng nhập bằng tài khoản Doctor. Vào mục *Worklist*, chọn ca chụp vừa tạo. Mở ảnh gốc bằng *DICOM Viewer*, bạn có thể bật tắt các hộp khoanh vùng của AI (màu xanh cyan) và tự vẽ ghi chú của bác sĩ (màu cam). Tiến hành đánh giá các phát hiện của AI (ACCEPT/EDIT/REJECT/ADD).
+5. Bác sĩ viết Báo cáo (Report), **Lưu bản nháp (Save)**, **Ký duyệt (Sign)**, và **Phát hành (Release)** cho bệnh nhân.
+6. **Patient (Bệnh nhân):** Đăng xuất và đăng nhập bằng tài khoản Bệnh nhân để xem các báo cáo đã được phát hành chính thức. Các dữ liệu đánh giá nội bộ của AI/Hermes sẽ được hệ thống ẩn đi hoàn toàn để bảo mật.
+7. **Admin (Quản trị viên):** Quản lý tài khoản, phân quyền, xem log hệ thống (Audit) và lịch sử trạng thái các luồng AI/Hermes.
 
-Signed content is immutable. An amendment creates a new report version with a reason; the previous released version remains available while the amendment is a draft. User access/role/password changes revoke all existing sessions.
+## 5. Xử lý Ảnh và Tài liệu (Images and documents)
 
-## Images and documents
+- Các file ảnh gốc tải lên được lưu trữ tại thư mục `./storage/dev` trên máy bạn. Tên file được hệ thống tự động đổi thành mã UUID để bảo mật danh tính bệnh nhân.
+- Dung lượng tải lên tối đa (MAX_UPLOAD_BYTES) mặc định là 64 MiB cho một ảnh.
+- Trình xem ảnh DICOM hỗ trợ thu phóng (zoom), di chuyển (pan), chỉnh độ tương phản (window center/width), đảo màu (invert/reset), và vẽ các hộp đánh dấu. (Lưu ý: Trình xem ảnh này chỉ phục vụ cho quá trình phát triển, chưa được cấp phép là thiết bị y tế chuẩn chẩn đoán).
 
-Original bytes remain unchanged under STORAGE_ROOT, mounted at ./storage/dev. Generated UUID keys prevent user filenames becoming filesystem paths. Keep database and storage backups together.
+## 6. Worker và Tích hợp bên thứ 3 (AI / Hermes)
 
-MAX_UPLOAD_BYTES defaults to 67108864 (64 MiB) per file and for the aggregate AI request. The initial DICOM decoder supports monochrome 8/16-bit native little-endian implicit/explicit VR, up to 4096×4096 pixels and 128 frames. Compressed/color DICOM is explicitly rejected (415). ZIP upload/extraction is not offered.
+- Hệ thống xử lý các luồng dữ liệu nặng (như gửi ảnh cho AI) ở chạy nền (background) thông qua Celery và Redis.
+- Dữ liệu hàng đợi (queue) được lưu bền vững vào PostgreSQL để tránh việc bị mất/rớt tác vụ nếu server bị sập đột ngột.
+- Hiện tại ở môi trường máy cá nhân (`INTEGRATION_MODE=mock`), AI và Hermes đang chạy dưới chế độ Giả lập (Mock). Hệ thống trả về kết quả giả lập và tự động gắn nhãn cảnh báo "Mock" rõ ràng để phân biệt với dữ liệu lâm sàng thực tế.
 
-Viewer supports series/frame navigation, window center/width, zoom, pan, invert/reset, cyan AI boxes and amber doctor notes. Pixel spacing is honored when provided. It is a development viewer, not a clinically validated diagnostic device.
+## 7. Kiểm tra tự động (Verification)
 
-Clinical PDF uploads require a PDF signature and download as attachments. This check is not malware scanning.
-
-## Worker and external integrations
-
-The worker uses the backend image and existing Celery/Redis. PostgreSQL job rows are the durable queue; Beat wakes consumers every five seconds. Row locks prevent duplicate consumption. A crash rolls back the active transaction, leaving the job available. AI retries are bounded to three recorded attempts. Hermes failures permit explicit retry or independent doctor review.
-
-Local worker source does not hot reload: `docker compose restart worker` after worker/adapter edits. Backend Uvicorn reloads; frontend Vite polls bind mounts every 250 ms on Windows.
-
-For real services, set INTEGRATION_MODE=http, AI_SERVICE_BASE_URL, HERMES_SERVICE_BASE_URL, INTEGRATION_API_TOKEN as required, and INTEGRATION_TIMEOUT_SECONDS (default 30). Restart backend and worker. Exact request/response contracts are in docs/09-INTEGRATION-CONTRACTS.md. Live service compatibility and clinical validation require those external services; no engines are implemented here.
-
-## Verification
+Nếu bạn là lập trình viên và muốn chạy kiểm tra lại mã nguồn:
 
 ```bash
 docker compose exec -T backend pytest
@@ -101,29 +101,20 @@ docker compose exec -T frontend npm run build
 docker compose exec -T frontend npm run typecheck
 docker compose exec -T frontend npm audit --omit=dev
 docker compose exec -T backend alembic current
-docker compose exec -T backend alembic upgrade head
-docker compose exec -T backend alembic current
-docker compose exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version();"'
-docker compose exec -T redis redis-cli ping
 ```
 
-For pgvector, run `SELECT extversion FROM pg_extension WHERE extname='vector';` in psql/pgAdmin.
+## 8. Tắt và Khởi động lại (Persistence & Troubleshooting)
 
-Tests create a unique medvision_test_* database, migrate it, and drop only that database. They never reset the development DB or volumes. Test credentials are synthetic.
-
-Optional browser smoke test from repo root: `node scripts/verify-mvp-browser.mjs`. Set CHROME_PATH if Chrome is not in the default Windows location. It reads local dev credentials without logging them and creates a clearly labeled synthetic study in the development database. It exercises actual Celery and role-specific UI. Browser profiles/screenshots go to the OS temporary directory.
-
-## Persistence and troubleshooting
-
+Khi không dùng nữa, bạn có thể tắt hệ thống bằng lệnh:
 ```bash
 docker compose down
+```
+Bật lại bằng:
+```bash
 docker compose up -d
 ```
+*(Dữ liệu trong Database và file tải lên của bạn sẽ KHÔNG bị mất sau khi chạy các lệnh trên).*
 
-Never use down -v to troubleshoot; named PostgreSQL/Redis volumes survive ordinary down/up. PostgreSQL18 data is mounted at /var/lib/postgresql. Files remain in ./storage/dev.
+Tuyệt đối **không** dùng lệnh `docker compose down -v` nếu bạn không muốn xóa sạch toàn bộ dữ liệu.
 
-If the Docker Linux named pipe is missing, start Docker Desktop, wait for docker version to return both client and server, then run compose up. Check service logs for failures. Never print full compose config into shared logs because it includes secrets.
-
-Backend uses standard deb.debian.org sources; no regional mirror or silent apt fallback. Frontend uses npm ci and the lockfile. Version changes to dependencies require documentation; targeted adm-zip/fflate security overrides are recorded in ADR-0007.
-
-This workspace was initialized without previous Git history. No commit was made because Git author identity is unset; configure your own user.name/user.email before committing. Existing staged foundation files and subsequent working-tree edits should be reviewed together. Never commit .env, storage data, node_modules or build caches.
+Nếu bạn gặp lỗi liên quan đến "Docker Linux named pipe" trên Windows, hãy chắc chắn Docker Desktop đã chạy và chuyển sang trạng thái xanh hoàn toàn (Engine running) trước khi gõ lệnh `compose up`.
