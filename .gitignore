@@ -1,0 +1,43 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+.eslintcache
+*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
+
+# IDE
+.vscode/
+.idea/
+
+# Storage
+storage/dev/*
+!storage/dev/README.md
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Local environment, database data and credentials
+.env.*
+!.env.example
+database/data/
+database/backups/
+*.dump
+*.pem
+*.key
+secrets/

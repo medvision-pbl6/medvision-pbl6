@@ -1,0 +1,110 @@
+import secrets
+from datetime import timedelta
+from uuid import uuid4
+
+import redis.asyncio as redis
+from fastapi import APIRouter, Request, Response
+from sqlalchemy import select, update
+
+from app.core.config import settings
+from app.core.errors import DomainError
+from app.db.base import utcnow
+from app.modules.audit.service import record
+from app.modules.auth.dependencies import CurrentActor, Db
+from app.modules.auth.models import AuthSession, User
+from app.modules.auth.repository import by_email, grants
+from app.modules.auth.schemas import LoginInput, TokenOutput, UserOutput
+from app.modules.auth.security import DUMMY_HASH, access_token, digest, verify_password
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+COOKIE = "medvision_refresh"
+
+
+def check_origin(request: Request) -> None:
+    if request.headers.get("origin") not in settings.CORS_ORIGINS:
+        raise DomainError("FORBIDDEN", "Request origin is not allowed", 403)
+
+
+async def user_output(db: Db, user: User) -> UserOutput:
+    roles, permissions = await grants(db, user.id)
+    return UserOutput(id=user.id, email=user.email, display_name=user.display_name,
+                      is_active=user.is_active, roles=roles, permissions=sorted(permissions))
+
+
+async def issue(db: Db, user: User, response: Response, family_id=None) -> TokenOutput:
+    token = secrets.token_urlsafe(48)
+    session = AuthSession(user_id=user.id, family_id=family_id or uuid4(),
+                          refresh_digest=digest(token),
+                          expires_at=utcnow() + timedelta(days=settings.REFRESH_TOKEN_DAYS))
+    db.add(session)
+    await db.flush()
+    encoded = access_token(user.id, session.id)
+    response.set_cookie(COOKIE, token, httponly=True, secure=settings.COOKIE_SECURE,
+                        samesite="strict", path="/api/v1/auth",
+                        max_age=settings.REFRESH_TOKEN_DAYS * 86400)
+    return TokenOutput(access_token=encoded, user=await user_output(db, user))
+
+
+@router.post("/login", response_model=TokenOutput)
+async def login(payload: LoginInput, request: Request, response: Response, db: Db) -> TokenOutput:
+    check_origin(request)
+    identity = digest(payload.email + ":" + (request.client.host if request.client else "unknown"))
+    try:
+        async with redis.from_url(settings.REDIS_URL) as cache:
+            attempts = await cache.eval(
+                "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],900) end; return n",
+                1, f"login:{identity}")
+    except redis.RedisError:
+        raise DomainError("UNAVAILABLE", "Sign-in is temporarily unavailable", 503) from None
+    if int(attempts) > 10:
+        raise DomainError("RATE_LIMITED", "Too many sign-in attempts; try later", 429)
+    user = await by_email(db, payload.email)
+    valid = await verify_password(payload.password, user.password_hash if user else DUMMY_HASH)
+    if not valid or user is None or not user.is_active:
+        record(db, None, "login.failed", "auth", request=request)
+        await db.commit()
+        raise DomainError("INVALID_CREDENTIALS", "Invalid email or password", 401)
+    result = await issue(db, user, response)
+    record(db, user.id, "login", "user", user.id, request=request)
+    await db.commit()
+    return result
+
+
+@router.post("/refresh", response_model=TokenOutput)
+async def refresh(request: Request, response: Response, db: Db) -> TokenOutput:
+    check_origin(request)
+    token = request.cookies.get(COOKIE, "")
+    session = await db.scalar(select(AuthSession).where(AuthSession.refresh_digest == digest(token)).with_for_update())
+    if session is None:
+        raise DomainError("UNAUTHENTICATED", "Please sign in", 401)
+    if session.revoked_at is not None:
+        await db.execute(update(AuthSession).where(AuthSession.family_id == session.family_id)
+                         .values(revoked_at=utcnow()))
+        await db.commit()
+        raise DomainError("UNAUTHENTICATED", "Refresh token was already used", 401)
+    user = await db.get(User, session.user_id)
+    if user is None or not user.is_active or session.expires_at <= utcnow():
+        raise DomainError("UNAUTHENTICATED", "Please sign in", 401)
+    session.revoked_at = utcnow()
+    result = await issue(db, user, response, session.family_id)
+    record(db, user.id, "refresh", "auth", session.id, request=request)
+    await db.commit()
+    return result
+
+
+@router.post("/logout", status_code=204)
+async def logout(request: Request, response: Response, db: Db) -> None:
+    check_origin(request)
+    session = await db.scalar(select(AuthSession).where(
+        AuthSession.refresh_digest == digest(request.cookies.get(COOKIE, ""))))
+    if session:
+        await db.execute(update(AuthSession).where(AuthSession.family_id == session.family_id).values(revoked_at=utcnow()))
+        record(db, session.user_id, "logout", "auth", session.id, request=request)
+        await db.commit()
+    response.delete_cookie(COOKIE, path="/api/v1/auth", secure=settings.COOKIE_SECURE,
+                           httponly=True, samesite="strict")
+
+
+@router.get("/me", response_model=UserOutput)
+async def me(actor: CurrentActor, db: Db) -> UserOutput:
+    return await user_output(db, actor.user)

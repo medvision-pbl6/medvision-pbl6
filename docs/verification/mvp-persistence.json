@@ -1,0 +1,29 @@
+{
+  "before": {
+    "users": 5,
+    "patients": 2,
+    "studies": 6,
+    "ai_results": 2,
+    "doctor_review_items": 2,
+    "reports": 1,
+    "report_versions": 1,
+    "reports_digest": "c9af72488b273a85c52386e7ed5812cd15eb1978e02af202bc8f797825e773d5",
+    "verified_original_files": 6,
+    "postgres_version": "PostgreSQL 18.6 (Debian 18.6-1.pgdg12+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+    "pgvector": "0.8.6"
+  },
+  "after": {
+    "users": 5,
+    "patients": 2,
+    "studies": 6,
+    "ai_results": 2,
+    "doctor_review_items": 2,
+    "reports": 1,
+    "report_versions": 1,
+    "reports_digest": "c9af72488b273a85c52386e7ed5812cd15eb1978e02af202bc8f797825e773d5",
+    "verified_original_files": 6,
+    "postgres_version": "PostgreSQL 18.6 (Debian 18.6-1.pgdg12+2) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+    "pgvector": "0.8.6"
+  },
+  "status": "PASS"
+}

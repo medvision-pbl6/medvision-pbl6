@@ -1,0 +1,13 @@
+[tool.mypy]
+plugins = ["pydantic.mypy"]
+
+[tool.ruff]
+target-version = "py313"
+
+[tool.ruff.lint]
+# Windows Docker bind mounts expose Python source files as executable.
+extend-ignore = ["EXE002"]
+
+[tool.ruff.lint.per-file-ignores]
+# Preserve the existing migration verbatim, per AGENTS.md.
+"alembic/versions/0001_enable_pgvector.py" = ["UP007", "UP035"]

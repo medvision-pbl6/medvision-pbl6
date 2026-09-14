@@ -1,0 +1,111 @@
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import func, or_, select
+
+from app.core.errors import DomainError
+from app.modules.audit.service import record
+from app.modules.auth.dependencies import Actor, Db, require
+from app.modules.auth.models import User
+from app.modules.auth.repository import grants
+from app.modules.patients.models import MedicalHistory, Medication, Patient
+from app.modules.patients.schemas import (
+    HistoryInput,
+    MedicationInput,
+    PatientInput,
+    PatientUpdate,
+)
+from app.repositories.common import get_row, serialize
+
+router = APIRouter(prefix="/patients", tags=["patients"])
+Reader = Annotated[Actor, Depends(require("patients.read"))]
+Writer = Annotated[Actor, Depends(require("patients.write"))]
+
+
+@router.get("")
+async def patients(db: Db, actor: Reader, q: str = Query("", max_length=100),
+                   page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
+    where = or_(Patient.full_name.ilike(f"%{q}%"), Patient.code.ilike(f"%{q}%"))
+    total = await db.scalar(select(func.count()).select_from(Patient).where(where))
+    rows = await db.scalars(select(Patient).where(where).order_by(Patient.created_at.desc())
+                            .offset((page - 1) * page_size).limit(page_size))
+    return {"items": [serialize(r) for r in rows], "total": total, "page": page, "page_size": page_size}
+
+
+@router.post("", status_code=201)
+async def create_patient(payload: PatientInput, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
+    if payload.user_id:
+        user = await get_row(db, User, payload.user_id)
+        roles, _ = await grants(db, user.id)
+        if "PATIENT" not in roles or not user.is_active:
+            raise DomainError("INVALID_PORTAL_USER", "Portal user must be an active patient", 422)
+    patient = Patient(code="P-" + uuid4().hex[:12].upper(), **payload.model_dump())
+    db.add(patient)
+    await db.flush()
+    record(db, actor.id, "patient.create", "patient", patient.id, request=request)
+    await db.commit()
+    return serialize(patient)
+
+
+@router.get("/{patient_id}")
+async def patient_detail(patient_id: UUID, db: Db, actor: Reader) -> dict[str, Any]:
+    patient = await get_row(db, Patient, patient_id)
+    result = serialize(patient)
+    result["medical_history"] = [serialize(r) for r in await db.scalars(select(MedicalHistory).where(
+        MedicalHistory.patient_id == patient_id, MedicalHistory.is_active))]
+    result["medications"] = [serialize(r) for r in await db.scalars(select(Medication).where(
+        Medication.patient_id == patient_id, Medication.is_active))]
+    return result
+
+
+@router.patch("/{patient_id}")
+async def update_patient(patient_id: UUID, payload: PatientUpdate, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
+    patient = await get_row(db, Patient, patient_id, lock=True)
+    for key, value in payload.model_dump().items():
+        setattr(patient, key, value)
+    record(db, actor.id, "patient.update", "patient", patient.id, request=request)
+    await db.commit()
+    return serialize(patient)
+
+
+@router.post("/{patient_id}/history", status_code=201)
+async def add_history(patient_id: UUID, payload: HistoryInput, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
+    await get_row(db, Patient, patient_id)
+    row = MedicalHistory(patient_id=patient_id, description=payload.description)
+    db.add(row)
+    await db.flush()
+    record(db, actor.id, "patient.history", "patient", patient_id, request=request)
+    await db.commit()
+    return serialize(row)
+
+
+@router.post("/{patient_id}/medications", status_code=201)
+async def add_medication(patient_id: UUID, payload: MedicationInput, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
+    await get_row(db, Patient, patient_id)
+    row = Medication(patient_id=patient_id, **payload.model_dump())
+    db.add(row)
+    await db.flush()
+    record(db, actor.id, "patient.medication", "patient", patient_id, request=request)
+    await db.commit()
+    return serialize(row)
+
+class PortalLinkInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(min_length=3, max_length=254)
+
+
+@router.post("/{patient_id}/portal-account")
+async def link_portal(patient_id: UUID, payload: PortalLinkInput, request: Request,
+                      db: Db, actor: Writer) -> dict[str, Any]:
+    patient = await get_row(db, Patient, patient_id, lock=True)
+    if patient.user_id is not None:
+        raise DomainError("ALREADY_LINKED", "Patient already has a portal account")
+    user = await db.scalar(select(User).where(User.email == payload.email.strip().lower()).with_for_update())
+    if user is None or not user.is_active or "PATIENT" not in (await grants(db, user.id))[0]:
+        raise DomainError("INVALID_PORTAL_USER", "An active PATIENT account with this email is required", 422)
+    patient.user_id = user.id
+    record(db, actor.id, "patient.portal.link", "patient", patient.id, request=request)
+    await db.commit()
+    return serialize(patient)
