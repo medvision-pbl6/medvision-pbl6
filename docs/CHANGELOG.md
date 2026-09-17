@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-09-17 — Final Functional Web Handoff
+
+The functional Web MVP is complete. All roles (Admin, Staff, Doctor, Patient) are fully functional and browser-verified.
+Admin UI additions include multi-role user management, permissions grid, AI job tracking, and immutable audit logs.
+UX issues related to unsaved form state, empty states (using DataTable), and pagination search on large data were resolved.
+
+Verification: Full browser end-to-end (E2E) workflow passed (Staff -> AI -> Hermes -> Doctor Review -> Patient -> Admin Audit).
+All backend tests (pytest), type checks (mypy), and linter (ruff) passed.
+All frontend checks (tsc, vite build) passed.
+Security audit: `npm audit` and `npm audit --omit=dev` reported 0 vulnerabilities.
+Database migrations are up to date and correct.
+
 ## 2026-09-14 — MVP milestones B–G verified
 
 The end-to-end development MVP is functional. Added patient/study/clinical/lab/PDF flows; original DICOM storage and a Cornerstone viewer; typed external HTTP and development mock AI/Hermes adapters; durable Celery consumption; immutable provenance; independent doctor review and image notes; revision-aware reports/sign/release; patient ownership checks; users/roles/audit/dashboard.

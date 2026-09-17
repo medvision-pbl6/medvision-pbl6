@@ -159,7 +159,7 @@ async def process_hermes(db: AsyncSession) -> bool:
             db.add(assessment)
             await db.flush()
             for evidence in output.evidence:
-                row = HermesEvidence(assessment_id=assessment.id, description=evidence.description)
+                row = HermesEvidence(assessment_id=assessment.id, description=evidence.description, category=evidence.category)
                 db.add(row)
                 await db.flush()
                 for citation in evidence.citations:

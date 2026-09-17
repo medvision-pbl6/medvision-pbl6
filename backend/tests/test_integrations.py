@@ -31,6 +31,19 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
     monkeypatch.setattr(imaging_routes, "storage", local)
     monkeypatch.setattr(tasks, "storage", local)
     monkeypatch.setattr(settings, "INTEGRATION_MODE", "mock")
+    from app.integrations.contracts import Evidence
+    from app.integrations.hermes.client import DevelopmentHermesAdapter
+
+    class CategorizedHermes(DevelopmentHermesAdapter):
+        async def assess(self, payload, key):
+            response = await super().assess(payload, key)
+            response.evidence.extend([
+                Evidence(category="SUPPORTING", description="Synthetic supporting evidence"),
+                Evidence(category="CONTRADICTING", description="Synthetic contradicting evidence"),
+            ])
+            return response
+
+    monkeypatch.setattr(tasks, "get_hermes_adapter", CategorizedHermes)
     staff = login(client)
     patient = next(p for p in client.get("/api/v1/patients", headers=staff).json()["items"] if p["code"] == "DEMO-P001")
     study = client.post("/api/v1/studies", headers=staff, json={
@@ -48,6 +61,12 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
     consume(test_database_url)
     ai = client.get(prefix + "/ai", headers=staff).json()
     assert ai["jobs"][0]["status"] == "COMPLETED", ai
+    admin = login(client, "admin")
+    jobs = client.get("/api/v1/admin/ai-jobs?status=COMPLETED", headers=admin).json()
+    assert any(row["id"] == job.json()["id"] for row in jobs["items"])
+    detail = client.get("/api/v1/admin/ai-jobs/" + job.json()["id"], headers=admin).json()
+    assert detail["runs"][0]["attempt"] == 1 and detail["runs"][0]["status"] == "COMPLETED"
+    assert client.get("/api/v1/admin/ai-jobs?q=nonexistent-study", headers=admin).json()["total"] == 0
     result = ai["results"][0]
     assert result["is_mock"] and result["model"]["version"] == "mock-1"
     assert result["findings"][0]["localizations"][0]["instance_id"] == uploaded.json()["id"]
@@ -61,6 +80,7 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
     assert client.get(prefix, headers=staff).json()["status"] == "READY_FOR_REVIEW"
     hermes = client.get(prefix + "/hermes", headers=staff).json()["assessments"]
     assert len(hermes) == 2 and all(row["is_mock"] for row in hermes)
+    assert {e["category"] for e in hermes[0]["evidence"]} == {"UNSPECIFIED", "SUPPORTING", "CONTRADICTING"}
     assert client.get(prefix + "/ai", headers=staff).json()["results"][0] == result
     patient_headers = login(client, "patient1")
     assert client.get(prefix + "/ai", headers=patient_headers).status_code == 403
@@ -95,6 +115,8 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
     assert report.status_code == 201, report.text
     version = report.json()
     report_url = f"/api/v1/reports/{version['id']}"
+    released_url = f"/api/v1/reports/released/{version['id']}"
+    assert client.get(released_url, headers=patient_headers).status_code == 404
     assert client.get(prefix + "/reports", headers=patient_headers).json()["versions"] == []
     assert client.post(report_url + "/release", headers=doctor, json={
         "confirmed": True, "revision": 1,
@@ -117,7 +139,14 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
     }).status_code == 200
     versions = client.get(prefix + "/reports", headers=patient_headers).json()["versions"]
     assert len(versions) == 1 and versions[0]["content"] == version["content"]
+    released = client.get("/api/v1/reports/released", headers=patient_headers)
+    assert released.status_code == 200, released.text
+    assert any(row["id"] == version["id"] for row in released.json()["items"])
+    assert client.get(released_url, headers=patient_headers).json()["content"] == version["content"]
+    assert client.get("/api/v1/reports/released", headers=staff).status_code == 403
     other = login(client, "patient2")
+    assert client.get(released_url, headers=other).status_code == 404
+    assert all(row["id"] != version["id"] for row in client.get("/api/v1/reports/released", headers=other).json()["items"])
     assert client.get(prefix + "/reports", headers=other).status_code == 404
     amendment = client.post(prefix + "/reports", headers=doctor, json={
         "content": "Synthetic amended report", "amendment_reason": "Synthetic correction",

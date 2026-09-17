@@ -41,6 +41,7 @@ class Citation(Contract):
 
 
 class Evidence(Contract):
+    category: Literal["SUPPORTING", "CONTRADICTING", "UNSPECIFIED"] = "UNSPECIFIED"
     description: str = Field(max_length=10000)
     citations: list[Citation] = Field(default_factory=list, max_length=30)
 

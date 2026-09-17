@@ -4,8 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { signIn } from '../../services/api/client'
 
-export const roleHome = (roles: string[]) => roles.includes('DOCTOR') ? '/doctor/worklist'
-  : roles.includes('STAFF') ? '/staff/patients' : roles.includes('ADMIN') ? '/admin/dashboard' : '/patient/dashboard'
+export const roleHome = (roles: string[]) => roles.includes('DOCTOR') ? '/doctor/dashboard'
+  : roles.includes('STAFF') ? '/staff/dashboard' : roles.includes('ADMIN') ? '/admin/dashboard' : '/patient/dashboard'
 
 export function LoginPage() {
   const [email, setEmail] = useState('')

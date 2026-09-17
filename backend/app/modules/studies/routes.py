@@ -28,13 +28,13 @@ class StudyInput(BaseModel):
 
 @router.get("")
 async def list_studies(db: Db, actor: CurrentActor, q: str = Query("", max_length=100),
-                       status: str | None = None, priority: str | None = None,
+                       own: bool = False, status: str | None = None, priority: str | None = None,
                        patient_id: UUID | None = None, from_date: date | None = None,
                        to_date: date | None = None, page: int = Query(1, ge=1),
                        page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
     statement = select(Study, Patient.full_name).join(Patient, Patient.id == Study.patient_id)
     conditions = [or_(Study.code.ilike(f"%{q}%"), Patient.full_name.ilike(f"%{q}%"))]
-    if "studies.read" not in actor.permissions:
+    if own or "studies.read" not in actor.permissions:
         if "studies.read-own" not in actor.permissions:
             raise DomainError("FORBIDDEN", "Study access is not permitted", 403)
         conditions.append(Patient.user_id == actor.id)
@@ -71,9 +71,11 @@ async def create_study(payload: StudyInput, request: Request, db: Db, actor: Wri
 
 
 @router.get("/{study_id}")
-async def study_detail(study_id: UUID, db: Db, actor: CurrentActor) -> dict[str, Any]:
+async def study_detail(study_id: UUID, db: Db, actor: CurrentActor, own: bool = False) -> dict[str, Any]:
     study = await accessible_study(db, study_id, actor)
     patient = await get_row(db, Patient, study.patient_id)
+    if own and patient.user_id != actor.id:
+        raise DomainError("NOT_FOUND", "Study not found", 404)
     return {**serialize(study), "patient_name": patient.full_name}
 
 

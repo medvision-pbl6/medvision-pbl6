@@ -18,7 +18,7 @@ await send('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceSc
 await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');
 await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[type=email]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
 await evaluate('document.querySelector("button[type=submit]").click()');
-await until(()=>evaluate('location.pathname==="/staff/patients"'),'UI login');
+await until(()=>evaluate('location.pathname==="/staff/dashboard"'),'UI login');
 console.log('UI_LOGIN PASS');
 const study=await evaluate('(async()=>{const {api}=await import("/src/services/api/client.ts");const patients=await api("/patients");const study=await api("/studies",{method:"POST",body:JSON.stringify({patient_id:patients.items.find(p=>p.code==="DEMO-P001").id,description:"Synthetic browser verification"})});await api("/studies/"+study.id+"/clinical",{method:"PUT",body:JSON.stringify({chief_complaint:"Synthetic browser symptom"})});const bytes=Uint8Array.from(atob('+JSON.stringify(raw)+'),c=>c.charCodeAt(0));await api("/studies/"+study.id+"/dicom",{method:"POST",headers:{"Content-Type":"application/dicom"},body:new Blob([bytes])});return study.id})()');
 console.log('SYNTHETIC_STUDY',study);

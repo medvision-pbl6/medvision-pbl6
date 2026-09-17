@@ -69,3 +69,8 @@ Canonical Pydantic schemas: backend/app/integrations/contracts.py. Extra respons
 Queue API: POST /studies/{id}/ai-jobs with {idempotency_key}; GET /studies/{id}/ai. Hermes: POST /studies/{id}/hermes-runs; GET /studies/{id}/hermes. Doctor fallback: POST /studies/{id}/review-without-hermes after AI completion. Results, reviews and reports remain separate records.
 
 The consumer holds a database transaction/row lock while processing one job. This intentionally simple MVP approach is crash-safe, but slow calls temporarily serialize mutations on that study. Processing transitions become visible together at commit. AI retry is three attempts; Hermes retry is explicit. Beat is one singleton process embedded in the development worker; use an independent singleton scheduler for a production topology.
+
+
+## Hermes evidence categories (2026-09-17)
+
+Each evidence item accepts optional category SUPPORTING, CONTRADICTING or UNSPECIFIED. Omitted values and historical rows remain UNSPECIFIED. The Web app persists the service-supplied category and displays it without inferring medical support or contradiction. Citations remain supplied by the external service. Missing-data requests remain separate. Migration 0004 adds the category without changing existing immutable records.

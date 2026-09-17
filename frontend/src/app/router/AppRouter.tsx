@@ -1,4 +1,9 @@
-import { AdminDashboard, UsersPage, RolesPage, AuditPage } from '../../features/admin/AdminPages'
+import { AIJobsPage } from '../../features/admin/AIJobsPage'
+import { ReleasedReportsPage } from '../../features/reports/ReleasedReportsPage'
+import { ReportDetailPage } from '../../features/reports/ReportDetailPage'
+import { StudySetupPage } from '../../features/studies/StudySetupPage'
+import { DashboardPage } from '../../features/dashboard/DashboardPage'
+import { AdminDashboard, UsersPage, AccessPage, AuditPage } from '../../features/admin/AdminPages'
 import { lazy, Suspense } from 'react'
 const ViewerPage = lazy(() => import('../../features/imaging/ViewerPage'))
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
@@ -19,14 +24,21 @@ export const AppRouter = () => <BrowserRouter><Routes>
   <Route element={<Workspace />}>
     <Route path="/admin/dashboard" element={<AdminDashboard />} />
     <Route path="/admin/users" element={<UsersPage />} />
-    <Route path="/admin/roles" element={<RolesPage />} />
+    <Route path="/admin/roles" element={<AccessPage />} />
+    <Route path="/admin/permissions" element={<AccessPage permissions />} />
+    <Route path="/admin/ai-jobs" element={<AIJobsPage />} />
     <Route path="/admin/audit" element={<AuditPage />} />
+    <Route path="/staff/dashboard" element={<DashboardPage />} />
+    <Route path="/doctor/dashboard" element={<DashboardPage />} />
     <Route path="/staff/patients" element={<PatientsPage />} />
     <Route path="/staff/patients/:id" element={<PatientDetailPage />} />
+    <Route path="/staff/studies/:id/setup" element={<StudySetupPage />} />
     <Route path="/staff/studies/new" element={<NewStudyPage />} />
     <Route path="/staff/studies" element={<StudyListPage />} />
     <Route path="/doctor/worklist" element={<StudyListPage worklist />} />
-    <Route path="/patient/dashboard" element={<StudyListPage />} />
+    <Route path="/patient/dashboard" element={<DashboardPage />} />
+    <Route path="/patient/reports" element={<ReleasedReportsPage />} />
+    <Route path="/patient/reports/:id" element={<ReportDetailPage />} />
     <Route path="/patient/studies" element={<StudyListPage />} />
     {['staff','doctor','patient'].map(role => <Route key={role} path={'/' + role + '/studies/:id'} element={<StudyDetailPage />} />)}
     {['staff','doctor'].map(role => <Route key={role + '-viewer'} path={'/' + role + '/studies/:id/viewer'} element={<Suspense fallback={<div>Loading viewer…</div>}><ViewerPage /></Suspense>} />)}

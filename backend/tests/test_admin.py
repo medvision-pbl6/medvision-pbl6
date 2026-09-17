@@ -9,7 +9,13 @@ def test_admin_lifecycle_revokes_sessions_and_audit_is_restricted(client: TestCl
     staff = login(client)
     assert client.get("/api/v1/admin/users", headers=staff).status_code == 403
     assert client.get("/api/v1/admin/audit", headers=staff).status_code == 403
+    assert client.get("/api/v1/admin/permissions", headers=staff).status_code == 403
+    assert client.get("/api/v1/admin/ai-jobs", headers=staff).status_code == 403
     admin = login(client, "admin")
+    permissions = client.get("/api/v1/admin/permissions", headers=admin).json()
+    assert any(p["code"] == "reports.read-own" and "PATIENT" in p["roles"] for p in permissions)
+    assert client.get("/api/v1/admin/ai-jobs?status=INVALID", headers=admin).status_code == 422
+    assert client.get("/api/v1/admin/ai-jobs/" + str(uuid4()), headers=admin).status_code == 404
     me = client.get("/api/v1/auth/me", headers=admin).json()
     assert client.patch("/api/v1/admin/users/" + me["id"], headers=admin, json={
         "display_name": me["display_name"], "is_active": False, "roles": ["ADMIN"],
@@ -56,4 +62,6 @@ def test_admin_lifecycle_revokes_sessions_and_audit_is_restricted(client: TestCl
         "patient_id": other_patient["id"], "description": "Synthetic ownership test",
     }).json()
     assert client.get(f"/api/v1/studies/{other_study['id']}", headers=combined).status_code == 200
+    assert client.get(f"/api/v1/studies/{other_study['id']}?own=true", headers=combined).status_code == 404
+    assert all(row["patient_id"] == patient["id"] for row in client.get("/api/v1/studies?own=true", headers=combined).json()["items"])
     assert client.get(f"/api/v1/studies/{other_study['id']}/reports", headers=combined).status_code == 404

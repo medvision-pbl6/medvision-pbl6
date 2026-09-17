@@ -1,14 +1,16 @@
+from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from app.core.errors import DomainError
 from app.db.base import utcnow
 from app.modules.audit.service import record
 from app.modules.auth.dependencies import Actor, CurrentActor, Db, require
+from app.modules.auth.models import User
 from app.modules.doctor_review.routes import assigned
 from app.modules.patients.models import Patient
 from app.modules.reports.models import Report, ReportVersion
@@ -35,9 +37,9 @@ class ConfirmInput(BaseModel):
 
 
 @router.get("/studies/{study_id}/reports")
-async def reports(study_id: UUID, request: Request, db: Db, actor: CurrentActor) -> dict[str, Any]:
+async def reports(study_id: UUID, request: Request, db: Db, actor: CurrentActor, own: bool = False) -> dict[str, Any]:
     await accessible_study(db, study_id, actor)
-    internal = "reports.write" in actor.permissions
+    internal = "reports.write" in actor.permissions and not own
     if not internal and "reports.read-own" not in actor.permissions:
         raise DomainError("FORBIDDEN", "Reports are restricted to doctors and the patient", 403)
     if not internal:
@@ -133,3 +135,48 @@ async def release(version_id: UUID, payload: ConfirmInput, request: Request, db:
         record(db, actor.id, "report.release", "report_version", version.id, study.id, request)
         await db.commit()
     return serialize(version)
+
+PatientReader = Annotated[Actor, Depends(require("reports.read-own"))]
+
+
+def released_query(actor: Actor) -> Any:
+    return (select(ReportVersion, Study, User.display_name)
+            .join(Report, Report.id == ReportVersion.report_id)
+            .join(Study, Study.id == Report.study_id)
+            .join(Patient, Patient.id == Study.patient_id)
+            .join(User, User.id == ReportVersion.signed_by)
+            .where(Patient.user_id == actor.id, ReportVersion.released_at.is_not(None)))
+
+
+@router.get("/reports/released")
+async def released_reports(request: Request, db: Db, actor: PatientReader,
+                           q: str = Query("", max_length=100), from_date: date | None = None,
+                           to_date: date | None = None, page: int = Query(1, ge=1),
+                           page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
+    statement = released_query(actor).where(or_(Study.code.ilike(f"%{q}%"), Study.description.ilike(f"%{q}%")))
+    if from_date:
+        statement = statement.where(func.date(ReportVersion.released_at) >= from_date)
+    if to_date:
+        statement = statement.where(func.date(ReportVersion.released_at) <= to_date)
+    total = await db.scalar(select(func.count()).select_from(statement.subquery()))
+    rows = (await db.execute(statement.order_by(ReportVersion.released_at.desc(), ReportVersion.id)
+                            .offset((page - 1) * page_size).limit(page_size))).all()
+    record(db, actor.id, "report.list", "report", request=request)
+    await db.commit()
+    return {"items": [{"id": version.id, "study_id": study.id, "study_code": study.code,
+                       "description": study.description, "number": version.number,
+                       "released_at": version.released_at, "signed_at": version.signed_at,
+                       "doctor_name": doctor} for version, study, doctor in rows],
+            "total": total, "page": page, "page_size": page_size}
+
+
+@router.get("/reports/released/{version_id}")
+async def released_report(version_id: UUID, request: Request, db: Db, actor: PatientReader) -> dict[str, Any]:
+    row = (await db.execute(released_query(actor).where(ReportVersion.id == version_id))).first()
+    if row is None:
+        raise DomainError("NOT_FOUND", "Released report not found", 404)
+    version, study, doctor = row
+    record(db, actor.id, "report.read", "report_version", version.id, study.id, request)
+    await db.commit()
+    return {**serialize(version), "study_id": study.id, "study_code": study.code,
+            "description": study.description, "doctor_name": doctor}

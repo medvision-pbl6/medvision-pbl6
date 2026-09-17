@@ -1,0 +1,1080 @@
+﻿diff --git a/backend/app/integrations/contracts.py b/backend/app/integrations/contracts.py
+index 888db8f..a42eaad 100644
+--- a/backend/app/integrations/contracts.py
++++ b/backend/app/integrations/contracts.py
+@@ -41,6 +41,7 @@ class Citation(Contract):
+ 
+ 
+ class Evidence(Contract):
++    category: Literal["SUPPORTING", "CONTRADICTING", "UNSPECIFIED"] = "UNSPECIFIED"
+     description: str = Field(max_length=10000)
+     citations: list[Citation] = Field(default_factory=list, max_length=30)
+ 
+diff --git a/backend/app/modules/admin/routes.py b/backend/app/modules/admin/routes.py
+index 36a8f23..5792231 100644
+--- a/backend/app/modules/admin/routes.py
++++ b/backend/app/modules/admin/routes.py
+@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, or_, select, text, update
+ from app.core.config import settings
+ from app.core.errors import DomainError
+ from app.db.base import utcnow
+-from app.modules.ai_results.models import AIJob, ModelVersion, ThresholdVersion
++from app.modules.ai_results.models import AIJob, AIRun, ModelVersion, ThresholdVersion
+ from app.modules.audit.models import AuditLog
+ from app.modules.audit.service import record
+ from app.modules.auth.dependencies import Actor, Db, require
+@@ -139,3 +139,35 @@ async def dashboard(db: Db, actor: Admin) -> dict[str, Any]:
+             "ai_configured": bool(settings.AI_SERVICE_BASE_URL), "hermes_configured": bool(settings.HERMES_SERVICE_BASE_URL),
+             "models": [serialize(row) for row in await db.scalars(select(ModelVersion))],
+             "thresholds": [serialize(row) for row in await db.scalars(select(ThresholdVersion))]}
++
++
++@router.get("/permissions")
++async def permissions(db: Db, actor: Admin) -> list[dict[str, Any]]:
++    output = []
++    for permission in await db.scalars(select(Permission).order_by(Permission.code)):
++        names = await db.scalars(select(Role.name).join(RolePermission, RolePermission.role_id == Role.id)
++                                 .where(RolePermission.permission_id == permission.id).order_by(Role.name))
++        output.append({"id": permission.id, "code": permission.code, "roles": list(names)})
++    return output
++
++
++@router.get("/ai-jobs")
++async def ai_jobs(db: Db, actor: Admin, q: str = Query("", max_length=100),
++                  status: Literal["QUEUED", "PROCESSING", "COMPLETED", "FAILED"] | None = None,
++                  page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
++    statement = select(AIJob, Study.code).join(Study, Study.id == AIJob.study_id).where(Study.code.ilike(f"%{q}%"))
++    if status:
++        statement = statement.where(AIJob.status == status)
++    total = await db.scalar(select(func.count()).select_from(statement.subquery()))
++    rows = (await db.execute(statement.order_by(AIJob.created_at.desc(), AIJob.id)
++                            .offset((page - 1) * page_size).limit(page_size))).all()
++    return {"items": [{**serialize(job), "study_code": code} for job, code in rows],
++            "total": total, "page": page, "page_size": page_size}
++
++
++@router.get("/ai-jobs/{job_id}")
++async def ai_job(job_id: UUID, db: Db, actor: Admin) -> dict[str, Any]:
++    job = await get_row(db, AIJob, job_id)
++    study = await get_row(db, Study, job.study_id)
++    runs = await db.scalars(select(AIRun).where(AIRun.job_id == job_id).order_by(AIRun.attempt))
++    return {**serialize(job), "study_code": study.code, "runs": [serialize(run) for run in runs]}
+diff --git a/backend/app/modules/hermes/models.py b/backend/app/modules/hermes/models.py
+index 1a0d7a9..c9d421d 100644
+--- a/backend/app/modules/hermes/models.py
++++ b/backend/app/modules/hermes/models.py
+@@ -1,7 +1,15 @@
+ from datetime import datetime
+ from uuid import UUID
+ 
+-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint
++from sqlalchemy import (
++    Boolean,
++    CheckConstraint,
++    DateTime,
++    ForeignKey,
++    String,
++    Text,
++    UniqueConstraint,
++)
+ from sqlalchemy.orm import Mapped, mapped_column
+ 
+ from app.db.base import Base
+@@ -32,6 +40,9 @@ class HermesAssessment(Base):
+ 
+ class HermesEvidence(Base):
+     __tablename__ = "hermes_evidence"
++    __table_args__ = (CheckConstraint("category IN ('SUPPORTING','CONTRADICTING','UNSPECIFIED')", name="hermes_evidence_category"),)
++
++    category: Mapped[str] = mapped_column(String(30), default="UNSPECIFIED", server_default="UNSPECIFIED")
+ 
+     assessment_id: Mapped[UUID] = mapped_column(ForeignKey("hermes_assessments.id", ondelete="RESTRICT"), index=True)
+     description: Mapped[str] = mapped_column(Text, default="")
+diff --git a/backend/app/modules/reports/routes.py b/backend/app/modules/reports/routes.py
+index 7c1dd72..6bfd2ab 100644
+--- a/backend/app/modules/reports/routes.py
++++ b/backend/app/modules/reports/routes.py
+@@ -1,14 +1,16 @@
++from datetime import date
+ from typing import Annotated, Any, Literal
+ from uuid import UUID
+ 
+-from fastapi import APIRouter, Depends, Request
++from fastapi import APIRouter, Depends, Query, Request
+ from pydantic import BaseModel, ConfigDict, Field
+-from sqlalchemy import select
++from sqlalchemy import func, or_, select
+ 
+ from app.core.errors import DomainError
+ from app.db.base import utcnow
+ from app.modules.audit.service import record
+ from app.modules.auth.dependencies import Actor, CurrentActor, Db, require
++from app.modules.auth.models import User
+ from app.modules.doctor_review.routes import assigned
+ from app.modules.patients.models import Patient
+ from app.modules.reports.models import Report, ReportVersion
+@@ -35,9 +37,9 @@ class ConfirmInput(BaseModel):
+ 
+ 
+ @router.get("/studies/{study_id}/reports")
+-async def reports(study_id: UUID, request: Request, db: Db, actor: CurrentActor) -> dict[str, Any]:
++async def reports(study_id: UUID, request: Request, db: Db, actor: CurrentActor, own: bool = False) -> dict[str, Any]:
+     await accessible_study(db, study_id, actor)
+-    internal = "reports.write" in actor.permissions
++    internal = "reports.write" in actor.permissions and not own
+     if not internal and "reports.read-own" not in actor.permissions:
+         raise DomainError("FORBIDDEN", "Reports are restricted to doctors and the patient", 403)
+     if not internal:
+@@ -133,3 +135,48 @@ async def release(version_id: UUID, payload: ConfirmInput, request: Request, db:
+         record(db, actor.id, "report.release", "report_version", version.id, study.id, request)
+         await db.commit()
+     return serialize(version)
++
++PatientReader = Annotated[Actor, Depends(require("reports.read-own"))]
++
++
++def released_query(actor: Actor) -> Any:
++    return (select(ReportVersion, Study, User.display_name)
++            .join(Report, Report.id == ReportVersion.report_id)
++            .join(Study, Study.id == Report.study_id)
++            .join(Patient, Patient.id == Study.patient_id)
++            .join(User, User.id == ReportVersion.signed_by)
++            .where(Patient.user_id == actor.id, ReportVersion.released_at.is_not(None)))
++
++
++@router.get("/reports/released")
++async def released_reports(request: Request, db: Db, actor: PatientReader,
++                           q: str = Query("", max_length=100), from_date: date | None = None,
++                           to_date: date | None = None, page: int = Query(1, ge=1),
++                           page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
++    statement = released_query(actor).where(or_(Study.code.ilike(f"%{q}%"), Study.description.ilike(f"%{q}%")))
++    if from_date:
++        statement = statement.where(func.date(ReportVersion.released_at) >= from_date)
++    if to_date:
++        statement = statement.where(func.date(ReportVersion.released_at) <= to_date)
++    total = await db.scalar(select(func.count()).select_from(statement.subquery()))
++    rows = (await db.execute(statement.order_by(ReportVersion.released_at.desc(), ReportVersion.id)
++                            .offset((page - 1) * page_size).limit(page_size))).all()
++    record(db, actor.id, "report.list", "report", request=request)
++    await db.commit()
++    return {"items": [{"id": version.id, "study_id": study.id, "study_code": study.code,
++                       "description": study.description, "number": version.number,
++                       "released_at": version.released_at, "signed_at": version.signed_at,
++                       "doctor_name": doctor} for version, study, doctor in rows],
++            "total": total, "page": page, "page_size": page_size}
++
++
++@router.get("/reports/released/{version_id}")
++async def released_report(version_id: UUID, request: Request, db: Db, actor: PatientReader) -> dict[str, Any]:
++    row = (await db.execute(released_query(actor).where(ReportVersion.id == version_id))).first()
++    if row is None:
++        raise DomainError("NOT_FOUND", "Released report not found", 404)
++    version, study, doctor = row
++    record(db, actor.id, "report.read", "report_version", version.id, study.id, request)
++    await db.commit()
++    return {**serialize(version), "study_id": study.id, "study_code": study.code,
++            "description": study.description, "doctor_name": doctor}
+diff --git a/backend/app/modules/studies/routes.py b/backend/app/modules/studies/routes.py
+index 08b2bc1..452c7d0 100644
+--- a/backend/app/modules/studies/routes.py
++++ b/backend/app/modules/studies/routes.py
+@@ -28,13 +28,13 @@ class StudyInput(BaseModel):
+ 
+ @router.get("")
+ async def list_studies(db: Db, actor: CurrentActor, q: str = Query("", max_length=100),
+-                       status: str | None = None, priority: str | None = None,
++                       own: bool = False, status: str | None = None, priority: str | None = None,
+                        patient_id: UUID | None = None, from_date: date | None = None,
+                        to_date: date | None = None, page: int = Query(1, ge=1),
+                        page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
+     statement = select(Study, Patient.full_name).join(Patient, Patient.id == Study.patient_id)
+     conditions = [or_(Study.code.ilike(f"%{q}%"), Patient.full_name.ilike(f"%{q}%"))]
+-    if "studies.read" not in actor.permissions:
++    if own or "studies.read" not in actor.permissions:
+         if "studies.read-own" not in actor.permissions:
+             raise DomainError("FORBIDDEN", "Study access is not permitted", 403)
+         conditions.append(Patient.user_id == actor.id)
+@@ -71,9 +71,11 @@ async def create_study(payload: StudyInput, request: Request, db: Db, actor: Wri
+ 
+ 
+ @router.get("/{study_id}")
+-async def study_detail(study_id: UUID, db: Db, actor: CurrentActor) -> dict[str, Any]:
++async def study_detail(study_id: UUID, db: Db, actor: CurrentActor, own: bool = False) -> dict[str, Any]:
+     study = await accessible_study(db, study_id, actor)
+     patient = await get_row(db, Patient, study.patient_id)
++    if own and patient.user_id != actor.id:
++        raise DomainError("NOT_FOUND", "Study not found", 404)
+     return {**serialize(study), "patient_name": patient.full_name}
+ 
+ 
+diff --git a/backend/app/workers/tasks.py b/backend/app/workers/tasks.py
+index f60e64a..944942b 100644
+--- a/backend/app/workers/tasks.py
++++ b/backend/app/workers/tasks.py
+@@ -159,7 +159,7 @@ async def process_hermes(db: AsyncSession) -> bool:
+             db.add(assessment)
+             await db.flush()
+             for evidence in output.evidence:
+-                row = HermesEvidence(assessment_id=assessment.id, description=evidence.description)
++                row = HermesEvidence(assessment_id=assessment.id, description=evidence.description, category=evidence.category)
+                 db.add(row)
+                 await db.flush()
+                 for citation in evidence.citations:
+diff --git a/backend/tests/test_admin.py b/backend/tests/test_admin.py
+index 581d40c..5a4dcab 100644
+--- a/backend/tests/test_admin.py
++++ b/backend/tests/test_admin.py
+@@ -9,7 +9,13 @@ def test_admin_lifecycle_revokes_sessions_and_audit_is_restricted(client: TestCl
+     staff = login(client)
+     assert client.get("/api/v1/admin/users", headers=staff).status_code == 403
+     assert client.get("/api/v1/admin/audit", headers=staff).status_code == 403
++    assert client.get("/api/v1/admin/permissions", headers=staff).status_code == 403
++    assert client.get("/api/v1/admin/ai-jobs", headers=staff).status_code == 403
+     admin = login(client, "admin")
++    permissions = client.get("/api/v1/admin/permissions", headers=admin).json()
++    assert any(p["code"] == "reports.read-own" and "PATIENT" in p["roles"] for p in permissions)
++    assert client.get("/api/v1/admin/ai-jobs?status=INVALID", headers=admin).status_code == 422
++    assert client.get("/api/v1/admin/ai-jobs/" + str(uuid4()), headers=admin).status_code == 404
+     me = client.get("/api/v1/auth/me", headers=admin).json()
+     assert client.patch("/api/v1/admin/users/" + me["id"], headers=admin, json={
+         "display_name": me["display_name"], "is_active": False, "roles": ["ADMIN"],
+@@ -56,4 +62,6 @@ def test_admin_lifecycle_revokes_sessions_and_audit_is_restricted(client: TestCl
+         "patient_id": other_patient["id"], "description": "Synthetic ownership test",
+     }).json()
+     assert client.get(f"/api/v1/studies/{other_study['id']}", headers=combined).status_code == 200
++    assert client.get(f"/api/v1/studies/{other_study['id']}?own=true", headers=combined).status_code == 404
++    assert all(row["patient_id"] == patient["id"] for row in client.get("/api/v1/studies?own=true", headers=combined).json()["items"])
+     assert client.get(f"/api/v1/studies/{other_study['id']}/reports", headers=combined).status_code == 404
+diff --git a/backend/tests/test_integrations.py b/backend/tests/test_integrations.py
+index f80ee1c..538c58a 100644
+--- a/backend/tests/test_integrations.py
++++ b/backend/tests/test_integrations.py
+@@ -31,6 +31,19 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
+     monkeypatch.setattr(imaging_routes, "storage", local)
+     monkeypatch.setattr(tasks, "storage", local)
+     monkeypatch.setattr(settings, "INTEGRATION_MODE", "mock")
++    from app.integrations.contracts import Evidence
++    from app.integrations.hermes.client import DevelopmentHermesAdapter
++
++    class CategorizedHermes(DevelopmentHermesAdapter):
++        async def assess(self, payload, key):
++            response = await super().assess(payload, key)
++            response.evidence.extend([
++                Evidence(category="SUPPORTING", description="Synthetic supporting evidence"),
++                Evidence(category="CONTRADICTING", description="Synthetic contradicting evidence"),
++            ])
++            return response
++
++    monkeypatch.setattr(tasks, "get_hermes_adapter", CategorizedHermes)
+     staff = login(client)
+     patient = next(p for p in client.get("/api/v1/patients", headers=staff).json()["items"] if p["code"] == "DEMO-P001")
+     study = client.post("/api/v1/studies", headers=staff, json={
+@@ -48,6 +61,12 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
+     consume(test_database_url)
+     ai = client.get(prefix + "/ai", headers=staff).json()
+     assert ai["jobs"][0]["status"] == "COMPLETED", ai
++    admin = login(client, "admin")
++    jobs = client.get("/api/v1/admin/ai-jobs?status=COMPLETED", headers=admin).json()
++    assert any(row["id"] == job.json()["id"] for row in jobs["items"])
++    detail = client.get("/api/v1/admin/ai-jobs/" + job.json()["id"], headers=admin).json()
++    assert detail["runs"][0]["attempt"] == 1 and detail["runs"][0]["status"] == "COMPLETED"
++    assert client.get("/api/v1/admin/ai-jobs?q=nonexistent-study", headers=admin).json()["total"] == 0
+     result = ai["results"][0]
+     assert result["is_mock"] and result["model"]["version"] == "mock-1"
+     assert result["findings"][0]["localizations"][0]["instance_id"] == uploaded.json()["id"]
+@@ -61,6 +80,7 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
+     assert client.get(prefix, headers=staff).json()["status"] == "READY_FOR_REVIEW"
+     hermes = client.get(prefix + "/hermes", headers=staff).json()["assessments"]
+     assert len(hermes) == 2 and all(row["is_mock"] for row in hermes)
++    assert {e["category"] for e in hermes[0]["evidence"]} == {"UNSPECIFIED", "SUPPORTING", "CONTRADICTING"}
+     assert client.get(prefix + "/ai", headers=staff).json()["results"][0] == result
+     patient_headers = login(client, "patient1")
+     assert client.get(prefix + "/ai", headers=patient_headers).status_code == 403
+@@ -95,6 +115,8 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
+     assert report.status_code == 201, report.text
+     version = report.json()
+     report_url = f"/api/v1/reports/{version['id']}"
++    released_url = f"/api/v1/reports/released/{version['id']}"
++    assert client.get(released_url, headers=patient_headers).status_code == 404
+     assert client.get(prefix + "/reports", headers=patient_headers).json()["versions"] == []
+     assert client.post(report_url + "/release", headers=doctor, json={
+         "confirmed": True, "revision": 1,
+@@ -117,7 +139,14 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
+     }).status_code == 200
+     versions = client.get(prefix + "/reports", headers=patient_headers).json()["versions"]
+     assert len(versions) == 1 and versions[0]["content"] == version["content"]
++    released = client.get("/api/v1/reports/released", headers=patient_headers)
++    assert released.status_code == 200, released.text
++    assert any(row["id"] == version["id"] for row in released.json()["items"])
++    assert client.get(released_url, headers=patient_headers).json()["content"] == version["content"]
++    assert client.get("/api/v1/reports/released", headers=staff).status_code == 403
+     other = login(client, "patient2")
++    assert client.get(released_url, headers=other).status_code == 404
++    assert all(row["id"] != version["id"] for row in client.get("/api/v1/reports/released", headers=other).json()["items"])
+     assert client.get(prefix + "/reports", headers=other).status_code == 404
+     amendment = client.post(prefix + "/reports", headers=doctor, json={
+         "content": "Synthetic amended report", "amendment_reason": "Synthetic correction",
+diff --git a/docs/09-INTEGRATION-CONTRACTS.md b/docs/09-INTEGRATION-CONTRACTS.md
+index 9113ea1..b2b1d53 100644
+--- a/docs/09-INTEGRATION-CONTRACTS.md
++++ b/docs/09-INTEGRATION-CONTRACTS.md
+@@ -69,3 +69,8 @@ Canonical Pydantic schemas: backend/app/integrations/contracts.py. Extra respons
+ Queue API: POST /studies/{id}/ai-jobs with {idempotency_key}; GET /studies/{id}/ai. Hermes: POST /studies/{id}/hermes-runs; GET /studies/{id}/hermes. Doctor fallback: POST /studies/{id}/review-without-hermes after AI completion. Results, reviews and reports remain separate records.
+ 
+ The consumer holds a database transaction/row lock while processing one job. This intentionally simple MVP approach is crash-safe, but slow calls temporarily serialize mutations on that study. Processing transitions become visible together at commit. AI retry is three attempts; Hermes retry is explicit. Beat is one singleton process embedded in the development worker; use an independent singleton scheduler for a production topology.
++
++
++## Hermes evidence categories (2026-09-17)
++
++Each evidence item accepts optional category SUPPORTING, CONTRADICTING or UNSPECIFIED. Omitted values and historical rows remain UNSPECIFIED. The Web app persists the service-supplied category and displays it without inferring medical support or contradiction. Citations remain supplied by the external service. Missing-data requests remain separate. Migration 0004 adds the category without changing existing immutable records.
+diff --git a/frontend/src/app/providers/AppProviders.tsx b/frontend/src/app/providers/AppProviders.tsx
+index 30600bb..25cab94 100644
+--- a/frontend/src/app/providers/AppProviders.tsx
++++ b/frontend/src/app/providers/AppProviders.tsx
+@@ -1,11 +1,13 @@
+ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+-import { ThemeProvider, createTheme } from '@mui/material'
++import { CssBaseline, ThemeProvider, createTheme } from '@mui/material'
+ 
+ const queryClient = new QueryClient()
+ 
+ const theme = createTheme({
++    typography: { fontFamily: 'Arial, sans-serif', button: { textTransform: 'none', fontWeight: 600 } },
++    shape: { borderRadius: 10 },
+     palette: {
+-        mode: 'light',
++        mode: 'light', primary: { main: '#15495a' }, background: { default: '#f3f6f9' },
+     },
+ })
+ 
+@@ -13,7 +15,7 @@ export const AppProviders = ({ children }: { children: React.ReactNode }) => {
+     return (
+         <QueryClientProvider client={queryClient}>
+             <ThemeProvider theme={theme}>
+-                {children}
++                <CssBaseline />{children}
+             </ThemeProvider>
+         </QueryClientProvider>
+     )
+diff --git a/frontend/src/app/router/AppRouter.tsx b/frontend/src/app/router/AppRouter.tsx
+index 98e7d91..9bc59bf 100644
+--- a/frontend/src/app/router/AppRouter.tsx
++++ b/frontend/src/app/router/AppRouter.tsx
+@@ -1,4 +1,9 @@
+-import { AdminDashboard, UsersPage, RolesPage, AuditPage } from '../../features/admin/AdminPages'
++import { AIJobsPage } from '../../features/admin/AIJobsPage'
++import { ReleasedReportsPage } from '../../features/reports/ReleasedReportsPage'
++import { ReportDetailPage } from '../../features/reports/ReportDetailPage'
++import { StudySetupPage } from '../../features/studies/StudySetupPage'
++import { DashboardPage } from '../../features/dashboard/DashboardPage'
++import { AdminDashboard, UsersPage, AccessPage, AuditPage } from '../../features/admin/AdminPages'
+ import { lazy, Suspense } from 'react'
+ const ViewerPage = lazy(() => import('../../features/imaging/ViewerPage'))
+ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+@@ -19,14 +24,21 @@ export const AppRouter = () => <BrowserRouter><Routes>
+   <Route element={<Workspace />}>
+     <Route path="/admin/dashboard" element={<AdminDashboard />} />
+     <Route path="/admin/users" element={<UsersPage />} />
+-    <Route path="/admin/roles" element={<RolesPage />} />
++    <Route path="/admin/roles" element={<AccessPage />} />
++    <Route path="/admin/permissions" element={<AccessPage permissions />} />
++    <Route path="/admin/ai-jobs" element={<AIJobsPage />} />
+     <Route path="/admin/audit" element={<AuditPage />} />
++    <Route path="/staff/dashboard" element={<DashboardPage />} />
++    <Route path="/doctor/dashboard" element={<DashboardPage />} />
+     <Route path="/staff/patients" element={<PatientsPage />} />
+     <Route path="/staff/patients/:id" element={<PatientDetailPage />} />
++    <Route path="/staff/studies/:id/setup" element={<StudySetupPage />} />
+     <Route path="/staff/studies/new" element={<NewStudyPage />} />
+     <Route path="/staff/studies" element={<StudyListPage />} />
+     <Route path="/doctor/worklist" element={<StudyListPage worklist />} />
+-    <Route path="/patient/dashboard" element={<StudyListPage />} />
++    <Route path="/patient/dashboard" element={<DashboardPage />} />
++    <Route path="/patient/reports" element={<ReleasedReportsPage />} />
++    <Route path="/patient/reports/:id" element={<ReportDetailPage />} />
+     <Route path="/patient/studies" element={<StudyListPage />} />
+     {['staff','doctor','patient'].map(role => <Route key={role} path={'/' + role + '/studies/:id'} element={<StudyDetailPage />} />)}
+     {['staff','doctor'].map(role => <Route key={role + '-viewer'} path={'/' + role + '/studies/:id/viewer'} element={<Suspense fallback={<div>Loading viewerΓÇª</div>}><ViewerPage /></Suspense>} />)}
+diff --git a/frontend/src/components/layout/Workspace.tsx b/frontend/src/components/layout/Workspace.tsx
+index 58abd31..d6bd52f 100644
+--- a/frontend/src/components/layout/Workspace.tsx
++++ b/frontend/src/components/layout/Workspace.tsx
+@@ -1,28 +1,43 @@
+-import { useQuery, useQueryClient } from '@tanstack/react-query'
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+ import { Alert, AppBar, Box, Button, CircularProgress, Stack, Toolbar, Typography } from '@mui/material'
+-import { Link, Navigate, Outlet, useNavigate } from 'react-router-dom'
++import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
+ import { ApiError, currentUser, signOut } from '../../services/api/client'
+ 
++const navigation: Record<string, [string, string][]> = {
++  STAFF: [['Dashboard', '/staff/dashboard'], ['Patients', '/staff/patients'], ['Studies', '/staff/studies']],
++  DOCTOR: [['Dashboard', '/doctor/dashboard'], ['Doctor worklist', '/doctor/worklist']],
++  PATIENT: [['Dashboard', '/patient/dashboard'], ['My studies', '/patient/studies'], ['Released reports', '/patient/reports']],
++  ADMIN: [['Dashboard', '/admin/dashboard'], ['Users', '/admin/users'], ['Roles', '/admin/roles'], ['Permissions', '/admin/permissions'], ['AI jobs', '/admin/ai-jobs'], ['Audit', '/admin/audit']],
++}
+ export function Workspace() {
+-  const queryClient = useQueryClient()
+-  const navigate = useNavigate()
++  const cache = useQueryClient(), navigate = useNavigate(), location = useLocation()
+   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, staleTime: 60_000 })
++  const logout = useMutation({ mutationFn: signOut, onSuccess: () => { cache.clear(); navigate('/login', { replace: true }) } })
+   if (me.isPending) return <Box sx={{ p: 6 }}><CircularProgress aria-label="Loading session" /></Box>
+   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />
+   if (me.isError) return <Alert severity="error" action={<Button onClick={() => me.refetch()}>Retry</Button>}>{me.error.message}</Alert>
+-  const roles = me.data.roles
+-  return <Box sx={{ minHeight: '100vh', bgcolor: '#f4f7fa' }}>
+-    <AppBar position="static" elevation={0} sx={{ bgcolor: '#123c50' }}><Toolbar>
+-      <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 700 }}>MEDVISION</Typography>
+-      <Typography sx={{ mr: 3 }}>{me.data.display_name} ┬╖ {roles.join(', ')}</Typography>
+-      <Button color="inherit" onClick={async () => { await signOut(); queryClient.clear(); navigate('/login') }}>Sign out</Button>
++  const requestedRole = location.pathname.split('/')[1]?.toUpperCase()
++  const allowed = !navigation[requestedRole] || me.data.roles.includes(requestedRole)
++  return <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
++    <AppBar position="sticky" elevation={0}><Toolbar>
++      <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 800, letterSpacing: 2 }}>MEDVISION</Typography>
++      <Typography sx={{ mr: 3, display: { xs: 'none', sm: 'block' } }}>{me.data.display_name}</Typography>
++      <Button color="inherit" disabled={logout.isPending} onClick={() => logout.mutate()}>{logout.isPending ? 'Signing outΓÇª' : 'Sign out'}</Button>
+     </Toolbar></AppBar>
+-    <Stack direction="row" spacing={2} sx={{ bgcolor: 'white', px: 4, py: 2, borderBottom: '1px solid #dce4eb' }}>
+-      {roles.includes('STAFF') && <><Button component={Link} to="/staff/patients">Patients</Button><Button component={Link} to="/staff/studies">Studies</Button></>}
+-      {roles.includes('DOCTOR') && <Button component={Link} to="/doctor/worklist">Doctor worklist</Button>}
+-      {roles.includes('PATIENT') && <><Button component={Link} to="/patient/dashboard">Dashboard</Button><Button component={Link} to="/patient/studies">My studies</Button></>}
+-      {roles.includes('ADMIN') && <><Button component={Link} to="/admin/dashboard">Dashboard</Button><Button component={Link} to="/admin/users">Users</Button><Button component={Link} to="/admin/roles">Roles</Button><Button component={Link} to="/admin/audit">Audit</Button></>}
+-    </Stack>
+-    <Box component="main" sx={{ maxWidth: 1440, mx: 'auto', p: { xs: 2, md: 4 } }}><Outlet context={me.data} /></Box>
++    <Box sx={{ display: { md: 'flex' }, minHeight: 'calc(100vh - 64px)' }}>
++      <Box component="nav" aria-label="Workspace navigation" sx={{ width: { md: 228 }, flexShrink: 0, bgcolor: 'white', borderRight: '1px solid #dde6ec', p: 2 }}>
++        {me.data.roles.map(role => <Box key={role} sx={{ mb: 2 }}>
++          <Typography variant="overline" color="text.secondary" sx={{ px: 1 }}>{role} workspace</Typography>
++          <Stack direction={{ xs: 'row', md: 'column' }} sx={{ flexWrap: 'wrap', gap: .5 }}>
++            {navigation[role]?.map(([label, path]) => <Button key={path} component={Link} to={path} aria-current={location.pathname === path ? 'page' : undefined}
++              sx={{ justifyContent: 'flex-start', px: 2, py: 1.2, bgcolor: location.pathname === path ? '#e8f3f5' : undefined }}>{label}</Button>)}
++          </Stack>
++        </Box>)}
++      </Box>
++      <Box component="main" sx={{ flex: 1, minWidth: 0, maxWidth: 1500, p: { xs: 2, md: 4 } }}>
++        {logout.error && <Alert severity="error" sx={{ mb: 2 }}>Sign out failed: {logout.error.message}. Please retry.</Alert>}
++        {allowed ? <Outlet context={me.data} /> : <Alert severity="error">You do not have access to this workspace. Choose a page from your navigation.</Alert>}
++      </Box>
++    </Box>
+   </Box>
+ }
+diff --git a/frontend/src/features/admin/AdminPages.tsx b/frontend/src/features/admin/AdminPages.tsx
+index 87f8e89..91d328d 100644
+--- a/frontend/src/features/admin/AdminPages.tsx
++++ b/frontend/src/features/admin/AdminPages.tsx
+@@ -1,71 +1,4 @@
+-import { useState } from 'react'
+-import { Alert, Button, Checkbox, Dialog, DialogContent, DialogTitle, FormControlLabel, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material'
+-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+-import { api } from '../../services/api/client'
+-import { PageTitle, QueryState } from '../../components/common/QueryState'
+-import type { Page } from '../../services/api/types'
+-
+-interface User { id: string; email: string; display_name: string; is_active: boolean; roles: string[] }
+-const blank = { id: '', email: '', display_name: '', password: '', is_active: true, role: 'PATIENT' }
+-export function UsersPage() {
+-  const [q, setQ] = useState(''), [page, setPage] = useState(1), [open, setOpen] = useState(false)
+-  const [form, setForm] = useState(blank)
+-  const cache = useQueryClient()
+-  const users = useQuery({ queryKey: ['admin-users', q, page], queryFn: () => api<Page<User>>('/admin/users?q=' + encodeURIComponent(q) + '&page=' + page) })
+-  const save = useMutation({ mutationFn: () => api('/admin/users' + (form.id ? '/' + form.id : ''), {
+-    method: form.id ? 'PATCH' : 'POST', body: JSON.stringify({ display_name: form.display_name, roles: [form.role],
+-      ...(form.id ? { is_active: form.is_active, password: form.password || null } : { email: form.email, password: form.password }) }),
+-  }), onSuccess: () => { setOpen(false); setForm(blank); void cache.invalidateQueries({ queryKey: ['admin-users'] }) } })
+-  return <>
+-    <PageTitle title="Users" subtitle="Manage accounts and roles. Updates revoke existing sessions." />
+-    <Stack direction="row" spacing={2} sx={{ mb: 2 }}><TextField label="Search users" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} /><Button onClick={() => { setForm(blank); setOpen(true) }}>Create user</Button></Stack>
+-    <QueryState pending={users.isPending} error={users.error} retry={users.refetch} />
+-    <Paper><Table><TableHead><TableRow>{['User','Email','Roles','Status',''].map((h,i) => <TableCell key={i}>{h}</TableCell>)}</TableRow></TableHead>
+-      <TableBody>{users.data?.items.map(user => <TableRow key={user.id}><TableCell>{user.display_name}</TableCell><TableCell>{user.email}</TableCell><TableCell>{user.roles.join(', ')}</TableCell><TableCell>{user.is_active ? 'Active' : 'Inactive'}</TableCell>
+-        <TableCell><Button onClick={() => { setForm({ ...user, password: '', role: user.roles[0] || 'PATIENT' }); setOpen(true) }}>Edit</Button></TableCell></TableRow>)}</TableBody></Table>
+-      <Stack direction="row"><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><Button disabled={!users.data || page * 20 >= users.data.total} onClick={() => setPage(page + 1)}>Next</Button></Stack>
+-    </Paper>
+-    <Dialog open={open} onClose={() => !save.isPending && setOpen(false)} fullWidth><DialogTitle>{form.id ? 'Edit user' : 'Create user'}</DialogTitle><DialogContent>
+-      <form onSubmit={e => { e.preventDefault(); save.mutate() }}><Stack spacing={2} sx={{ pt: 2 }}>
+-        <TextField label="Display name" required value={form.display_name} onChange={e => setForm({ ...form, display_name: e.target.value })} />
+-        <TextField label="Email" type="email" required disabled={!!form.id} value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+-        <TextField label={form.id ? 'New password (optional)' : 'Initial password (12+ characters)'} type="password" autoComplete="new-password" required={!form.id} value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} />
+-        <TextField select label="Role" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })}>{['PATIENT','STAFF','DOCTOR','ADMIN'].map(role => <MenuItem key={role} value={role}>{role}</MenuItem>)}</TextField>
+-        {form.id && <FormControlLabel control={<Checkbox checked={form.is_active} onChange={e => setForm({ ...form, is_active: e.target.checked })} />} label="Active" />}
+-        {save.error && <Alert severity="error">{save.error.message}</Alert>}<Button type="submit" variant="contained" disabled={save.isPending}>Save user</Button>
+-      </Stack></form>
+-    </DialogContent></Dialog>
+-  </>
+-}
+-interface Audit { id: string; created_at: string; actor_id: string | null; action: string; resource: string; resource_id: string | null; request_id: string }
+-export function AuditPage() {
+-  const [action, setAction] = useState(''), [page, setPage] = useState(1)
+-  const rows = useQuery({ queryKey: ['audit', action, page], queryFn: () => api<Page<Audit>>('/admin/audit?action=' + encodeURIComponent(action) + '&page=' + page) })
+-  return <><PageTitle title="Audit trail" subtitle="Immutable access and workflow records." />
+-    <TextField label="Filter action" value={action} onChange={e => { setAction(e.target.value); setPage(1) }} sx={{ mb: 2 }} />
+-    <QueryState pending={rows.isPending} error={rows.error} retry={rows.refetch} />
+-    <Paper sx={{ overflowX: 'auto' }}><Table size="small"><TableHead><TableRow>{['Time','Action','Actor','Resource','Request'].map(h => <TableCell key={h}>{h}</TableCell>)}</TableRow></TableHead>
+-      <TableBody>{rows.data?.items.map(row => <TableRow key={row.id}><TableCell>{new Date(row.created_at).toLocaleString()}</TableCell><TableCell>{row.action}</TableCell><TableCell>{row.actor_id || 'System'}</TableCell><TableCell>{row.resource}<br />{row.resource_id}</TableCell><TableCell>{row.request_id}</TableCell></TableRow>)}</TableBody></Table>
+-    </Paper><Stack direction="row"><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><Button disabled={!rows.data || page * 50 >= rows.data.total} onClick={() => setPage(page + 1)}>Next</Button></Stack></>
+-}
+-export function RolesPage() {
+-  const roles = useQuery({ queryKey: ['roles'], queryFn: () => api<{ id: string; name: string; permissions: string[] }[]>('/admin/roles') })
+-  return <><PageTitle title="Roles and permissions" /><QueryState pending={roles.isPending} error={roles.error} retry={roles.refetch} />
+-    <Stack spacing={2}>{roles.data?.map(role => <Paper key={role.id} sx={{ p: 3 }}><Typography variant="h6">{role.name}</Typography><Typography>{role.permissions.join(' ┬╖ ')}</Typography></Paper>)}</Stack></>
+-}
+-interface Dashboard { users: number; studies: Record<string, number>; ai_jobs: Record<string, number>; image_bytes: number; integration_mode: string; ai_configured: boolean; hermes_configured: boolean; models: { id: string; name: string; version: string; is_mock: boolean }[]; thresholds: { id: string; version: string }[] }
+-export function AdminDashboard() {
+-  const data = useQuery({ queryKey: ['admin-dashboard'], queryFn: () => api<Dashboard>('/admin/dashboard'), refetchInterval: 10000 })
+-  return <><PageTitle title="Administration" /><QueryState pending={data.isPending} error={data.error} retry={data.refetch} />
+-    {data.data && <Stack spacing={2}>
+-      {data.data.integration_mode === 'mock' && <Alert severity="warning">Development mocks enabled. No AI inference or Hermes reasoning performed.</Alert>}
+-      <Paper sx={{ p: 3 }}><Typography variant="h6">{data.data.users} users ┬╖ {(data.data.image_bytes / 1048576).toFixed(2)} MiB original images</Typography></Paper>
+-      <Paper sx={{ p: 3 }}><Typography variant="h6">Study status</Typography>{Object.entries(data.data.studies).map(([key,n]) => <Typography key={key}>{key}: {n}</Typography>)}</Paper>
+-      <Paper sx={{ p: 3 }}><Typography variant="h6">AI jobs</Typography>{Object.entries(data.data.ai_jobs).map(([key,n]) => <Typography key={key}>{key}: {n}</Typography>)}</Paper>
+-      <Paper sx={{ p: 3 }}><Typography variant="h6">Integrations and provenance</Typography><Typography>Mode: {data.data.integration_mode} ┬╖ AI endpoint: {data.data.ai_configured ? 'Configured' : 'Not configured'} ┬╖ Hermes endpoint: {data.data.hermes_configured ? 'Configured' : 'Not configured'}</Typography>
+-        {data.data.models.map(model => <Typography key={model.id}>Model: {model.name} / {model.version} {model.is_mock ? '(mock)' : ''}</Typography>)}
+-        {data.data.thresholds.map(row => <Typography key={row.id}>Threshold: {row.version}</Typography>)}
+-      </Paper>
+-    </Stack>}
+-  </>
+-}
++export { AdminDashboard } from './AdminDashboard'
++export { UsersPage } from './UsersPage'
++export { AuditPage } from './AuditPage'
++export { AccessPage } from './AccessPages'
+diff --git a/frontend/src/features/auth/LoginPage.tsx b/frontend/src/features/auth/LoginPage.tsx
+index 15d98bd..c4c2e04 100644
+--- a/frontend/src/features/auth/LoginPage.tsx
++++ b/frontend/src/features/auth/LoginPage.tsx
+@@ -4,8 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
+ import { useNavigate } from 'react-router-dom'
+ import { signIn } from '../../services/api/client'
+ 
+-export const roleHome = (roles: string[]) => roles.includes('DOCTOR') ? '/doctor/worklist'
+-  : roles.includes('STAFF') ? '/staff/patients' : roles.includes('ADMIN') ? '/admin/dashboard' : '/patient/dashboard'
++export const roleHome = (roles: string[]) => roles.includes('DOCTOR') ? '/doctor/dashboard'
++  : roles.includes('STAFF') ? '/staff/dashboard' : roles.includes('ADMIN') ? '/admin/dashboard' : '/patient/dashboard'
+ 
+ export function LoginPage() {
+   const [email, setEmail] = useState('')
+diff --git a/frontend/src/features/imaging/DicomPanel.tsx b/frontend/src/features/imaging/DicomPanel.tsx
+index 0d49c59..cfe3819 100644
+--- a/frontend/src/features/imaging/DicomPanel.tsx
++++ b/frontend/src/features/imaging/DicomPanel.tsx
+@@ -1,8 +1,9 @@
+ import { useState } from 'react'
+-import { Alert, Button, Paper, Stack, Typography } from '@mui/material'
++import { Alert, Button, LinearProgress, Paper, Stack, Typography } from '@mui/material'
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+ import { api } from '../../services/api/client'
+ import { QueryState } from '../../components/common/QueryState'
++import { DataTable } from '../../components/common/DataTable'
+ 
+ export interface ImagingInstance {
+   row_pixel_spacing: number; column_pixel_spacing: number; modality: string; spacing_calibrated: boolean
+@@ -11,29 +12,45 @@ export interface ImagingInstance {
+ }
+ export function DicomPanel({ id, editable }: { id: string; editable: boolean }) {
+   const cache = useQueryClient()
+-  const [uploaded, setUploaded] = useState(0)
++  const [outcomes, setOutcomes] = useState<{ name: string; error?: string }[]>([])
++  const [total, setTotal] = useState(0), [page, setPage] = useState(1)
+   const images = useQuery({ queryKey: ['imaging', id], queryFn: () => api<{ items: ImagingInstance[] }>('/studies/' + id + '/imaging') })
+-  const refresh = () => { void cache.invalidateQueries({ queryKey: ['imaging', id] }); void cache.invalidateQueries({ queryKey: ['study', id] }) }
++  const refresh = () => { void cache.invalidateQueries({ queryKey: ['imaging', id] }); void cache.invalidateQueries({ queryKey: ['study', id] }); void cache.invalidateQueries({ queryKey: ['timeline', id] }) }
+   const upload = useMutation({ mutationFn: async (files: File[]) => {
+-    setUploaded(0)
++    setOutcomes([]); setTotal(files.length)
+     for (const file of files) {
+-      await api('/studies/' + id + '/dicom', { method: 'POST', body: file, headers: { 'Content-Type': 'application/dicom' } })
+-      setUploaded(n => n + 1)
++      let error: string | undefined
++      try {
++        if (file.size > 64 * 1024 * 1024) throw new Error('File exceeds 64 MiB.')
++        if (!file.size) throw new Error('File is empty.')
++        const header = new Uint8Array(await file.slice(128, 132).arrayBuffer())
++        if (String.fromCharCode(...header) !== 'DICM') throw new Error('Select an original DICOM Part 10 file.')
++        await api('/studies/' + id + '/dicom', { method: 'POST', body: file, headers: { 'Content-Type': 'application/dicom' } })
++      } catch (cause) { error = cause instanceof Error ? cause.message : 'Upload failed.' }
++      setOutcomes(rows => [...rows, { name: file.name, error }])
+     }
+   }, onSettled: refresh })
+   const ingest = useMutation({ mutationFn: () => api('/studies/' + id + '/ingest', { method: 'POST' }), onSuccess: refresh })
+   return <Paper sx={{ p: 3, mt: 3 }}>
+     <Typography variant="h6">DICOM images</Typography>
+-    <QueryState pending={images.isPending} error={images.error || upload.error || ingest.error} retry={images.refetch} />
+-    <Typography>{images.data?.items.length ?? 0} instances uploaded</Typography>
++    <Typography sx={{ my: 1 }}>{images.data?.items.length ?? 0} instances uploaded</Typography>
+     {editable && <Stack direction="row" spacing={2} sx={{ my: 2 }}>
+       <Button component="label" variant="outlined" disabled={upload.isPending || ingest.isPending}>Upload DICOM
+-        <input hidden type="file" multiple accept=".dcm,application/dicom" onChange={e => { const files = Array.from(e.target.files || []); if (files.length) upload.mutate(files); e.target.value = '' }} />
++        <input aria-label="DICOM files" hidden type="file" multiple accept=".dcm,application/dicom" onChange={e => { const files = Array.from(e.target.files || []); if (files.length) upload.mutate(files); e.target.value = '' }} />
+       </Button>
+       <Button disabled={!images.data?.items.length || upload.isPending || ingest.isPending} onClick={() => ingest.mutate()}>Finish ingestion</Button>
+     </Stack>}
+-    {upload.isPending && <Alert severity="info">UploadingΓÇª {uploaded} completed. Keep this page open.</Alert>}
+-    {upload.isSuccess && <Alert severity="success">{uploaded} files uploaded.</Alert>}
+-    <Typography variant="caption">Original monochrome, uncompressed little-endian DICOM; maximum 64 MiB per file. Finishing ingestion locks image uploads.</Typography>
++    <QueryState pending={false} error={ingest.error} retry={() => ingest.mutate()} />
++    {ingest.isSuccess && <Alert severity="success">Ingestion completed. Original images are locked.</Alert>}
++    {upload.isPending && <><LinearProgress variant="determinate" value={total ? outcomes.length / total * 100 : 0} aria-label="DICOM file progress" /><Typography role="status">{outcomes.length} of {total} files processed. Keep this page open.</Typography></>}
++    {outcomes.map((row, index) => <Alert key={index} severity={row.error ? 'error' : 'success'} sx={{ my: 1 }}>{row.name}: {row.error || 'Uploaded successfully.'}</Alert>)}
++    <Typography variant="caption" component="p" sx={{ my: 2 }}>Original monochrome, uncompressed little-endian DICOM; maximum 64 MiB per file. Finishing ingestion locks image uploads.</Typography>
++    <DataTable rows={images.data?.items.slice((page - 1) * 10, page * 10) || []} total={images.data?.items.length || 0} page={page} pageSize={10} onPage={setPage} pending={images.isPending} error={images.error} retry={images.refetch} empty="No DICOM images uploaded."
++      columns={[
++        { label: 'Instance UID', render: row => row.sop_instance_uid },
++        { label: 'Modality', render: row => row.modality },
++        { label: 'Dimensions', render: row => row.columns + ' ├ù ' + row.rows },
++        { label: 'Frames', render: row => row.frames },
++      ]} />
+   </Paper>
+ }
+diff --git a/frontend/src/features/patients/PatientDetailPage.tsx b/frontend/src/features/patients/PatientDetailPage.tsx
+index eba9372..2b4244a 100644
+--- a/frontend/src/features/patients/PatientDetailPage.tsx
++++ b/frontend/src/features/patients/PatientDetailPage.tsx
+@@ -1,3 +1,5 @@
++import { PatientSummary } from './PatientSummary'
++import { StudyListPage } from '../studies/StudyListPage'
+ import { useState } from 'react'
+ import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material'
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+@@ -25,6 +27,7 @@ export function PatientDetailPage() {
+     <QueryState pending={patient.isPending} error={patient.error} retry={patient.refetch} />
+     {patient.data && <>
+       <PageTitle title={patient.data.full_name} subtitle={patient.data.code + ' ┬╖ ' + patient.data.date_of_birth} />
++      <PatientSummary id={id!} />
+       <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
+         <Button component={Link} to={'/staff/studies/new?patient_id=' + id} variant="contained">Create study</Button>
+         <Button onClick={() => setEdit({ full_name: patient.data.full_name, phone: patient.data.phone, address: patient.data.address, is_active: patient.data.is_active })}>Edit patient</Button>
+@@ -38,14 +41,18 @@ export function PatientDetailPage() {
+         <TextField label="Phone" value={edit.phone} onChange={e => setEdit({ ...edit, phone: e.target.value })} />
+         <TextField label="Address" value={edit.address} onChange={e => setEdit({ ...edit, address: e.target.value })} />
+         {save.isError && <Alert severity="error">{save.error.message}</Alert>}
+-        <Button onClick={() => save.mutate()} disabled={save.isPending}>Save patient</Button>
++        <Button onClick={() => save.mutate()} disabled={save.isPending || !edit.full_name.trim()}>Save patient</Button>
+       </Stack></Paper>}
++      {save.isSuccess && <Alert severity="success">Patient saved.</Alert>}
++      {add.isSuccess && <Alert severity="success">Patient record updated.</Alert>}
+       <Paper sx={{ p: 3, mb: 3 }}><Typography variant="h6">Medical history</Typography>
++        {!patient.data.medical_history?.length && <Typography color="text.secondary">No history recorded.</Typography>}
+         {patient.data.medical_history?.map(item => <Typography key={item.id} sx={{ my: 1 }}>{item.description}</Typography>)}
+         <Stack direction="row" spacing={2} sx={{ mt: 2 }}><TextField label="History entry" value={history} onChange={e => setHistory(e.target.value)} fullWidth />
+           <Button disabled={!history || add.isPending} onClick={() => add.mutate('history')}>Add</Button></Stack>
+       </Paper>
+       <Paper sx={{ p: 3 }}><Typography variant="h6">Medications</Typography>
++        {!patient.data.medications?.length && <Typography color="text.secondary">No medications recorded.</Typography>}
+         {patient.data.medications?.map(item => <Typography key={item.id} sx={{ my: 1 }}>{item.name} ΓÇö {item.dose}</Typography>)}
+         <Stack spacing={2} direction="row" sx={{ mt: 2 }}>
+           <TextField label="Medication" value={medication} onChange={e => setMedication(e.target.value)} />
+@@ -54,6 +61,7 @@ export function PatientDetailPage() {
+         </Stack>
+         {add.isError && <Alert severity="error">{add.error.message}</Alert>}
+       </Paper>
++      <Stack sx={{ mt: 4 }}><StudyListPage patientId={id} /></Stack>
+     </>}
+   </>
+ }
+diff --git a/frontend/src/features/patients/PatientsPage.tsx b/frontend/src/features/patients/PatientsPage.tsx
+index 3cd9b1f..ab4f91e 100644
+--- a/frontend/src/features/patients/PatientsPage.tsx
++++ b/frontend/src/features/patients/PatientsPage.tsx
+@@ -21,8 +21,9 @@ export function PatientsPage() {
+     <PageTitle title="Patients" subtitle="Manage patient records and begin a new study." />
+     <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
+       <TextField label="Search name or patient code" size="small" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} sx={{ flex: 1 }} />
+-      <Button variant="contained" onClick={() => setOpen(true)}>New patient</Button>
++      <Button variant="contained" onClick={() => { create.reset(); setOpen(true) }}>New patient</Button>
+     </Stack>
++    {create.isSuccess && <Alert severity="success" sx={{ mb: 2 }}>Patient created successfully.</Alert>}
+     <QueryState pending={patients.isPending} error={patients.error} retry={patients.refetch} />
+     {patients.data && <Paper variant="outlined"><Table><TableHead><TableRow>
+       <TableCell>Patient</TableCell><TableCell>Code</TableCell><TableCell>Date of birth</TableCell><TableCell>Status</TableCell>
+@@ -34,10 +35,10 @@ export function PatientsPage() {
+       <Stack direction="row" spacing={2} sx={{ p: 2 }}><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+         <Button disabled={page * 20 >= patients.data.total} onClick={() => setPage(page + 1)}>Next</Button></Stack>
+     </Paper>}
+-    <Dialog open={open} onClose={() => setOpen(false)} fullWidth><DialogTitle>New patient</DialogTitle><DialogContent>
++    <Dialog open={open} onClose={() => !create.isPending && setOpen(false)} fullWidth><DialogTitle>New patient</DialogTitle><DialogContent>
+       <form onSubmit={e => { e.preventDefault(); create.mutate() }}><Stack spacing={2} sx={{ pt: 1 }}>
+-        <TextField label="Full name" required value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} />
+-        <TextField label="Date of birth" type="date" required slotProps={{ inputLabel: { shrink: true } }} value={form.date_of_birth} onChange={e => setForm({ ...form, date_of_birth: e.target.value })} />
++        <TextField label="Full name" required slotProps={{ htmlInput: { maxLength: 150 } }} value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} />
++        <TextField label="Date of birth" type="date" required slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: new Date().toISOString().slice(0, 10) } }} value={form.date_of_birth} onChange={e => setForm({ ...form, date_of_birth: e.target.value })} />
+         <TextField select label="Sex" value={form.sex} onChange={e => setForm({ ...form, sex: e.target.value })}>{['UNKNOWN', 'FEMALE', 'MALE', 'OTHER'].map(sex => <MenuItem key={sex} value={sex}>{sex}</MenuItem>)}</TextField>
+         <TextField label="Phone" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
+         <TextField label="Address" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} />
+diff --git a/frontend/src/features/studies/AnalysisPanel.tsx b/frontend/src/features/studies/AnalysisPanel.tsx
+index a5f9096..140655f 100644
+--- a/frontend/src/features/studies/AnalysisPanel.tsx
++++ b/frontend/src/features/studies/AnalysisPanel.tsx
+@@ -1,3 +1,4 @@
++import { HermesEvidence } from './HermesEvidence'
+ import { Alert, Button, Chip, Paper, Stack, Typography } from '@mui/material'
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+ import { api } from '../../services/api/client'
+@@ -9,7 +10,7 @@ export interface AIResult { id: string; summary: string; is_mock: boolean; prepr
+ export interface AIData { jobs: { id: string; status: string; error_code: string }[]; results: AIResult[] }
+ export interface HermesData { runs: { id: string; status: string; error_code: string }[]; assessments: {
+   id: string; assessment: string; draft_report: string; service_version: string; is_mock: boolean
+-  evidence: { id: string; description: string; citations: { id: string; title: string; url: string }[] }[]
++  evidence: { id: string; category: "SUPPORTING" | "CONTRADICTING" | "UNSPECIFIED"; description: string; citations: { id: string; title: string; url: string }[] }[]
+   missing_data: { id: string; field_name: string; reason: string; is_resolved: boolean }[]
+ }[] }
+ 
+@@ -34,6 +35,7 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
+         {result.findings.map(f => <Paper key={f.id} variant="outlined" sx={{ p: 2 }}>
+           <Chip label={'AI ┬╖ ' + (f.probability * 100).toFixed(1) + '%'} size="small" color="info" />
+           <Typography sx={{ mt: 1 }}>{f.label}</Typography><Typography color="text.secondary">{f.description}</Typography>
++          <Typography variant="caption">{f.localizations.length ? f.localizations.length + " localization(s) available in the viewer AI overlay." : "No localization supplied."}</Typography>
+         </Paper>)}
+       </Stack>)}
+     </Paper>
+@@ -43,13 +45,14 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
+       {hermes.data?.runs.map(run => <Typography key={run.id}>Run: {run.status} {run.error_code && '┬╖ ' + run.error_code}</Typography>)}
+       {canQueue && ['AI_COMPLETED','NEED_MORE_DATA'].includes(status) && <Button disabled={action.isPending} onClick={() => action.mutate('/hermes-runs')}>{status === 'NEED_MORE_DATA' ? 'Resubmit completed clinical data' : 'Request Hermes assessment'}</Button>}
+       {canReview && status === 'AI_COMPLETED' && <Button disabled={action.isPending} onClick={() => action.mutate('/review-without-hermes')}>Review without Hermes</Button>}
++      {hermes.data?.assessments.length === 0 && <Typography color="text.secondary">No Hermes assessment available.</Typography>}
+       {hermes.data?.assessments.map(row => <Stack key={row.id} spacing={1} sx={{ mt: 2 }}>
+         {row.is_mock && <Alert severity="warning">DEVELOPMENT MOCK ┬╖ no medical reasoning performed</Alert>}
+         <Typography>{row.assessment}</Typography>
+         <Typography variant="caption">Service version: {row.service_version}</Typography>
+         <Typography sx={{ whiteSpace: 'pre-wrap' }}>Draft only: {row.draft_report}</Typography>
+-        {row.missing_data.map(m => <Alert key={m.id} severity={m.is_resolved ? 'success' : 'info'}>{m.field_name}: {m.reason} {m.is_resolved ? '(resolved)' : ''}</Alert>)}
+-        {row.evidence.map(e => <Stack key={e.id}><Typography>{e.description}</Typography>{e.citations.map(c => <a key={c.id} href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a>)}</Stack>)}
++        <HermesEvidence assessment={row} />
++        
+       </Stack>)}
+     </Paper>
+   </Stack>
+diff --git a/frontend/src/features/studies/ClinicalPanel.tsx b/frontend/src/features/studies/ClinicalPanel.tsx
+index 273ab54..b4beb46 100644
+--- a/frontend/src/features/studies/ClinicalPanel.tsx
++++ b/frontend/src/features/studies/ClinicalPanel.tsx
+@@ -6,7 +6,7 @@ import { api } from '../../services/api/client'
+ import type { Clinical, Laboratory } from '../../services/api/types'
+ import { QueryState } from '../../components/common/QueryState'
+ 
+-export function ClinicalPanel({ id, editable }: { id: string; editable: boolean }) {
++export function ClinicalPanel({ id, editable, section = "all", onSaved }: { id: string; editable: boolean; section?: "all" | "clinical" | "labs"; onSaved?: () => void }) {
+   const cache = useQueryClient()
+   const clinical = useQuery({ queryKey: ['clinical', id], queryFn: () => api<Clinical>('/studies/' + id + '/clinical') })
+   const labs = useQuery({ queryKey: ['labs', id], queryFn: () => api<Laboratory[]>('/studies/' + id + '/laboratory') })
+@@ -14,32 +14,34 @@ export function ClinicalPanel({ id, editable }: { id: string; editable: boolean
+   const [lab, setLab] = useState({ test_name: '', value: '', unit: '', reference_range: '', notes: '' })
+   const form = draft || clinical.data || { chief_complaint: '', history: '', notes: '', symptoms: [] }
+   const save = useMutation({ mutationFn: () => api('/studies/' + id + '/clinical', { method: 'PUT', body: JSON.stringify(form) }),
+-    onSuccess: () => { setDraft(null); cache.invalidateQueries({ queryKey: ['clinical', id] }) } })
++    onSuccess: () => { setDraft(null); cache.invalidateQueries({ queryKey: ['clinical', id] }); onSaved?.() } })
+   const addLab = useMutation({ mutationFn: () => api('/studies/' + id + '/laboratory', { method: 'POST', body: JSON.stringify(lab) }),
+     onSuccess: () => { setLab({ test_name: '', value: '', unit: '', reference_range: '', notes: '' }); cache.invalidateQueries({ queryKey: ['labs', id] }) } })
+   return <Stack spacing={3}>
+-    <Paper sx={{ p: 3 }}><Typography variant="h6" sx={{ mb: 2 }}>Clinical information</Typography>
++    {section !== "labs" && <Paper sx={{ p: 3 }}><Typography variant="h6" sx={{ mb: 2 }}>Clinical information</Typography>
+       <QueryState pending={clinical.isPending} error={clinical.error} retry={clinical.refetch} />
+       {clinical.data && <Stack spacing={2}>
+         <TextField label="Chief complaint" multiline minRows={2} value={form.chief_complaint} disabled={!editable} onChange={e => setDraft({ ...form, chief_complaint: e.target.value })} />
+         <TextField label="History" multiline minRows={2} value={form.history} disabled={!editable} onChange={e => setDraft({ ...form, history: e.target.value })} />
+         <TextField label="Clinical notes" multiline minRows={2} value={form.notes} disabled={!editable} onChange={e => setDraft({ ...form, notes: e.target.value })} />
+-        <TextField label="Symptoms (one per line)" multiline value={form.symptoms.map(s => s.name).join('\n')} disabled={!editable} onChange={e => setDraft({ ...form, symptoms: e.target.value.split('\n').filter(Boolean).map(name => ({ name, duration: '', severity: '' })) })} />
++        <TextField label="Symptoms (one per line)" multiline value={form.symptoms.map(s => s.name).join('\n')} disabled={!editable} onChange={e => setDraft({ ...form, symptoms: e.target.value.split('\n').filter(Boolean).map(name => form.symptoms.find(s => s.name === name) || ({ name, duration: '', severity: '' })) })} />
++        {form.symptoms.map((symptom, index) => <Stack key={index} direction={{ xs: "column", sm: "row" }} spacing={2}><TextField label={symptom.name + " duration"} value={symptom.duration} disabled={!editable} onChange={e => setDraft({ ...form, symptoms: form.symptoms.map((s, i) => i === index ? { ...s, duration: e.target.value } : s) })} /><TextField label={symptom.name + " severity"} value={symptom.severity} disabled={!editable} onChange={e => setDraft({ ...form, symptoms: form.symptoms.map((s, i) => i === index ? { ...s, severity: e.target.value } : s) })} /></Stack>)}
+         {save.isError && <Alert severity="error">{save.error.message}</Alert>}
+         {save.isSuccess && <Alert severity="success">Clinical information saved.</Alert>}
+         {editable && <Button variant="contained" onClick={() => save.mutate()} disabled={save.isPending || !form.chief_complaint}>Save clinical information</Button>}
+         <DocumentsPanel id={id} editable={editable} />
+   </Stack>}
+-    </Paper>
+-    <Paper sx={{ p: 3 }}><Typography variant="h6">Laboratory results</Typography>
++    </Paper>}
++    {section !== "clinical" && <Paper sx={{ p: 3 }}><Typography variant="h6">Laboratory results</Typography>
+       <QueryState pending={labs.isPending} error={labs.error} retry={labs.refetch} />
+       {labs.data?.map(row => <Typography key={row.id} sx={{ my: 1 }}>{row.test_name}: {row.value} {row.unit} ┬╖ Reference: {row.reference_range || 'ΓÇö'}</Typography>)}
+       {labs.data?.length === 0 && <Typography color="text.secondary" sx={{ my: 2 }}>No laboratory results recorded.</Typography>}
+       {editable && <Stack spacing={2} sx={{ mt: 2 }}>
+         <Stack direction="row" spacing={2}>{(['test_name','value','unit','reference_range'] as const).map(key => <TextField key={key} label={key.replaceAll('_',' ')} value={lab[key]} onChange={e => setLab({ ...lab, [key]: e.target.value })} />)}</Stack>
++        {addLab.isSuccess && <Alert severity="success">Laboratory result saved.</Alert>}
+         {addLab.isError && <Alert severity="error">{addLab.error.message}</Alert>}
+         <Button disabled={addLab.isPending || !lab.test_name || !lab.value} onClick={() => addLab.mutate()}>Add laboratory result</Button>
+       </Stack>}
+-    </Paper>
++    </Paper>}
+   </Stack>
+ }
+diff --git a/frontend/src/features/studies/NewStudyPage.tsx b/frontend/src/features/studies/NewStudyPage.tsx
+index e531d0d..b8dba25 100644
+--- a/frontend/src/features/studies/NewStudyPage.tsx
++++ b/frontend/src/features/studies/NewStudyPage.tsx
+@@ -4,26 +4,32 @@ import { useMutation, useQuery } from '@tanstack/react-query'
+ import { useNavigate, useSearchParams } from 'react-router-dom'
+ import { api } from '../../services/api/client'
+ import type { Page, Patient, Study } from '../../services/api/types'
+-import { PageTitle } from '../../components/common/QueryState'
++import { PageTitle, QueryState } from '../../components/common/QueryState'
+ 
+ export function NewStudyPage() {
+   const [params] = useSearchParams()
+   const navigate = useNavigate()
+   const [form, setForm] = useState({ patient_id: params.get('patient_id') || '', description: '', modality: 'DX', priority: 'ROUTINE' })
+-  const patients = useQuery({ queryKey: ['patients', 'select'], queryFn: () => api<Page<Patient>>('/patients?page_size=100') })
++  const [search, setSearch] = useState('')
++  const patients = useQuery({ queryKey: ['patients', 'select', search], queryFn: () => api<Page<Patient>>('/patients?page_size=100&q=' + encodeURIComponent(search)) })
++  const selected = useQuery({ queryKey: ['patient', form.patient_id], queryFn: () => api<Patient>('/patients/' + form.patient_id), enabled: !!form.patient_id })
++  const options = [...(selected.data ? [selected.data] : []), ...(patients.data?.items.filter(p => p.id !== selected.data?.id) || [])]
+   const create = useMutation({ mutationFn: () => api<Study>('/studies', { method: 'POST', body: JSON.stringify(form) }),
+-    onSuccess: study => navigate('/staff/studies/' + study.id) })
++    onSuccess: study => navigate('/staff/studies/' + study.id + '/setup') })
+   return <><PageTitle title="Create study" subtitle="Start with the patient and the requested examination." />
+     <Paper sx={{ p: 4, maxWidth: 720 }}><form onSubmit={e => { e.preventDefault(); create.mutate() }}><Stack spacing={3}>
++      <TextField label="Find patient by name or code" value={search} onChange={e => setSearch(e.target.value)} helperText="Search to narrow results; up to 100 matches are shown." />
++      <QueryState pending={patients.isPending} error={patients.error || selected.error} retry={patients.refetch} />
++      {patients.data?.items.length === 0 && <Alert severity="info">No patients match this search.</Alert>}
+       <TextField select required label="Patient" value={form.patient_id} onChange={e => setForm({ ...form, patient_id: e.target.value })}>
+-        {patients.data?.items.filter(p => p.is_active).map(p => <MenuItem key={p.id} value={p.id}>{p.full_name} ┬╖ {p.code}</MenuItem>)}
++        {options.filter(p => p.is_active).map(p => <MenuItem key={p.id} value={p.id}>{p.full_name} ┬╖ {p.code}</MenuItem>)}
+       </TextField>
+       {patients.isError && <Alert severity="error">{patients.error.message}</Alert>}
+       <TextField label="Examination / description" required value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+       <TextField select label="Modality" value={form.modality} onChange={e => setForm({ ...form, modality: e.target.value })}>{['DX','CR','CT','MR'].map(m => <MenuItem key={m} value={m}>{m}</MenuItem>)}</TextField>
+       <TextField select label="Priority" value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}><MenuItem value="ROUTINE">Routine</MenuItem><MenuItem value="URGENT">Urgent</MenuItem></TextField>
+       {create.isError && <Alert severity="error">{create.error.message}</Alert>}
+-      <Button variant="contained" type="submit" disabled={!form.patient_id || create.isPending}>Create study</Button>
++      <Button variant="contained" type="submit" disabled={!form.patient_id || !form.description.trim() || create.isPending}>Create study</Button>
+     </Stack></form></Paper>
+   </>
+ }
+diff --git a/frontend/src/features/studies/ReportsPanel.tsx b/frontend/src/features/studies/ReportsPanel.tsx
+index 6bdd60e..20898ea 100644
+--- a/frontend/src/features/studies/ReportsPanel.tsx
++++ b/frontend/src/features/studies/ReportsPanel.tsx
+@@ -1,53 +1,64 @@
++import { Link } from 'react-router-dom'
+ import { useState } from 'react'
+-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Stack, TextField, Typography } from '@mui/material'
++import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material'
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+ import { api } from '../../services/api/client'
+ import { QueryState } from '../../components/common/QueryState'
++import { ConfirmDialog } from '../../components/common/ConfirmDialog'
++import { StatusChip } from '../../components/common/StatusChip'
+ 
+-interface ReportVersion { id: string; number: number; revision: number; content: string; signed_at: string | null; signed_by: string | null; released_at: string | null; amendment_reason: string }
++export interface ReportVersion { id: string; number: number; revision: number; content: string; signed_at: string | null; signed_by: string | null; released_at: string | null; amendment_reason: string }
+ export function ReportsPanel({ id, status, canWrite }: { id: string; status: string; canWrite: boolean }) {
+   const cache = useQueryClient()
+-  const reports = useQuery({ queryKey: ['reports', id], queryFn: () => api<{ versions: ReportVersion[] }>('/studies/' + id + '/reports'), refetchInterval: 10000 })
+-  const [draft, setDraft] = useState<string | null>(null)
+-  const [reason, setReason] = useState('')
+-  const [amending, setAmending] = useState(false)
+-  const [confirm, setConfirm] = useState<'sign' | 'release' | null>(null)
++  const reports = useQuery({ queryKey: ['reports', id, canWrite], queryFn: () => api<{ versions: ReportVersion[] }>('/studies/' + id + '/reports' + (canWrite ? '' : '?own=true')), refetchInterval: 10000 })
++  const [draft, setDraft] = useState<{ content: string; revision: number | null } | null>(null)
++  const [reason, setReason] = useState(''), [amending, setAmending] = useState(false)
++  const [confirm, setConfirm] = useState<{ kind: 'sign' | 'release'; version: ReportVersion } | null>(null)
+   const latest = reports.data?.versions[0]
+-  const content = draft ?? (amending ? '' : latest?.content ?? '')
++  const content = draft?.content ?? (amending ? '' : latest?.content ?? '')
+   const refresh = () => { for (const key of ['reports','study','timeline']) void cache.invalidateQueries({ queryKey: [key, id] }) }
+-  const save = useMutation({ mutationFn: () => api('/studies/' + id + '/reports', {
+-    method: 'POST', body: JSON.stringify({ content, revision: latest?.signed_at ? null : latest?.revision, amendment_reason: reason }),
+-  }), onSuccess: () => { setDraft(null); setReason(''); setAmending(false); refresh() } })
+-  const action = useMutation({ mutationFn: (kind: 'sign' | 'release') => api('/reports/' + latest!.id + '/' + kind, {
+-    method: 'POST', body: JSON.stringify({ confirmed: true, revision: latest!.revision }),
++  const save = useMutation({ mutationFn: () => api<ReportVersion>('/studies/' + id + '/reports', {
++    method: 'POST', body: JSON.stringify({ content, revision: draft ? draft.revision : latest?.signed_at ? null : latest?.revision, amendment_reason: reason }),
++  }), onSuccess: version => {
++    cache.setQueryData<{ versions: ReportVersion[] }>(['reports', id, canWrite], previous => ({ versions: [version, ...(previous?.versions.filter(v => v.id !== version.id) || [])] }))
++    setDraft(null); setReason(''); setAmending(false); refresh()
++  } })
++  const action = useMutation({ mutationFn: (target: NonNullable<typeof confirm>) => api('/reports/' + target.version.id + '/' + target.kind, {
++    method: 'POST', body: JSON.stringify({ confirmed: true, revision: target.version.revision }),
+   }), onSuccess: () => { setConfirm(null); refresh() } })
+   const editable = canWrite && ['REVIEWED','SIGNED','RELEASED'].includes(status) && (!latest?.signed_at || amending)
+   return <Paper sx={{ p: 3, mt: 3 }}>
+     <Typography variant="h6">Reports</Typography>
+-    <QueryState pending={reports.isPending} error={reports.error || save.error || action.error} retry={reports.refetch} />
++    <QueryState pending={reports.isPending} error={reports.error || save.error} retry={reports.refetch} />
++    {save.isSuccess && !draft && <Alert severity="success" sx={{ my: 2 }}>Report draft saved.</Alert>}
+     {!reports.data?.versions.length && <Typography color="text.secondary">{canWrite ? 'Complete review to author the final report.' : 'No released report is available yet.'}</Typography>}
+     {editable && <Stack spacing={2} sx={{ my: 2 }}>
+-      <TextField label="Doctor-authored report" multiline minRows={8} value={content} onChange={e => setDraft(e.target.value)} />
+-      {amending && <TextField label="Amendment reason (required)" multiline value={reason} onChange={e => setReason(e.target.value)} />}
++      <TextField label="Doctor-authored report" multiline minRows={8} value={content} disabled={save.isPending} slotProps={{ htmlInput: { maxLength: 50000 } }}
++        onChange={e => setDraft({ content: e.target.value, revision: draft ? draft.revision : latest?.signed_at ? null : latest?.revision ?? null })} />
++      {draft && <Typography role="status" color="text.secondary">Unsaved changes. Save before leaving this page or signing.</Typography>}
++      {amending && <TextField label="Amendment reason (required)" required multiline value={reason} onChange={e => setReason(e.target.value)} />}
+       <Button disabled={save.isPending || !content.trim() || (amending && !reason.trim())} variant="outlined" onClick={() => save.mutate()}>Save report draft</Button>
++      {amending && <Button disabled={save.isPending} onClick={() => { setAmending(false); setDraft(null); setReason('') }}>Cancel amendment</Button>}
+     </Stack>}
+     {canWrite && latest && <Stack direction="row" spacing={2} sx={{ my: 2 }}>
+-      {!latest.signed_at && <Button disabled={action.isPending || draft !== null} onClick={() => setConfirm('sign')}>Sign saved report</Button>}
+-      {latest.signed_at && !latest.released_at && <Button disabled={action.isPending} onClick={() => setConfirm('release')}>Release to patient</Button>}
+-      {latest.signed_at && !amending && <Button onClick={() => { setAmending(true); setDraft(null) }}>Create amendment</Button>}
++      {!latest.signed_at && <Button disabled={action.isPending || save.isPending || draft !== null} onClick={() => { action.reset(); setConfirm({ kind: 'sign', version: latest }) }}>Sign saved report</Button>}
++      {latest.signed_at && !latest.released_at && <Button disabled={action.isPending} onClick={() => { action.reset(); setConfirm({ kind: 'release', version: latest }) }}>Release to patient</Button>}
++      {latest.signed_at && !amending && <Button onClick={() => { setAmending(true); setDraft(null); save.reset() }}>Create amendment</Button>}
+     </Stack>}
+     {reports.data?.versions.map(version => <Paper key={version.id} variant="outlined" sx={{ p: 2, my: 2 }}>
+-      <Typography sx={{ fontWeight: 700 }}>Version {version.number} ┬╖ {version.released_at ? 'RELEASED' : version.signed_at ? 'SIGNED' : 'DRAFT'}</Typography>
++      <Stack direction="row" spacing={2}><Typography sx={{ fontWeight: 700 }}>Version {version.number} ┬╖ revision {version.revision}</Typography><StatusChip status={version.released_at ? 'RELEASED' : version.signed_at ? 'SIGNED' : 'DRAFT'} /></Stack>
++      {version.signed_at && <Typography variant="caption">Signed content is read-only. Corrections require an amendment.</Typography>}
+       {version.amendment_reason && <Typography>Amendment: {version.amendment_reason}</Typography>}
+       <Typography sx={{ whiteSpace: 'pre-wrap', my: 2 }}>{version.content}</Typography>
+       {version.signed_at && <Typography variant="caption">Signed {new Date(version.signed_at).toLocaleString()} ┬╖ Doctor {version.signed_by}</Typography>}
+-      {version.released_at && <Typography variant="caption" sx={{ display: "block" }}>Released {new Date(version.released_at).toLocaleString()}</Typography>}
++      {!canWrite && version.released_at && <Button component={Link} to={"/patient/reports/" + version.id}>Open report detail</Button>}
++      {version.released_at && <Typography variant="caption" sx={{ display: 'block' }}>Released {new Date(version.released_at).toLocaleString()}</Typography>}
+     </Paper>)}
+-    <Dialog open={confirm !== null} onClose={() => !action.isPending && setConfirm(null)}>
+-      <DialogTitle>{confirm === 'sign' ? 'Sign this report?' : 'Release this report to the patient?'}</DialogTitle>
+-      <DialogContent><Alert severity="info">{confirm === 'sign' ? 'Confirm that you have independently reviewed the images and report. Signed content is immutable; changes require a new version.' : 'The patient will be able to read this signed version. This release is recorded in the audit log.'}</Alert>
+-        {action.error && <Alert severity="error">{action.error.message}</Alert>}</DialogContent>
+-      <DialogActions><Button disabled={action.isPending} onClick={() => setConfirm(null)}>Cancel</Button><Button disabled={action.isPending} onClick={() => confirm && action.mutate(confirm)}>Confirm {confirm}</Button></DialogActions>
+-    </Dialog>
++    <ConfirmDialog open={confirm !== null} title={confirm?.kind === 'sign' ? 'Sign this report?' : 'Release this report to the patient?'} confirmLabel={'Confirm ' + confirm?.kind}
++      pending={action.isPending} error={action.error} onClose={() => setConfirm(null)} onConfirm={() => confirm && action.mutate(confirm)}>
++      <Alert severity="info">{confirm?.kind === 'sign' ? 'Confirm that you have independently reviewed the images and report. Signed content is immutable; changes require a new version.' : 'The patient will be able to read this signed version. This release is recorded in the audit log.'}</Alert>
++      <Typography sx={{ mt: 2 }}>Version {confirm?.version.number} ┬╖ revision {confirm?.version.revision}</Typography>
++      <Typography sx={{ whiteSpace: 'pre-wrap', mt: 1 }}>{confirm?.version.content}</Typography>
++    </ConfirmDialog>
+   </Paper>
+ }
+diff --git a/frontend/src/features/studies/StudyDetailPage.tsx b/frontend/src/features/studies/StudyDetailPage.tsx
+index 4065d78..6d3f49c 100644
+--- a/frontend/src/features/studies/StudyDetailPage.tsx
++++ b/frontend/src/features/studies/StudyDetailPage.tsx
+@@ -1,9 +1,10 @@
++import { PatientSummary } from '../patients/PatientSummary'
+ import { ReviewPanel } from './ReviewPanel'
+ import { ReportsPanel } from './ReportsPanel'
+ import { AnalysisPanel } from './AnalysisPanel'
+ import { Button, Chip, Paper, Stack, Typography } from '@mui/material'
+ import { useQuery } from '@tanstack/react-query'
+-import { Link, useOutletContext, useParams } from 'react-router-dom'
++import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
+ import { api, type CurrentUser } from '../../services/api/client'
+ import type { Study, TimelineEvent } from '../../services/api/types'
+ import { PageTitle, QueryState } from '../../components/common/QueryState'
+@@ -13,8 +14,9 @@ import { ClinicalPanel } from './ClinicalPanel'
+ export function StudyDetailPage() {
+   const { id = '' } = useParams()
+   const me = useOutletContext<CurrentUser>()
+-  const study = useQuery({ queryKey: ['study', id], queryFn: () => api<Study>('/studies/' + id), refetchInterval: 5000 })
+-  const internal = me.permissions.includes('studies.read')
++  const patientView = useLocation().pathname.startsWith('/patient/')
++  const study = useQuery({ queryKey: ['study', id, patientView], queryFn: () => api<Study>('/studies/' + id + (patientView ? '?own=true' : '')), refetchInterval: 5000 })
++  const internal = !patientView && me.permissions.includes('studies.read')
+   const events = useQuery({ queryKey: ['timeline', id], queryFn: () => api<TimelineEvent[]>('/studies/' + id + '/timeline'), enabled: internal, refetchInterval: 5000 })
+   const prefix = me.roles.includes('DOCTOR') ? '/doctor' : '/staff'
+   return <>
+@@ -24,13 +26,14 @@ export function StudyDetailPage() {
+       <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
+         <Chip label={study.data.status.replaceAll('_', ' ')} color="primary" />
+         <Chip label={study.data.priority} variant="outlined" />
+-        {me.permissions.includes('images.read') && <Button component={Link} to={prefix + '/studies/' + id + '/viewer'}>Open viewer</Button>}
++        {!patientView && me.permissions.includes('images.read') && <Button component={Link} to={prefix + '/studies/' + id + '/viewer'}>Open viewer</Button>}
+       </Stack>
+-      {me.permissions.includes('clinical.read') && <ClinicalPanel id={id} editable={me.permissions.includes('clinical.write') && ['DRAFT','UPLOADING','NEED_MORE_DATA'].includes(study.data.status)} />}
+-      {me.permissions.includes('images.read') && <DicomPanel id={id} editable={me.permissions.includes('images.write') && ['DRAFT','UPLOADING'].includes(study.data.status)} />}
+-      {me.permissions.includes('images.read') && <AnalysisPanel id={id} status={study.data.status} canQueue={me.permissions.includes('jobs.write')} canReview={me.permissions.includes('reviews.write')} />}
+-      {me.permissions.includes('reviews.write') && <ReviewPanel id={id} status={study.data.status} doctorId={me.id} />}
+-      {(me.permissions.includes('reports.write') || me.permissions.includes('reports.read-own')) && <ReportsPanel id={id} status={study.data.status} canWrite={me.permissions.includes('reports.write')} />}
++      {!patientView && me.permissions.includes('patients.read') && <PatientSummary id={study.data.patient_id} includeHistory />}
++      {!patientView && me.permissions.includes('clinical.read') && <ClinicalPanel id={id} editable={!patientView && me.permissions.includes('clinical.write') && ['DRAFT','UPLOADING','NEED_MORE_DATA'].includes(study.data.status)} />}
++      {!patientView && me.permissions.includes('images.read') && <DicomPanel id={id} editable={!patientView && me.permissions.includes('images.write') && ['DRAFT','UPLOADING'].includes(study.data.status)} />}
++      {!patientView && me.permissions.includes('images.read') && <AnalysisPanel id={id} status={study.data.status} canQueue={!patientView && me.permissions.includes('jobs.write')} canReview={!patientView && me.permissions.includes('reviews.write')} />}
++      {!patientView && me.permissions.includes('reviews.write') && <ReviewPanel id={id} status={study.data.status} doctorId={me.id} />}
++      {(me.permissions.includes('reports.write') || me.permissions.includes('reports.read-own')) && <ReportsPanel id={id} status={study.data.status} canWrite={!patientView && me.permissions.includes('reports.write')} />}
+       {internal && <Paper sx={{ p: 3, mt: 3 }}><Typography variant="h6">Timeline</Typography>
+         <QueryState pending={events.isPending} error={events.error} retry={events.refetch} />
+         {events.data?.map(event => <Typography key={event.id} sx={{ mt: 1 }}>{new Date(event.created_at).toLocaleString()} ┬╖ {event.to_state.replaceAll('_',' ')} ┬╖ {event.reason}</Typography>)}
+diff --git a/frontend/src/features/studies/StudyListPage.tsx b/frontend/src/features/studies/StudyListPage.tsx
+index 87918b0..497cfeb 100644
+--- a/frontend/src/features/studies/StudyListPage.tsx
++++ b/frontend/src/features/studies/StudyListPage.tsx
+@@ -1,27 +1,30 @@
+ import { useState } from 'react'
+-import { Alert, Button, Chip, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField } from '@mui/material'
++import { Button, MenuItem, Stack, TextField } from '@mui/material'
+ import { useQuery } from '@tanstack/react-query'
+-import { Link, useOutletContext } from 'react-router-dom'
++import { Link, useLocation, useOutletContext, useSearchParams } from 'react-router-dom'
+ import { api, type CurrentUser } from '../../services/api/client'
+ import type { Page, Study } from '../../services/api/types'
+-import { PageTitle, QueryState } from '../../components/common/QueryState'
++import { PageTitle } from '../../components/common/QueryState'
++import { DataTable } from '../../components/common/DataTable'
++import { StatusChip } from '../../components/common/StatusChip'
+ 
+-export function StudyListPage({ worklist = false }: { worklist?: boolean }) {
+-  const me = useOutletContext<CurrentUser>()
+-  const [search, setSearch] = useState('')
+-  const [status, setStatus] = useState(worklist ? 'READY_FOR_REVIEW' : '')
+-  const [priority, setPriority] = useState('')
+-  const [from, setFrom] = useState('')
+-  const [page, setPage] = useState(1)
+-  const prefix = me.roles.includes('DOCTOR') ? '/doctor' : me.roles.includes('STAFF') ? '/staff' : '/patient'
++export function StudyListPage({ worklist = false, patientId }: { worklist?: boolean; patientId?: string }) {
++  const me = useOutletContext<CurrentUser>(), location = useLocation()
++  const [urlParams] = useSearchParams()
++  const [search, setSearch] = useState(''), [status, setStatus] = useState(urlParams.get('status') ?? (worklist ? 'READY_FOR_REVIEW' : ''))
++  const [priority, setPriority] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [page, setPage] = useState(1)
++  const prefix = '/' + location.pathname.split('/')[1]
+   const params = new URLSearchParams({ q: search, page: String(page) })
++  if (prefix === "/patient") params.set("own", "true")
+   if (status) params.set('status', status)
+   if (priority) params.set('priority', priority)
+   if (from) params.set('from_date', from)
++  if (to) params.set('to_date', to)
++  if (patientId) params.set('patient_id', patientId)
+   const studies = useQuery({ queryKey: ['studies', params.toString()], queryFn: () => api<Page<Study>>('/studies?' + params), refetchInterval: 10000 })
+   return <>
+-    <PageTitle title={worklist ? 'Doctor worklist' : prefix === '/patient' ? 'My studies' : 'Studies'} subtitle="Track each study through its clinical workflow." />
+-    <Stack direction="row" spacing={2} sx={{ mb: 3, flexWrap: 'wrap', gap: 1 }}>
++    <PageTitle title={worklist ? 'Doctor worklist' : prefix === '/patient' ? 'My studies' : patientId ? 'Patient studies' : 'Studies'} subtitle="Track each study through its clinical workflow." />
++    <Stack direction="row" sx={{ mb: 3, flexWrap: 'wrap', gap: 2 }}>
+       <TextField size="small" label="Patient or study code" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+       <TextField select size="small" label="Status" value={status} onChange={e => { setStatus(e.target.value); setPage(1) }} sx={{ minWidth: 180 }}>
+         <MenuItem value="">All states</MenuItem>{['DRAFT','UPLOADING','INGESTED','AI_QUEUED','AI_PROCESSING','AI_COMPLETED','HERMES_PROCESSING','NEED_MORE_DATA','READY_FOR_REVIEW','DOCTOR_REVIEWING','REVIEWED','SIGNED','RELEASED','ARCHIVED'].map(state => <MenuItem value={state} key={state}>{state.replaceAll('_', ' ')}</MenuItem>)}
+@@ -30,18 +33,18 @@ export function StudyListPage({ worklist = false }: { worklist?: boolean }) {
+         <MenuItem value="">All</MenuItem><MenuItem value="ROUTINE">Routine</MenuItem><MenuItem value="URGENT">Urgent</MenuItem>
+       </TextField>
+       <TextField size="small" type="date" label="From date" slotProps={{ inputLabel: { shrink: true } }} value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} />
+-      {me.permissions.includes('studies.write') && <Button component={Link} to="/staff/studies/new" variant="contained">New study</Button>}
++      <TextField size="small" type="date" label="To date" slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: from || undefined } }} value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
++      <Button onClick={() => studies.refetch()} disabled={studies.isFetching}>Refresh studies</Button>
++      {me.permissions.includes('studies.write') && <Button component={Link} to={'/staff/studies/new' + (patientId ? '?patient_id=' + patientId : '')} variant="contained">New study</Button>}
+     </Stack>
+-    <QueryState pending={studies.isPending} error={studies.error} retry={studies.refetch} />
+-    {studies.data && <Paper variant="outlined"><Table><TableHead><TableRow><TableCell>Study</TableCell><TableCell>Patient</TableCell><TableCell>Description</TableCell><TableCell>Status</TableCell><TableCell>Priority</TableCell></TableRow></TableHead>
+-      <TableBody>{studies.data.items.map(study => <TableRow hover key={study.id}>
+-        <TableCell><Button component={Link} to={prefix + '/studies/' + study.id}>{study.code}</Button></TableCell>
+-        <TableCell>{study.patient_name}</TableCell><TableCell>{study.description}</TableCell>
+-        <TableCell><Chip size="small" label={study.status.replaceAll('_', ' ')} color={study.status === 'RELEASED' ? 'success' : 'default'} /></TableCell>
+-        <TableCell>{study.priority}</TableCell>
+-      </TableRow>)}</TableBody></Table>
+-      {!studies.data.items.length && <Alert severity="info">No studies match these filters.</Alert>}
+-      <Stack direction="row" sx={{ p: 2 }}><Button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button><Button disabled={page * 20 >= studies.data.total} onClick={() => setPage(page + 1)}>Next</Button></Stack>
+-    </Paper>}
++    <DataTable rows={studies.data?.items || []} total={studies.data?.total || 0} page={page} onPage={setPage} pending={studies.isPending} error={studies.error} retry={studies.refetch} empty="No studies match these filters."
++      columns={[
++        { label: 'Study', render: s => <Button component={Link} to={prefix + '/studies/' + s.id}>{s.code}</Button> },
++        { label: 'Patient', render: s => s.patient_name },
++        { label: 'Examination', render: s => s.description },
++        { label: 'Status', render: s => <StatusChip status={s.status} /> },
++        { label: 'Priority', render: s => <StatusChip status={s.priority} /> },
++        { label: 'Created', render: s => new Date(s.created_at).toLocaleDateString() },
++      ]} />
+   </>
+ }
+diff --git a/scripts/verify-mvp-browser.mjs b/scripts/verify-mvp-browser.mjs
+index 322211f..21df446 100644
+--- a/scripts/verify-mvp-browser.mjs
++++ b/scripts/verify-mvp-browser.mjs
+@@ -18,7 +18,7 @@ await send('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceSc
+ await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');
+ await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[type=email]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
+ await evaluate('document.querySelector("button[type=submit]").click()');
+-await until(()=>evaluate('location.pathname==="/staff/patients"'),'UI login');
++await until(()=>evaluate('location.pathname==="/staff/dashboard"'),'UI login');
+ console.log('UI_LOGIN PASS');
+ const study=await evaluate('(async()=>{const {api}=await import("/src/services/api/client.ts");const patients=await api("/patients");const study=await api("/studies",{method:"POST",body:JSON.stringify({patient_id:patients.items.find(p=>p.code==="DEMO-P001").id,description:"Synthetic browser verification"})});await api("/studies/"+study.id+"/clinical",{method:"PUT",body:JSON.stringify({chief_complaint:"Synthetic browser symptom"})});const bytes=Uint8Array.from(atob('+JSON.stringify(raw)+'),c=>c.charCodeAt(0));await api("/studies/"+study.id+"/dicom",{method:"POST",headers:{"Content-Type":"application/dicom"},body:new Blob([bytes])});return study.id})()');
+ console.log('SYNTHETIC_STUDY',study);

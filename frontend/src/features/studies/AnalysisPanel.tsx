@@ -1,3 +1,4 @@
+import { HermesEvidence } from './HermesEvidence'
 import { Alert, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../services/api/client'
@@ -9,7 +10,7 @@ export interface AIResult { id: string; summary: string; is_mock: boolean; prepr
 export interface AIData { jobs: { id: string; status: string; error_code: string }[]; results: AIResult[] }
 export interface HermesData { runs: { id: string; status: string; error_code: string }[]; assessments: {
   id: string; assessment: string; draft_report: string; service_version: string; is_mock: boolean
-  evidence: { id: string; description: string; citations: { id: string; title: string; url: string }[] }[]
+  evidence: { id: string; category: "SUPPORTING" | "CONTRADICTING" | "UNSPECIFIED"; description: string; citations: { id: string; title: string; url: string }[] }[]
   missing_data: { id: string; field_name: string; reason: string; is_resolved: boolean }[]
 }[] }
 
@@ -34,6 +35,7 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
         {result.findings.map(f => <Paper key={f.id} variant="outlined" sx={{ p: 2 }}>
           <Chip label={'AI · ' + (f.probability * 100).toFixed(1) + '%'} size="small" color="info" />
           <Typography sx={{ mt: 1 }}>{f.label}</Typography><Typography color="text.secondary">{f.description}</Typography>
+          <Typography variant="caption">{f.localizations.length ? f.localizations.length + " localization(s) available in the viewer AI overlay." : "No localization supplied."}</Typography>
         </Paper>)}
       </Stack>)}
     </Paper>
@@ -43,13 +45,14 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
       {hermes.data?.runs.map(run => <Typography key={run.id}>Run: {run.status} {run.error_code && '· ' + run.error_code}</Typography>)}
       {canQueue && ['AI_COMPLETED','NEED_MORE_DATA'].includes(status) && <Button disabled={action.isPending} onClick={() => action.mutate('/hermes-runs')}>{status === 'NEED_MORE_DATA' ? 'Resubmit completed clinical data' : 'Request Hermes assessment'}</Button>}
       {canReview && status === 'AI_COMPLETED' && <Button disabled={action.isPending} onClick={() => action.mutate('/review-without-hermes')}>Review without Hermes</Button>}
+      {hermes.data?.assessments.length === 0 && <Typography color="text.secondary">No Hermes assessment available.</Typography>}
       {hermes.data?.assessments.map(row => <Stack key={row.id} spacing={1} sx={{ mt: 2 }}>
         {row.is_mock && <Alert severity="warning">DEVELOPMENT MOCK · no medical reasoning performed</Alert>}
         <Typography>{row.assessment}</Typography>
         <Typography variant="caption">Service version: {row.service_version}</Typography>
         <Typography sx={{ whiteSpace: 'pre-wrap' }}>Draft only: {row.draft_report}</Typography>
-        {row.missing_data.map(m => <Alert key={m.id} severity={m.is_resolved ? 'success' : 'info'}>{m.field_name}: {m.reason} {m.is_resolved ? '(resolved)' : ''}</Alert>)}
-        {row.evidence.map(e => <Stack key={e.id}><Typography>{e.description}</Typography>{e.citations.map(c => <a key={c.id} href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a>)}</Stack>)}
+        <HermesEvidence assessment={row} />
+        
       </Stack>)}
     </Paper>
   </Stack>
