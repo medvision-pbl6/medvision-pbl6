@@ -1,0 +1,23 @@
+{
+  "titlePatient": "Bảng điều khiển của tôi",
+  "titleDoctor": "Bảng điều khiển Bác sĩ",
+  "titleStaff": "Bảng điều khiển Nhân viên",
+  "subtitle": "Xin chào, {{name}}. Tổng quan không gian làm việc của bạn.",
+  "refresh": "Làm mới bảng điều khiển",
+  "viewStudies": "Xem ca khám",
+  "viewReports": "Xem kết quả",
+  "managePatients": "Quản lý bệnh nhân",
+  "createStudy": "Tạo ca khám mới",
+  "openWorklist": "Mở danh sách công việc",
+  "patientAlert": "Các ca khám của bạn sẽ hiển thị ở đây. Báo cáo kết quả sẽ có mặt sau khi bác sĩ ký và phát hành.",
+  "cards": {
+    "readyForReview": "Chờ đọc kết quả",
+    "reviewInProgress": "Đang đọc kết quả",
+    "reviewed": "Đã đọc kết quả",
+    "draftStudies": "Ca khám nháp",
+    "awaitingImages": "Chờ tải ảnh",
+    "moreDataRequested": "Yêu cầu thêm dữ liệu",
+    "myStudies": "Ca khám của tôi",
+    "releasedReports": "Kết quả đã phát hành"
+  }
+}

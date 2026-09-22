@@ -1,0 +1,88 @@
+{
+  "dashboard": {
+    "title": "Administration",
+    "refresh": "Refresh dashboard",
+    "manageUsers": "Manage users",
+    "inspectJobs": "Inspect AI jobs",
+    "mockWarning": "Development mocks enabled. No AI inference or Hermes reasoning performed.",
+    "usersCount": "{{count}} users",
+    "imageSize": "{{size}} MiB original images",
+    "studyStatus": "Study status",
+    "aiJobs": "AI jobs",
+    "integrations": "Integrations and provenance",
+    "mode": "Mode: {{mode}}",
+    "aiEndpoint": "AI endpoint: {{status}}",
+    "hermesEndpoint": "Hermes endpoint: {{status}}",
+    "configured": "Configured",
+    "notConfigured": "Not configured",
+    "model": "Model: {{name}} / {{version}}",
+    "threshold": "Threshold: {{version}}"
+  },
+  "users": {
+    "title": "Users",
+    "subtitle": "Manage accounts and roles. Updates revoke existing sessions.",
+    "search": "Search users",
+    "create": "Create user",
+    "refresh": "Refresh users",
+    "saved": "User saved successfully.",
+    "cols": {
+      "user": "User",
+      "email": "Email",
+      "roles": "Roles",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "active": "Active",
+    "inactive": "Inactive",
+    "edit": "Edit"
+  },
+  "editor": {
+    "editUser": "Edit user",
+    "createUser": "Create user",
+    "displayName": "Display name",
+    "email": "Email",
+    "newPassword": "New password (optional)",
+    "initialPassword": "Initial password (12+ characters)",
+    "roles": "Roles (select at least one)",
+    "active": "Active",
+    "saving": "Saving user…",
+    "save": "Save user",
+    "cancel": "Cancel"
+  },
+  "audit": {
+    "title": "Audit trail",
+    "subtitle": "Immutable access and workflow records.",
+    "filterAction": "Filter action",
+    "refresh": "Refresh audit",
+    "cols": {
+      "time": "Time",
+      "action": "Action",
+      "actor": "Actor",
+      "resource": "Resource",
+      "request": "Request"
+    },
+    "system": "System"
+  },
+  "aiJobs": {
+    "title": "AI jobs",
+    "subtitle": "Monitor real worker jobs and execution attempts.",
+    "studyCode": "Study code",
+    "jobStatus": "Job status",
+    "allStatuses": "All statuses",
+    "refresh": "Refresh jobs",
+    "cols": {
+      "study": "Study",
+      "jobId": "Job ID",
+      "status": "Status",
+      "error": "Error",
+      "created": "Created"
+    },
+    "none": "None",
+    "detailsTitle": "Job execution details",
+    "errorPrefix": "Error: {{error}}",
+    "noAttempts": "No execution attempts yet.",
+    "attempt": "Attempt {{attempt}} · {{adapter}} · {{status}} · {{start}}",
+    "attemptEnd": " → {{end}}",
+    "close": "Close job details"
+  }
+}

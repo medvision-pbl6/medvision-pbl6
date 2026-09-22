@@ -1,0 +1,23 @@
+{
+  "titlePatient": "My dashboard",
+  "titleDoctor": "Doctor dashboard",
+  "titleStaff": "Staff dashboard",
+  "subtitle": "Welcome, {{name}}. Your workspace at a glance.",
+  "refresh": "Refresh dashboard",
+  "viewStudies": "View studies",
+  "viewReports": "View reports",
+  "managePatients": "Manage patients",
+  "createStudy": "Create study",
+  "openWorklist": "Open worklist",
+  "patientAlert": "Your studies appear here. Reports become available after your doctor signs and releases them.",
+  "cards": {
+    "readyForReview": "Ready for review",
+    "reviewInProgress": "Review in progress",
+    "reviewed": "Reviewed",
+    "draftStudies": "Draft studies",
+    "awaitingImages": "Awaiting images",
+    "moreDataRequested": "More data requested",
+    "myStudies": "My studies",
+    "releasedReports": "Released reports"
+  }
+}

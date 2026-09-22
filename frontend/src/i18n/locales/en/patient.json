@@ -1,0 +1,54 @@
+{
+  "title": "Patients",
+  "subtitle": "Manage patient records and begin a new study.",
+  "searchLabel": "Search name or patient code",
+  "newPatient": "New patient",
+  "createdSuccess": "Patient created successfully.",
+  "table": {
+    "patient": "Patient",
+    "code": "Code",
+    "dob": "Date of birth",
+    "status": "Status"
+  },
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive"
+  },
+  "noPatients": "No patients found.",
+  "previous": "Previous",
+  "next": "Next",
+  "form": {
+    "fullName": "Full name",
+    "sex": "Sex",
+    "phone": "Phone",
+    "address": "Address",
+    "create": "Create patient",
+    "save": "Save patient",
+    "portalEmail": "Patient account email",
+    "linkPortal": "Link existing patient account"
+  },
+  "sex": {
+    "UNKNOWN": "UNKNOWN",
+    "FEMALE": "FEMALE",
+    "MALE": "MALE",
+    "OTHER": "OTHER"
+  },
+  "detail": {
+    "createStudy": "Create study",
+    "editPatient": "Edit patient",
+    "portal": "Patient portal",
+    "portalLinked": "Portal account linked.",
+    "saved": "Patient saved.",
+    "updated": "Patient record updated.",
+    "history": "Medical history",
+    "noHistory": "No history recorded.",
+    "historyEntry": "History entry",
+    "add": "Add",
+    "medications": "Medications",
+    "noMedications": "No medications recorded.",
+    "medication": "Medication",
+    "dose": "Dose",
+    "demographics": "Patient demographics",
+    "notRecorded": "Not recorded"
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "dashboard": {
+    "title": "Quản trị hệ thống",
+    "refresh": "Làm mới bảng điều khiển",
+    "manageUsers": "Quản lý người dùng",
+    "inspectJobs": "Kiểm tra tác vụ AI",
+    "mockWarning": "Đang bật chế độ mô phỏng (Mock). Hệ thống không thực hiện suy luận AI hay đánh giá Hermes.",
+    "usersCount": "{{count}} người dùng",
+    "imageSize": "{{size}} MiB ảnh gốc",
+    "studyStatus": "Trạng thái các ca khám",
+    "aiJobs": "Tác vụ AI",
+    "integrations": "Tích hợp và nguồn gốc dữ liệu",
+    "mode": "Chế độ: {{mode}}",
+    "aiEndpoint": "Kết nối AI: {{status}}",
+    "hermesEndpoint": "Kết nối Hermes: {{status}}",
+    "configured": "Đã cấu hình",
+    "notConfigured": "Chưa cấu hình",
+    "model": "Mô hình: {{name}} / {{version}}",
+    "threshold": "Ngưỡng: {{version}}"
+  },
+  "users": {
+    "title": "Người dùng",
+    "subtitle": "Quản lý tài khoản và phân quyền. Cập nhật sẽ thu hồi các phiên đăng nhập hiện tại.",
+    "search": "Tìm người dùng",
+    "create": "Tạo người dùng",
+    "refresh": "Làm mới",
+    "saved": "Đã lưu người dùng thành công.",
+    "cols": {
+      "user": "Người dùng",
+      "email": "Email",
+      "roles": "Vai trò",
+      "status": "Trạng thái",
+      "actions": "Thao tác"
+    },
+    "active": "Hoạt động",
+    "inactive": "Vô hiệu",
+    "edit": "Sửa"
+  },
+  "editor": {
+    "editUser": "Sửa người dùng",
+    "createUser": "Tạo người dùng",
+    "displayName": "Tên hiển thị",
+    "email": "Email",
+    "newPassword": "Mật khẩu mới (không bắt buộc)",
+    "initialPassword": "Mật khẩu khởi tạo (từ 12 ký tự)",
+    "roles": "Vai trò (chọn ít nhất một)",
+    "active": "Hoạt động",
+    "saving": "Đang lưu…",
+    "save": "Lưu người dùng",
+    "cancel": "Hủy"
+  },
+  "audit": {
+    "title": "Nhật ký hệ thống",
+    "subtitle": "Bản ghi truy cập và quy trình làm việc (không thể thay đổi).",
+    "filterAction": "Lọc theo hành động",
+    "refresh": "Làm mới nhật ký",
+    "cols": {
+      "time": "Thời gian",
+      "action": "Hành động",
+      "actor": "Người thực hiện",
+      "resource": "Tài nguyên",
+      "request": "Mã yêu cầu"
+    },
+    "system": "Hệ thống"
+  },
+  "aiJobs": {
+    "title": "Tác vụ AI",
+    "subtitle": "Theo dõi các tiến trình công việc thực tế và lịch sử chạy AI.",
+    "studyCode": "Mã ca khám",
+    "jobStatus": "Trạng thái tác vụ",
+    "allStatuses": "Tất cả trạng thái",
+    "refresh": "Làm mới",
+    "cols": {
+      "study": "Ca khám",
+      "jobId": "Mã tác vụ",
+      "status": "Trạng thái",
+      "error": "Lỗi",
+      "created": "Ngày tạo"
+    },
+    "none": "Không có",
+    "detailsTitle": "Chi tiết quá trình chạy tác vụ",
+    "errorPrefix": "Lỗi: {{error}}",
+    "noAttempts": "Chưa có lượt chạy nào.",
+    "attempt": "Lần chạy {{attempt}} · {{adapter}} · {{status}} · {{start}}",
+    "attemptEnd": " → {{end}}",
+    "close": "Đóng chi tiết"
+  }
+}

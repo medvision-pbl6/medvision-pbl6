@@ -7,8 +7,12 @@ import type { Page, Study } from '../../services/api/types'
 import { PageTitle } from '../../components/common/QueryState'
 import { DataTable } from '../../components/common/DataTable'
 import { StatusChip } from '../../components/common/StatusChip'
+import { useTranslation } from 'react-i18next'
+import { useStatusI18n } from '../../utils/statusI18n'
 
 export function StudyListPage({ worklist = false, patientId }: { worklist?: boolean; patientId?: string }) {
+  const { t } = useTranslation('study')
+  const statusI18n = useStatusI18n()
   const me = useOutletContext<CurrentUser>(), location = useLocation()
   const [urlParams] = useSearchParams()
   const [search, setSearch] = useState(''), [status, setStatus] = useState(urlParams.get('status') ?? (worklist ? 'READY_FOR_REVIEW' : ''))
@@ -23,28 +27,28 @@ export function StudyListPage({ worklist = false, patientId }: { worklist?: bool
   if (patientId) params.set('patient_id', patientId)
   const studies = useQuery({ queryKey: ['studies', params.toString()], queryFn: () => api<Page<Study>>('/studies?' + params), refetchInterval: 10000 })
   return <>
-    <PageTitle title={worklist ? 'Doctor worklist' : prefix === '/patient' ? 'My studies' : patientId ? 'Patient studies' : 'Studies'} subtitle="Track each study through its clinical workflow." />
+    <PageTitle title={worklist ? t('list.doctorWorklist') : prefix === '/patient' ? t('list.myStudies') : patientId ? t('list.patientStudies') : t('list.studies')} subtitle={t('list.subtitle')} />
     <Stack direction="row" sx={{ mb: 3, flexWrap: 'wrap', gap: 2 }}>
-      <TextField size="small" label="Patient or study code" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
-      <TextField select size="small" label="Status" value={status} onChange={e => { setStatus(e.target.value); setPage(1) }} sx={{ minWidth: 180 }}>
-        <MenuItem value="">All states</MenuItem>{['DRAFT','UPLOADING','INGESTED','AI_QUEUED','AI_PROCESSING','AI_COMPLETED','HERMES_PROCESSING','NEED_MORE_DATA','READY_FOR_REVIEW','DOCTOR_REVIEWING','REVIEWED','SIGNED','RELEASED','ARCHIVED'].map(state => <MenuItem value={state} key={state}>{state.replaceAll('_', ' ')}</MenuItem>)}
+      <TextField size="small" label={t('list.searchLabel')} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+      <TextField select size="small" label={t('list.status')} value={status} onChange={e => { setStatus(e.target.value); setPage(1) }} sx={{ minWidth: 180 }}>
+        <MenuItem value="">{t('list.allStates')}</MenuItem>{['DRAFT','UPLOADING','INGESTED','AI_QUEUED','AI_PROCESSING','AI_COMPLETED','HERMES_PROCESSING','NEED_MORE_DATA','READY_FOR_REVIEW','DOCTOR_REVIEWING','REVIEWED','SIGNED','RELEASED','ARCHIVED'].map(state => <MenuItem value={state} key={state}>{statusI18n(state)}</MenuItem>)}
       </TextField>
-      <TextField select size="small" label="Priority" value={priority} onChange={e => { setPriority(e.target.value); setPage(1) }} sx={{ minWidth: 130 }}>
-        <MenuItem value="">All</MenuItem><MenuItem value="ROUTINE">Routine</MenuItem><MenuItem value="URGENT">Urgent</MenuItem>
+      <TextField select size="small" label={t('list.priority')} value={priority} onChange={e => { setPriority(e.target.value); setPage(1) }} sx={{ minWidth: 130 }}>
+        <MenuItem value="">{t('list.allPriorities')}</MenuItem><MenuItem value="ROUTINE">{t('list.routine')}</MenuItem><MenuItem value="URGENT">{t('list.urgent')}</MenuItem>
       </TextField>
-      <TextField size="small" type="date" label="From date" slotProps={{ inputLabel: { shrink: true } }} value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} />
-      <TextField size="small" type="date" label="To date" slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: from || undefined } }} value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
-      <Button onClick={() => studies.refetch()} disabled={studies.isFetching}>Refresh studies</Button>
-      {me.permissions.includes('studies.write') && <Button component={Link} to={'/staff/studies/new' + (patientId ? '?patient_id=' + patientId : '')} variant="contained">New study</Button>}
+      <TextField size="small" type="date" label={t('list.fromDate')} slotProps={{ inputLabel: { shrink: true } }} value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} />
+      <TextField size="small" type="date" label={t('list.toDate')} slotProps={{ inputLabel: { shrink: true }, htmlInput: { min: from || undefined } }} value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
+      <Button onClick={() => studies.refetch()} disabled={studies.isFetching}>{t('list.refresh')}</Button>
+      {me.permissions.includes('studies.write') && <Button component={Link} to={'/staff/studies/new' + (patientId ? '?patient_id=' + patientId : '')} variant="contained">{t('list.newStudy')}</Button>}
     </Stack>
-    <DataTable rows={studies.data?.items || []} total={studies.data?.total || 0} page={page} onPage={setPage} pending={studies.isPending} error={studies.error} retry={studies.refetch} empty="No studies match these filters."
+    <DataTable rows={studies.data?.items || []} total={studies.data?.total || 0} page={page} onPage={setPage} pending={studies.isPending} error={studies.error} retry={studies.refetch} empty={t('list.empty')}
       columns={[
-        { label: 'Study', render: s => <Button component={Link} to={prefix + '/studies/' + s.id}>{s.code}</Button> },
-        { label: 'Patient', render: s => s.patient_name },
-        { label: 'Examination', render: s => s.description },
-        { label: 'Status', render: s => <StatusChip status={s.status} /> },
-        { label: 'Priority', render: s => <StatusChip status={s.priority} /> },
-        { label: 'Created', render: s => new Date(s.created_at).toLocaleDateString() },
+        { label: t('list.columns.study'), render: s => <Button component={Link} to={prefix + '/studies/' + s.id}>{s.code}</Button> },
+        { label: t('list.columns.patient'), render: s => s.patient_name },
+        { label: t('list.columns.examination'), render: s => s.description },
+        { label: t('list.columns.status'), render: s => <StatusChip status={s.status} /> },
+        { label: t('list.columns.priority'), render: s => <StatusChip status={s.priority} /> },
+        { label: t('list.columns.created'), render: s => new Date(s.created_at).toLocaleDateString() },
       ]} />
   </>
 }

@@ -6,9 +6,11 @@ import { api } from '../../services/api/client'
 import { QueryState } from '../../components/common/QueryState'
 import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { StatusChip } from '../../components/common/StatusChip'
+import { useTranslation } from 'react-i18next'
 
 export interface ReportVersion { id: string; number: number; revision: number; content: string; signed_at: string | null; signed_by: string | null; released_at: string | null; amendment_reason: string }
 export function ReportsPanel({ id, status, canWrite }: { id: string; status: string; canWrite: boolean }) {
+  const { t } = useTranslation('study')
   const cache = useQueryClient()
   const reports = useQuery({ queryKey: ['reports', id, canWrite], queryFn: () => api<{ versions: ReportVersion[] }>('/studies/' + id + '/reports' + (canWrite ? '' : '?own=true')), refetchInterval: 10000 })
   const [draft, setDraft] = useState<{ content: string; revision: number | null } | null>(null)
@@ -28,36 +30,36 @@ export function ReportsPanel({ id, status, canWrite }: { id: string; status: str
   }), onSuccess: () => { setConfirm(null); refresh() } })
   const editable = canWrite && ['REVIEWED','SIGNED','RELEASED'].includes(status) && (!latest?.signed_at || amending)
   return <Paper sx={{ p: 3, mt: 3 }}>
-    <Typography variant="h6">Reports</Typography>
+    <Typography variant="h6">{t('reports.title')}</Typography>
     <QueryState pending={reports.isPending} error={reports.error || save.error} retry={reports.refetch} />
-    {save.isSuccess && !draft && <Alert severity="success" sx={{ my: 2 }}>Report draft saved.</Alert>}
-    {!reports.data?.versions.length && <Typography color="text.secondary">{canWrite ? 'Complete review to author the final report.' : 'No released report is available yet.'}</Typography>}
+    {save.isSuccess && !draft && <Alert severity="success" sx={{ my: 2 }}>{t('reports.draftSaved')}</Alert>}
+    {!reports.data?.versions.length && <Typography color="text.secondary">{canWrite ? t('reports.noReportDoctor') : t('reports.noReportPatient')}</Typography>}
     {editable && <Stack spacing={2} sx={{ my: 2 }}>
-      <TextField label="Doctor-authored report" multiline minRows={8} value={content} disabled={save.isPending} slotProps={{ htmlInput: { maxLength: 50000 } }}
+      <TextField label={t('reports.doctorReport')} multiline minRows={8} value={content} disabled={save.isPending} slotProps={{ htmlInput: { maxLength: 50000 } }}
         onChange={e => setDraft({ content: e.target.value, revision: draft ? draft.revision : latest?.signed_at ? null : latest?.revision ?? null })} />
-      {draft && <Typography role="status" color="text.secondary">Unsaved changes. Save before leaving this page or signing.</Typography>}
-      {amending && <TextField label="Amendment reason (required)" required multiline value={reason} onChange={e => setReason(e.target.value)} />}
-      <Button disabled={save.isPending || !content.trim() || (amending && !reason.trim())} variant="outlined" onClick={() => save.mutate()}>Save report draft</Button>
-      {amending && <Button disabled={save.isPending} onClick={() => { setAmending(false); setDraft(null); setReason('') }}>Cancel amendment</Button>}
+      {draft && <Typography role="status" color="text.secondary">{t('reports.unsavedChanges')}</Typography>}
+      {amending && <TextField label={t('reports.amendmentReason')} required multiline value={reason} onChange={e => setReason(e.target.value)} />}
+      <Button disabled={save.isPending || !content.trim() || (amending && !reason.trim())} variant="outlined" onClick={() => save.mutate()}>{t('reports.saveDraft')}</Button>
+      {amending && <Button disabled={save.isPending} onClick={() => { setAmending(false); setDraft(null); setReason('') }}>{t('reports.cancelAmendment')}</Button>}
     </Stack>}
     {canWrite && latest && <Stack direction="row" spacing={2} sx={{ my: 2 }}>
-      {!latest.signed_at && <Button disabled={action.isPending || save.isPending || draft !== null} onClick={() => { action.reset(); setConfirm({ kind: 'sign', version: latest }) }}>Sign saved report</Button>}
-      {latest.signed_at && !latest.released_at && <Button disabled={action.isPending} onClick={() => { action.reset(); setConfirm({ kind: 'release', version: latest }) }}>Release to patient</Button>}
-      {latest.signed_at && !amending && <Button onClick={() => { setAmending(true); setDraft(null); save.reset() }}>Create amendment</Button>}
+      {!latest.signed_at && <Button disabled={action.isPending || save.isPending || draft !== null} onClick={() => { action.reset(); setConfirm({ kind: 'sign', version: latest }) }}>{t('reports.signSaved')}</Button>}
+      {latest.signed_at && !latest.released_at && <Button disabled={action.isPending} onClick={() => { action.reset(); setConfirm({ kind: 'release', version: latest }) }}>{t('reports.release')}</Button>}
+      {latest.signed_at && !amending && <Button onClick={() => { setAmending(true); setDraft(null); save.reset() }}>{t('reports.createAmendment')}</Button>}
     </Stack>}
     {reports.data?.versions.map(version => <Paper key={version.id} variant="outlined" sx={{ p: 2, my: 2 }}>
-      <Stack direction="row" spacing={2}><Typography sx={{ fontWeight: 700 }}>Version {version.number} · revision {version.revision}</Typography><StatusChip status={version.released_at ? 'RELEASED' : version.signed_at ? 'SIGNED' : 'DRAFT'} /></Stack>
-      {version.signed_at && <Typography variant="caption">Signed content is read-only. Corrections require an amendment.</Typography>}
-      {version.amendment_reason && <Typography>Amendment: {version.amendment_reason}</Typography>}
+      <Stack direction="row" spacing={2}><Typography sx={{ fontWeight: 700 }}>{t('reports.version', { number: version.number, revision: version.revision })}</Typography><StatusChip status={version.released_at ? 'RELEASED' : version.signed_at ? 'SIGNED' : 'DRAFT'} /></Stack>
+      {version.signed_at && <Typography variant="caption">{t('reports.signedReadOnly')}</Typography>}
+      {version.amendment_reason && <Typography>{t('reports.amendment', { reason: version.amendment_reason })}</Typography>}
       <Typography sx={{ whiteSpace: 'pre-wrap', my: 2 }}>{version.content}</Typography>
-      {version.signed_at && <Typography variant="caption">Signed {new Date(version.signed_at).toLocaleString()} · Doctor {version.signed_by}</Typography>}
-      {!canWrite && version.released_at && <Button component={Link} to={"/patient/reports/" + version.id}>Open report detail</Button>}
-      {version.released_at && <Typography variant="caption" sx={{ display: 'block' }}>Released {new Date(version.released_at).toLocaleString()}</Typography>}
+      {version.signed_at && <Typography variant="caption">{t('reports.signedBy', { date: new Date(version.signed_at).toLocaleString(), doctor: version.signed_by || '' })}</Typography>}
+      {!canWrite && version.released_at && <Button component={Link} to={"/patient/reports/" + version.id}>{t('reports.openDetail')}</Button>}
+      {version.released_at && <Typography variant="caption" sx={{ display: 'block' }}>{t('reports.releasedOn', { date: new Date(version.released_at).toLocaleString() })}</Typography>}
     </Paper>)}
-    <ConfirmDialog open={confirm !== null} title={confirm?.kind === 'sign' ? 'Sign this report?' : 'Release this report to the patient?'} confirmLabel={'Confirm ' + confirm?.kind}
+    <ConfirmDialog open={confirm !== null} title={confirm?.kind === 'sign' ? t('reports.confirmSignTitle') : t('reports.confirmReleaseTitle')} confirmLabel={t('reports.confirmBtn', { kind: confirm?.kind === 'sign' ? 'sign' : 'release' })}
       pending={action.isPending} error={action.error} onClose={() => setConfirm(null)} onConfirm={() => confirm && action.mutate(confirm)}>
-      <Alert severity="info">{confirm?.kind === 'sign' ? 'Confirm that you have independently reviewed the images and report. Signed content is immutable; changes require a new version.' : 'The patient will be able to read this signed version. This release is recorded in the audit log.'}</Alert>
-      <Typography sx={{ mt: 2 }}>Version {confirm?.version.number} · revision {confirm?.version.revision}</Typography>
+      <Alert severity="info">{confirm?.kind === 'sign' ? t('reports.signInfo') : t('reports.releaseInfo')}</Alert>
+      <Typography sx={{ mt: 2 }}>{confirm ? t('reports.version', { number: confirm.version.number, revision: confirm.version.revision }) : ''}</Typography>
       <Typography sx={{ whiteSpace: 'pre-wrap', mt: 1 }}>{confirm?.version.content}</Typography>
     </ConfirmDialog>
   </Paper>

@@ -1,0 +1,51 @@
+{
+  "language": "Ngôn ngữ",
+  "loading": "Đang tải...",
+  "noData": "Không có dữ liệu",
+  "error": "Đã xảy ra lỗi. Vui lòng thử lại.",
+  "save": "Lưu",
+  "cancel": "Hủy",
+  "status": {
+    "DRAFT": "Bản nháp",
+    "UPLOADING": "Đang tải ảnh",
+    "INGESTED": "Đã nhập dữ liệu",
+    "AI_COMPLETED": "Đã phân tích AI",
+    "NEED_MORE_DATA": "Cần thêm dữ liệu",
+    "READY_FOR_REVIEW": "Chờ đọc kết quả",
+    "DOCTOR_REVIEWING": "Đang đọc kết quả",
+    "REVIEWED": "Đã đọc kết quả",
+    "REPORTS": "Đã có kết quả",
+    "QUEUED": "Đang chờ",
+    "PROCESSING": "Đang xử lý",
+    "COMPLETED": "Hoàn thành",
+    "FAILED": "Thất bại"
+  },
+  "search": "Tìm kiếm",
+  "actions": "Thao tác",
+  "yes": "Có",
+  "no": "Không",
+  "developmentMock": "CHẾ ĐỘ MÔ PHỎNG PHÁT TRIỂN",
+  "nav": {
+    "dashboard": "Tổng quan",
+    "patients": "Bệnh nhân",
+    "studies": "Ca khám",
+    "doctorWorklist": "Danh sách ca cần duyệt",
+    "patientStudies": "Hồ sơ khám của tôi",
+    "releasedReports": "Báo cáo đã phát hành",
+    "users": "Người dùng",
+    "roles": "Vai trò",
+    "permissions": "Quyền truy cập",
+    "aiJobs": "AI Jobs",
+    "audit": "Nhật ký hệ thống",
+    "workspace": "Không gian làm việc {{role}}"
+  },
+  "auth": {
+    "signOut": "Đăng xuất",
+    "signingOut": "Đang đăng xuất...",
+    "sessionLoading": "Đang tải phiên..."
+  },
+  "errors": {
+    "noAccess": "Bạn không có quyền truy cập không gian làm việc này. Vui lòng chọn một trang từ menu.",
+    "signOutFailed": "Đăng xuất thất bại: {{message}}. Vui lòng thử lại."
+  }
+}

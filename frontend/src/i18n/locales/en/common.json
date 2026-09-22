@@ -1,0 +1,51 @@
+{
+  "language": "Language",
+  "loading": "Loading...",
+  "noData": "No data",
+  "error": "An error occurred. Please try again.",
+  "save": "Save",
+  "cancel": "Cancel",
+  "search": "Search",
+  "actions": "Actions",
+  "status": {
+    "DRAFT": "Draft",
+    "UPLOADING": "Uploading",
+    "INGESTED": "Ingested",
+    "AI_COMPLETED": "AI completed",
+    "NEED_MORE_DATA": "Need more data",
+    "READY_FOR_REVIEW": "Ready for review",
+    "DOCTOR_REVIEWING": "Doctor reviewing",
+    "REVIEWED": "Reviewed",
+    "REPORTS": "Reports",
+    "QUEUED": "Queued",
+    "PROCESSING": "Processing",
+    "COMPLETED": "Completed",
+    "FAILED": "Failed"
+  },
+  "yes": "Yes",
+  "no": "No",
+  "developmentMock": "DEVELOPMENT MOCK",
+  "nav": {
+    "dashboard": "Dashboard",
+    "patients": "Patients",
+    "studies": "Studies",
+    "doctorWorklist": "Doctor worklist",
+    "patientStudies": "My studies",
+    "releasedReports": "Released reports",
+    "users": "Users",
+    "roles": "Roles",
+    "permissions": "Permissions",
+    "aiJobs": "AI jobs",
+    "audit": "Audit",
+    "workspace": "{{role}} workspace"
+  },
+  "auth": {
+    "signOut": "Sign out",
+    "signingOut": "Signing out...",
+    "sessionLoading": "Loading session"
+  },
+  "errors": {
+    "noAccess": "You do not have access to this workspace. Choose a page from your navigation.",
+    "signOutFailed": "Sign out failed: {{message}}. Please retry."
+  }
+}
