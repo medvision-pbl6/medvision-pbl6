@@ -1,0 +1,218 @@
+{
+  "device": "cpu",
+  "device_name": "CPU",
+  "torch": "2.8.0+cpu",
+  "cuda_runtime": null,
+  "cuda_available": false,
+  "dtype": "float32",
+  "autocast": false,
+  "tf32": false,
+  "warmup": "2 forward passes + 1 class Grad-CAM",
+  "cpu_threads": 2,
+  "input": "synthetic nonclinical 512x768 PA DICOM",
+  "image_sha256": "dc036157b8b3951a6234ecced23f16018ac92d8ed366d3d5f2e7a6d46e428c9a",
+  "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
+  "labels": [
+    "Aortic enlargement",
+    "Atelectasis",
+    "Calcification",
+    "Cardiomegaly",
+    "Consolidation",
+    "ILD",
+    "Infiltration",
+    "Lung Opacity",
+    "Nodule/Mass",
+    "Other lesion",
+    "Pleural effusion",
+    "Pleural thickening",
+    "Pneumothorax",
+    "Pulmonary fibrosis"
+  ],
+  "thresholds": {
+    "Aortic enlargement": 0.84765625,
+    "Atelectasis": 0.951171875,
+    "Calcification": 0.9072265625,
+    "Cardiomegaly": 0.82568359375,
+    "Consolidation": 0.96630859375,
+    "ILD": 0.873046875,
+    "Infiltration": 0.955078125,
+    "Lung Opacity": 0.9326171875,
+    "Nodule/Mass": 0.904296875,
+    "Other lesion": 0.94921875,
+    "Pleural effusion": 0.91357421875,
+    "Pleural thickening": 0.8369140625,
+    "Pneumothorax": 0.97705078125,
+    "Pulmonary fibrosis": 0.89404296875
+  },
+  "startup_load_ms": 2790.1472879999574,
+  "timing_ms": {
+    "preprocess": 15.16246700003876,
+    "inference": 501.06557100002647,
+    "gradcam": 19226.55004800021,
+    "total": 19743.157356999975
+  },
+  "wall_ms": 19743.27255899999,
+  "scores": [
+    0.31592386960983276,
+    0.11604254692792892,
+    0.07826608419418335,
+    0.2926967144012451,
+    0.13837088644504547,
+    0.11409308016300201,
+    0.36157986521720886,
+    0.5412012934684753,
+    0.21664714813232422,
+    0.20019172132015228,
+    0.37082353234291077,
+    0.31055331230163574,
+    0.05873242765665054,
+    0.3408091068267822
+  ],
+  "preprocessing_max_abs_difference": 0.0,
+  "original_service_max_abs_difference": 0.0,
+  "gradcam": [
+    {
+      "index": 0,
+      "label": "Aortic enlargement",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 1,
+      "label": "Atelectasis",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 2,
+      "label": "Calcification",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "index": 3,
+      "label": "Cardiomegaly",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 4,
+      "label": "Consolidation",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 5,
+      "label": "ILD",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "index": 6,
+      "label": "Infiltration",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 7,
+      "label": "Lung Opacity",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 8,
+      "label": "Nodule/Mass",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 9,
+      "label": "Other lesion",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 10,
+      "label": "Pleural effusion",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 11,
+      "label": "Pleural thickening",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    },
+    {
+      "index": 12,
+      "label": "Pneumothorax",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 0.0
+    },
+    {
+      "index": 13,
+      "label": "Pulmonary fibrosis",
+      "shape": [
+        384,
+        384
+      ],
+      "min": 0.0,
+      "max": 1.0
+    }
+  ],
+  "max_process_rss_kib": 1525260,
+  "peak_cuda_allocated_bytes": null,
+  "peak_cuda_reserved_bytes": null
+}

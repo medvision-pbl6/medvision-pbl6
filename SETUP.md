@@ -87,7 +87,7 @@ Tất cả dùng chung mật khẩu mà bạn đã cấu hình trong `DEV_SEED_P
 
 - Hệ thống xử lý các luồng dữ liệu nặng (như gửi ảnh cho AI) ở chạy nền (background) thông qua Celery và Redis.
 - Dữ liệu hàng đợi (queue) được lưu bền vững vào PostgreSQL để tránh việc bị mất/rớt tác vụ nếu server bị sập đột ngột.
-- Hiện tại ở môi trường máy cá nhân (`INTEGRATION_MODE=mock`), AI và Hermes đang chạy dưới chế độ Giả lập (Mock). Hệ thống trả về kết quả giả lập và tự động gắn nhãn cảnh báo "Mock" rõ ràng để phân biệt với dữ liệu lâm sàng thực tế.
+- Mặc định .env.example dùng `INTEGRATION_MODE=mock` và provider trống nên AI/Hermes đều giả lập. AI_PROVIDER/HERMES_PROVIDER có giá trị sẽ ghi đè riêng chế độ đó (xem mục 9). Hệ thống trả về kết quả giả lập và tự động gắn nhãn cảnh báo "Mock" rõ ràng để phân biệt với dữ liệu lâm sàng thực tế.
 
 ## 7. Kiểm tra tự động (Verification)
 
@@ -118,3 +118,49 @@ docker compose up -d
 Tuyệt đối **không** dùng lệnh `docker compose down -v` nếu bạn không muốn xóa sạch toàn bộ dữ liệu.
 
 Nếu bạn gặp lỗi liên quan đến "Docker Linux named pipe" trên Windows, hãy chắc chắn Docker Desktop đã chạy và chuyển sang trạng thái xanh hoàn toàn (Engine running) trước khi gõ lệnh `compose up`.
+
+## 9. Chạy AI thật, giữ Hermes mock
+
+Service AI nằm ở repo riêng ../Medvision_AI, commit nguồn 760e49d26dd3df5ff71c20fa26168114024a995a. Thư mục ai_service mới đang là thay đổi chưa commit trong repo AI; cần nhận cả thư mục này từ bản bàn giao, không chỉ clone commit upstream. Không chép checkpoint hoặc dependency ML vào repo Web.
+
+Trong .env riêng (không commit), đặt:
+
+```dotenv
+AI_REPOSITORY_PATH=../Medvision_AI
+AI_PROVIDER=http
+HERMES_PROVIDER=mock
+AI_SERVICE_BASE_URL=http://ai-service:8001
+AI_EXPECTED_CHECKPOINT_SHA256=515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9
+AI_DEVICE=cpu
+AI_CPU_THREADS=2
+AI_READ_TIMEOUT_SECONDS=120
+AI_JOB_LEASE_SECONDS=180
+AI_MAX_ATTEMPTS=3
+```
+
+Tạo AI_SERVICE_TOKEN ngẫu nhiên riêng và lưu vào .env. Compose truyền cùng token cho backend, worker và AI service; không đưa token vào browser hoặc tài liệu. Ví dụ tạo bằng Python secrets.token_hex(32), không commit giá trị sinh ra.
+
+```powershell
+docker compose --profile real-ai build ai-service
+docker compose --profile real-ai up -d
+docker compose ps
+docker compose exec -T ai-service python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8001/ready').read().decode())"
+```
+
+Port 8001 chỉ dùng trong mạng Docker, không publish lên host. Canonical prediction: POST /v1/analyze; /v1/predict là alias tương thích cùng handler. /model-info và prediction cần Bearer token. Liveness /health khác với readiness /ready.
+
+AI nhận DICOM DX/CR, một frame, MONOCHROME1/2, ViewPosition PA hoặc AP, tối đa 4 ảnh/64 MiB mỗi study. DICOM không phù hợp có thể vẫn mở được bằng viewer nhưng AI job sẽ thất bại rõ ràng. Ảnh gốc không bị xóa. Tất cả 14 Grad-CAM được giữ; đây là định vị tương đối, không phải segmentation/bounding box.
+
+Nếu quay lại mock: đặt AI_PROVIDER=mock, HERMES_PROVIDER=mock rồi docker compose up -d backend worker. Nếu để provider trống, hệ thống kế thừa INTEGRATION_MODE. Khi bật lại chế độ thật sau docker compose down, dùng --profile real-ai; không dùng down -v.
+
+### CUDA và kiểm chứng
+
+Không cần cài CUDA toolkit ngẫu nhiên lên Windows. Docker Desktop phải hỗ trợ --gpus all; image PyTorch cung cấp CUDA runtime. Từ thư mục Web:
+
+```powershell
+docker build -f ../Medvision_AI/ai_service/Dockerfile --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128 -t medvision-ai-service:cuda ../Medvision_AI
+```
+
+Bản CPU và CUDA dùng cùng torch 2.8.0 / torchvision 0.23.0, OpenCV headless khai báo trong requirements.txt. Chưa bật FP16. Cách chạy benchmark/test tái lập nằm ở ../Medvision_AI/ai_service/README.md và docs/AI-INFERENCE-BENCHMARK.md. Cấu hình Compose mặc định vẫn CPU; không tự đổi inference device sau benchmark.
+
+Browser E2E: node scripts/verify-real-ai-e2e.mjs (Chrome, Docker đang chạy, tài khoản seed development và ảnh tổng hợp /tmp/medvision-synthetic.dcm trong backend). Script tạo study thử mới, tạm dừng AI để kiểm tra viewer rồi khôi phục service; không dùng trên dữ liệu thật. Bằng chứng JSON không chứa password, token hoặc pixel DICOM.

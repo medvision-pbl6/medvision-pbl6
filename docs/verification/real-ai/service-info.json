@@ -1,0 +1,87 @@
+{
+  "health": {
+    "status": "ok",
+    "service": "medvision-real-ai"
+  },
+  "ready": {
+    "status": "ready",
+    "output_count": 14,
+    "device": "cpu"
+  },
+  "model_info": {
+    "model_name": "MedVision DenseNet121 VinBigData baseline",
+    "architecture": "torchvision.densenet121 + Linear(1024,14)",
+    "model_version": "vinbigdata-baseline-epoch8-515c268fc147",
+    "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
+    "input_size": 384,
+    "channels": 3,
+    "output_count": 14,
+    "labels": [
+      "Aortic enlargement",
+      "Atelectasis",
+      "Calcification",
+      "Cardiomegaly",
+      "Consolidation",
+      "ILD",
+      "Infiltration",
+      "Lung Opacity",
+      "Nodule/Mass",
+      "Other lesion",
+      "Pleural effusion",
+      "Pleural thickening",
+      "Pneumothorax",
+      "Pulmonary fibrosis"
+    ],
+    "preprocessing_version": "team-inference-760e49d-e71c2fc23f36",
+    "normalization": {
+      "image_size": 384,
+      "grayscale": true,
+      "dicom_normalization": "percentile_0.5_99.5",
+      "monochrome1_inversion": true,
+      "channels": 3,
+      "imagenet_mean": [
+        0.485,
+        0.456,
+        0.406
+      ],
+      "imagenet_std": [
+        0.229,
+        0.224,
+        0.225
+      ]
+    },
+    "threshold_version": "validation-f1-982b44f9fd40",
+    "thresholds": {
+      "Aortic enlargement": 0.84765625,
+      "Atelectasis": 0.951171875,
+      "Calcification": 0.9072265625,
+      "Cardiomegaly": 0.82568359375,
+      "Consolidation": 0.96630859375,
+      "ILD": 0.873046875,
+      "Infiltration": 0.955078125,
+      "Lung Opacity": 0.9326171875,
+      "Nodule/Mass": 0.904296875,
+      "Other lesion": 0.94921875,
+      "Pleural effusion": 0.91357421875,
+      "Pleural thickening": 0.8369140625,
+      "Pneumothorax": 0.97705078125,
+      "Pulmonary fibrosis": 0.89404296875
+    },
+    "threshold_policy": "Per-class validation F1 optimized; team-reported, not external validation",
+    "supported_views": [
+      "PA",
+      "AP"
+    ],
+    "view_policy": "Service admission restriction to explicitly tagged frontal DX/CR; original parser has no view filter",
+    "ai_repository_commit": "760e49d26dd3df5ff71c20fa26168114024a995a",
+    "gradcam_target_layer": "features.norm5",
+    "artifact_sha256": {
+      "inference.py": "54c48f5d068e419b7b35eb667fc1a70437966ebc25e0c6fc3603b8002321944b",
+      "class_names.json": "3626bf33e695bbf34e6b53ff7b9f0e893c2b7245ec2b28ee0fe0f712079cbbee",
+      "thresholds.json": "982b44f9fd40e2e34916a1f9ccfb5c84f9483e648b5fba0926694cd0de0c5c62",
+      "preprocessing.json": "e71c2fc23f363ad233489bbfb52ee99832b0ecdb98c4645e8714fbc269e28ce4"
+    },
+    "ready": true,
+    "load_time_ms": 1014.9460220000037
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "date": "2026-09-23",
+  "backend_pytest": {
+    "passed": 28,
+    "failed": 0
+  },
+  "ruff": "PASS",
+  "mypy": {
+    "status": "PASS",
+    "source_files": 74
+  },
+  "ai_clean_image_pytest": {
+    "passed": 20,
+    "failed": 0
+  },
+  "frontend_typecheck": "PASS",
+  "frontend_build": "PASS",
+  "npm_audit_vulnerabilities": 0,
+  "npm_audit_production_vulnerabilities": 0,
+  "notes": [
+    "Starlette test deprecation warnings",
+    "Existing Vite large chunk and externalized url warnings"
+  ]
+}

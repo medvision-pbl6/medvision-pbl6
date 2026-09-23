@@ -56,6 +56,13 @@ services:
       - ./backend:/app
       - ./storage/dev:/data/medvision-storage
     environment: &backend_environment
+      - AI_PROVIDER=${AI_PROVIDER:-}
+      - HERMES_PROVIDER=${HERMES_PROVIDER:-}
+      - AI_SERVICE_TOKEN=${AI_SERVICE_TOKEN:-}
+      - AI_EXPECTED_CHECKPOINT_SHA256=${AI_EXPECTED_CHECKPOINT_SHA256:-}
+      - AI_READ_TIMEOUT_SECONDS=${AI_READ_TIMEOUT_SECONDS:-120}
+      - AI_JOB_LEASE_SECONDS=${AI_JOB_LEASE_SECONDS:-180}
+      - AI_MAX_ATTEMPTS=${AI_MAX_ATTEMPTS:-3}
       - INTEGRATION_MODE=${INTEGRATION_MODE:-http}
       - INTEGRATION_TIMEOUT_SECONDS=${INTEGRATION_TIMEOUT_SECONDS:-30}
       - INTEGRATION_API_TOKEN=${INTEGRATION_API_TOKEN:-}
@@ -131,6 +138,33 @@ services:
       - medvision_network
     depends_on:
       - postgres
+
+  ai-service:
+    image: medvision-ai-service
+    profiles: [real-ai]
+    build:
+      context: ${AI_REPOSITORY_PATH:-../Medvision_AI}
+      dockerfile: ai_service/Dockerfile
+    environment:
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:-}
+      AI_DEVICE: ${AI_DEVICE:-cpu}
+      AI_CPU_THREADS: ${AI_CPU_THREADS:-2}
+    expose:
+      - "8001"
+    networks: [medvision_network]
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
 
 networks:
   medvision_network:

@@ -1,0 +1,94 @@
+{
+  "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
+  "classifier_shape": [
+    14,
+    1024
+  ],
+  "strict_load": true,
+  "torch_version": "2.8.0+cpu",
+  "cuda_available": false,
+  "labels": [
+    "Aortic enlargement",
+    "Atelectasis",
+    "Calcification",
+    "Cardiomegaly",
+    "Consolidation",
+    "ILD",
+    "Infiltration",
+    "Lung Opacity",
+    "Nodule/Mass",
+    "Other lesion",
+    "Pleural effusion",
+    "Pleural thickening",
+    "Pneumothorax",
+    "Pulmonary fibrosis"
+  ],
+  "thresholds": {
+    "Aortic enlargement": 0.84765625,
+    "Atelectasis": 0.951171875,
+    "Calcification": 0.9072265625,
+    "Cardiomegaly": 0.82568359375,
+    "Consolidation": 0.96630859375,
+    "ILD": 0.873046875,
+    "Infiltration": 0.955078125,
+    "Lung Opacity": 0.9326171875,
+    "Nodule/Mass": 0.904296875,
+    "Other lesion": 0.94921875,
+    "Pleural effusion": 0.91357421875,
+    "Pleural thickening": 0.8369140625,
+    "Pneumothorax": 0.97705078125,
+    "Pulmonary fibrosis": 0.89404296875
+  },
+  "preprocessing": {
+    "image_size": 384,
+    "grayscale": true,
+    "dicom_normalization": "percentile_0.5_99.5",
+    "monochrome1_inversion": true,
+    "channels": 3,
+    "imagenet_mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "imagenet_std": [
+      0.229,
+      0.224,
+      0.225
+    ]
+  },
+  "test_image": "generated synthetic nonclinical 512x768 PA DICOM",
+  "image_sha256": "dc036157b8b3951a6234ecced23f16018ac92d8ed366d3d5f2e7a6d46e428c9a",
+  "scores": [
+    0.31592386960983276,
+    0.11604254692792892,
+    0.07826608419418335,
+    0.2926967144012451,
+    0.13837088644504547,
+    0.11409308016300201,
+    0.36157986521720886,
+    0.5412012934684753,
+    0.21664714813232422,
+    0.20019172132015228,
+    0.37082353234291077,
+    0.31055331230163574,
+    0.05873242765665054,
+    0.3408091068267822
+  ],
+  "gradcam": {
+    "class_index": 7,
+    "shape": [
+      384,
+      384
+    ],
+    "min": 0.0,
+    "max": 1.0,
+    "target_layer": "features.norm5"
+  },
+  "timing_ms": {
+    "load": 969.310016999998,
+    "preprocess": 18.444387999977607,
+    "inference": 471.68883299997333,
+    "gradcam": 1707.8036750000365
+  },
+  "max_rss_kib": 849064
+}

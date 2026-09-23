@@ -1,0 +1,27 @@
+{
+  "list": {
+    "title": "Released reports",
+    "subtitle": "Read the signed reports your doctor has released to you.",
+    "search": "Study code or examination",
+    "releasedFrom": "Released from",
+    "releasedTo": "Released to",
+    "refresh": "Refresh reports",
+    "empty": "No released reports match these filters.",
+    "cols": {
+      "report": "Report",
+      "examination": "Examination",
+      "doctor": "Doctor",
+      "released": "Released"
+    },
+    "reportLink": "{{code}} · v{{version}}"
+  },
+  "detail": {
+    "title": "Report detail",
+    "subtitle": "{{code}} · Version {{version}}",
+    "back": "Back to released reports",
+    "doctor": "Doctor: {{name}}",
+    "dates": "Signed {{signed}} · Released {{released}}",
+    "amendment": "Amendment reason: {{reason}}",
+    "openStudy": "Open study"
+  }
+}

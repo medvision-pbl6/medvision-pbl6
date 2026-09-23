@@ -1,0 +1,29 @@
+{
+  "study_id": "b649c7d2-52c3-4411-b641-3f099da62016",
+  "study_code": "S-8DF96D1FC800",
+  "image_id": "b23ee322-3b20-4d09-bd7c-8b9f00ddb24f",
+  "ai_job_id": "6c0a9e70-1cf9-4ec6-b2bd-87cbd97cba05",
+  "ai_run_id": "b2bf56e7-dc55-45c3-9844-34b08b287932",
+  "ai_result_id": "373d782d-a1a2-4df9-aaaa-6c9a27497250",
+  "report_id": "78fb62fa-f013-43f6-8123-eee000629714",
+  "model_version": "vinbigdata-baseline-epoch8-515c268fc147",
+  "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
+  "job_states_observed": [
+    "QUEUED",
+    "PROCESSING",
+    "COMPLETED"
+  ],
+  "max_absolute_score_difference": 0.0,
+  "heatmaps": 14,
+  "hermes_mode": "mock",
+  "hermes_ai_result_id": "373d782d-a1a2-4df9-aaaa-6c9a27497250",
+  "ai_unchanged_after_doctor_review": true,
+  "patient_release_and_isolation": "PASS",
+  "pipeline_elapsed_seconds": 26.528,
+  "timing_ms": {
+    "total": 16295.033507000198,
+    "gradcam": 15628.673737999634,
+    "inference": 601.4765410000109,
+    "preprocess": 64.5584769999914
+  }
+}

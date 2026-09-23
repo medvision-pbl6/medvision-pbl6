@@ -1,0 +1,54 @@
+{
+  "title": "Bệnh nhân",
+  "subtitle": "Quản lý hồ sơ bệnh nhân và tạo ca khám mới.",
+  "searchLabel": "Tìm kiếm tên hoặc mã bệnh nhân",
+  "newPatient": "Bệnh nhân mới",
+  "createdSuccess": "Tạo bệnh nhân thành công.",
+  "table": {
+    "patient": "Bệnh nhân",
+    "code": "Mã",
+    "dob": "Ngày sinh",
+    "status": "Trạng thái"
+  },
+  "status": {
+    "active": "Hoạt động",
+    "inactive": "Ngừng hoạt động"
+  },
+  "noPatients": "Không tìm thấy bệnh nhân nào.",
+  "previous": "Trước",
+  "next": "Tiếp",
+  "form": {
+    "fullName": "Họ và tên",
+    "sex": "Giới tính",
+    "phone": "Số điện thoại",
+    "address": "Địa chỉ",
+    "create": "Tạo bệnh nhân",
+    "save": "Lưu bệnh nhân",
+    "portalEmail": "Email tài khoản bệnh nhân",
+    "linkPortal": "Liên kết tài khoản hiện có"
+  },
+  "sex": {
+    "UNKNOWN": "KHÔNG RÕ",
+    "FEMALE": "NỮ",
+    "MALE": "NAM",
+    "OTHER": "KHÁC"
+  },
+  "detail": {
+    "createStudy": "Tạo ca khám",
+    "editPatient": "Chỉnh sửa bệnh nhân",
+    "portal": "Cổng thông tin bệnh nhân",
+    "portalLinked": "Tài khoản đã được liên kết.",
+    "saved": "Đã lưu bệnh nhân.",
+    "updated": "Hồ sơ đã được cập nhật.",
+    "history": "Tiền sử bệnh",
+    "noHistory": "Chưa có ghi nhận tiền sử.",
+    "historyEntry": "Nhập tiền sử",
+    "add": "Thêm",
+    "medications": "Đơn thuốc",
+    "noMedications": "Chưa có ghi nhận đơn thuốc.",
+    "medication": "Tên thuốc",
+    "dose": "Liều lượng",
+    "demographics": "Thông tin bệnh nhân",
+    "notRecorded": "Chưa ghi nhận"
+  }
+}

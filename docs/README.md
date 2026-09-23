@@ -16,3 +16,13 @@
 - MVP-CHECKLIST.md: active milestone validation.
 - database/DOMAIN-MODEL.md, ERD.md, STATE-MACHINES.md: implemented domain.
 - ../SETUP.md: reproducible MVP environment and demo flow.
+
+## Real AI handoff
+
+- [AI-MODEL-AUDIT.md](AI-MODEL-AUDIT.md): checkpoint, exact labels, preprocessing and thresholds.
+- [REAL-AI-INTEGRATION.md](REAL-AI-INTEGRATION.md): setup, API, persistence, failure handling and viewer transform.
+- [AI-INFERENCE-BENCHMARK.md](AI-INFERENCE-BENCHMARK.md): measured CPU/CUDA performance and equivalence.
+- [AI-QUALITY-GATE.md](AI-QUALITY-GATE.md): reported model metrics and clinical evidence limits.
+- [REAL-HERMES-INTEGRATION.md](REAL-HERMES-INTEGRATION.md): real persisted AI input to explicitly mock Hermes.
+- [ADR-0008](adr/ADR-0008-REAL-AI-PROVENANCE-AND-HEATMAPS.md): integration decisions.
+- verification/real-ai/: machine-readable engineering evidence, synthetic test identifiers only.

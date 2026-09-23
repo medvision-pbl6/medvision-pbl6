@@ -1,0 +1,61 @@
+import {spawn,execFileSync} from 'node:child_process';
+import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';import {join} from 'node:path';
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,name){const end=Date.now()+30000;while(Date.now()<end){try{const v=await fn();if(v)return v}catch{}await pause(300)}throw Error(name+' timed out')}
+const env=await readFile('.env','utf8');if(!/^APP_ENV=development\s*$/m.test(env)||!/^INTEGRATION_MODE=mock\s*$/m.test(env))throw Error('Browser verification requires development mock environment');const password=env.match(/^DEV_SEED_PASSWORD=(.*)$/m)[1].trim().replace(/^["']|["']$/g,'');
+const profile=await mkdtemp(join(tmpdir(),'medvision-viewer-'));
+const chrome=spawn(process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--no-first-run','--no-default-browser-check','--remote-debugging-port=9242','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
+let ws,id=0;const calls=new Map(),errors=[];
+try{
+const pages=await until(async()=>await (await fetch('http://127.0.0.1:9242/json')).json(),'Chrome');
+ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);await new Promise(r=>ws.onopen=r);
+ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=calls.get(m.id);if(p){calls.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails)};
+const send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;calls.set(n,{resolve,reject});setTimeout(()=>{if(calls.delete(n))reject(Error(method+' timeout'))},15000).unref();ws.send(JSON.stringify({id:n,method,params}))});
+const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);return r.result.value};
+await send('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});await send('Page.enable');await send('Runtime.enable');await send('Page.navigate',{url:'http://localhost:5173/login'});
+await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');
+await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[type=email]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
+await evaluate('document.querySelector("button[type=submit]").click()');
+await until(()=>evaluate('location.pathname==="/staff/dashboard"'),'UI login');
+console.log('UI_LOGIN PASS');
+
+const clickText=async text=>{await until(()=>evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent.trim().toLowerCase()==='+JSON.stringify(text.toLowerCase())+'&&!b.disabled)'),'button '+text);await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent.trim().toLowerCase()==='+JSON.stringify(text.toLowerCase())+'&&!b.disabled).click()')};
+const fill=async(label,value)=>{await evaluate('(()=>{const label=Array.from(document.querySelectorAll("label")).find(l=>l.textContent.startsWith('+JSON.stringify(label)+'));const e=document.getElementById(label.htmlFor);const proto=e.tagName==="TEXTAREA"?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,"value").set.call(e,'+JSON.stringify(value)+');e.dispatchEvent(new Event("input",{bubbles:true}))})()');await pause(100)};
+const body=()=>evaluate('document.body.innerText');
+const waitText=text=>until(async()=>(await body()).includes(text),text);
+const navigate=async path=>{await send('Page.navigate',{url:'http://localhost:5173'+path});await pause(900)};
+const loginUI=async role=>{await navigate('/login');await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');await fill('Email',role+'@example.com');await fill('Password',password);await clickText('Sign in');await until(()=>evaluate('!location.pathname.includes("/login")'),'sign in '+role)};
+
+const stamp=Date.now(), name='Synthetic UI patient '+stamp;
+await navigate('/staff/patients');await clickText('New patient');
+await fill('Full name',name);await fill('Date of birth','1990-01-02');await fill('Phone','0900000000');await fill('Address','Synthetic address');
+await clickText('Create patient');await waitText('Patient created successfully.');
+await fill('Search name or patient code',name);await waitText(name);
+const patientPath=await until(()=>evaluate('Array.from(document.querySelectorAll("a")).find(a=>a.textContent==='+JSON.stringify(name)+')?.getAttribute("href")'),'patient link');
+await navigate(patientPath);await waitText('Synthetic address');
+await fill('History entry','Synthetic history '+stamp);await clickText('Add');await waitText('Synthetic history '+stamp);
+await fill('Medication','Synthetic medication');await fill('Dose','Verification only');await clickText('Add');await waitText('Synthetic medication');
+await clickText('Edit patient');await fill('Phone','0911111111');await clickText('Save patient');await waitText('Patient saved.');
+await navigate(patientPath);await waitText('0911111111');await waitText('Synthetic history '+stamp);
+const createPath=await evaluate('Array.from(document.querySelectorAll("a")).find(a=>a.textContent==="Create study").getAttribute("href")');
+await navigate(createPath);await fill('Examination / description','Synthetic UI examination '+stamp);await clickText('Create study');await waitText('Prepare study');
+const study=await evaluate('location.pathname.split("/")[3]');
+await fill('Chief complaint','Synthetic complaint');await fill('History','Synthetic clinical history');await fill('Clinical notes','Synthetic notes');await fill('Symptoms (one per line)','Synthetic symptom');
+await fill('Synthetic symptom duration','2 days');await fill('Synthetic symptom severity','Mild');await clickText('Save clinical information');await waitText('Continue to DICOM');
+await fill('test name','Synthetic lab');await fill('value','1');await fill('unit','test');await fill('reference range','0-2');await clickText('Add laboratory result');await waitText('Laboratory result saved.');
+await clickText('Continue to DICOM');
+const raw=execFileSync('docker',['compose','exec','-T','backend','python','-c','import base64; from tests.test_imaging import synthetic_dicom; print(base64.b64encode(synthetic_dicom()).decode())'],{encoding:'utf8',windowsHide:true}).trim();
+const file=join(tmpdir(),'medvision-functional-'+stamp+'.dcm');await writeFile(file,Buffer.from(raw,'base64'));
+const uploadFile=async path=>{const root=await send('DOM.getDocument');const input=await send('DOM.querySelector',{nodeId:root.root.nodeId,selector:'input[aria-label="DICOM files"]'});await send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[path]})};
+const invalid=join(tmpdir(),'medvision-invalid-'+stamp+'.dcm');await writeFile(invalid,'invalid');await uploadFile(invalid);await waitText('Select an original DICOM Part 10 file.');
+await uploadFile(file);await waitText('Uploaded successfully.');await clickText('Finish ingestion');await waitText('Ingestion completed.');
+await navigate('/staff/studies/'+study);await waitText('INGESTED');await waitText('Synthetic lab: 1');await waitText('1 instances uploaded');await waitText('Patient demographics');
+const data=await evaluate('(async()=>{const {api}=await import("/src/services/api/client.ts");return {study:await api("/studies/'+study+'"),clinical:await api("/studies/'+study+'/clinical"),labs:await api("/studies/'+study+'/laboratory"),images:await api("/studies/'+study+'/imaging")}})()');
+if(data.clinical.chief_complaint!=='Synthetic complaint'||data.clinical.symptoms[0].name!=='Synthetic symptom'||data.clinical.symptoms[0].duration!=='2 days'||data.clinical.symptoms[0].severity!=='Mild'||data.labs.length!==1||data.images.items.length!==1)throw Error('Persisted staff data mismatch');
+await navigate(patientPath);await waitText(data.study.code);
+await writeFile(join(tmpdir(),'medvision-functional-study.json'),JSON.stringify({study,patientPath,name,stamp}));
+console.log('STAFF_CREATE_EDIT_HISTORY_MEDICATION_STUDY_CLINICAL_LAB_DICOM_RELOAD PASS',study);
+if(errors.length)throw Error('Browser exceptions: '+JSON.stringify(errors));
+console.log('FUNCTIONAL_M2 PASS');
+}finally{if(ws?.readyState===1)ws.send(JSON.stringify({id:++id,method:'Browser.close'}));await pause(400);ws?.close();chrome.kill()}

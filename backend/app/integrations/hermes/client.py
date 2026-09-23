@@ -32,4 +32,4 @@ class DevelopmentHermesAdapter:
 
 
 def get_hermes_adapter() -> HermesAdapter:
-    return DevelopmentHermesAdapter() if settings.INTEGRATION_MODE == "mock" else HTTPHermesAdapter()
+    return DevelopmentHermesAdapter() if settings.hermes_provider == "mock" else HTTPHermesAdapter()

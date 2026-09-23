@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, or_, select, text, update
 from app.core.config import settings
 from app.core.errors import DomainError
 from app.db.base import utcnow
-from app.modules.ai_results.models import AIJob, ModelVersion, ThresholdVersion
+from app.modules.ai_results.models import AIJob, AIRun, ModelVersion, ThresholdVersion
 from app.modules.audit.models import AuditLog
 from app.modules.audit.service import record
 from app.modules.auth.dependencies import Actor, Db, require
@@ -136,6 +136,39 @@ async def dashboard(db: Db, actor: Admin) -> dict[str, Any]:
             "studies": {status: count for status, count in statuses}, "ai_jobs": {status: count for status, count in jobs},
             "image_bytes": await db.scalar(select(func.coalesce(func.sum(ImagingInstance.size_bytes), 0))),
             "integration_mode": settings.INTEGRATION_MODE,
+            "ai_provider": settings.ai_provider, "hermes_provider": settings.hermes_provider,
             "ai_configured": bool(settings.AI_SERVICE_BASE_URL), "hermes_configured": bool(settings.HERMES_SERVICE_BASE_URL),
             "models": [serialize(row) for row in await db.scalars(select(ModelVersion))],
             "thresholds": [serialize(row) for row in await db.scalars(select(ThresholdVersion))]}
+
+
+@router.get("/permissions")
+async def permissions(db: Db, actor: Admin) -> list[dict[str, Any]]:
+    output = []
+    for permission in await db.scalars(select(Permission).order_by(Permission.code)):
+        names = await db.scalars(select(Role.name).join(RolePermission, RolePermission.role_id == Role.id)
+                                 .where(RolePermission.permission_id == permission.id).order_by(Role.name))
+        output.append({"id": permission.id, "code": permission.code, "roles": list(names)})
+    return output
+
+
+@router.get("/ai-jobs")
+async def ai_jobs(db: Db, actor: Admin, q: str = Query("", max_length=100),
+                  status: Literal["QUEUED", "PROCESSING", "COMPLETED", "FAILED"] | None = None,
+                  page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
+    statement = select(AIJob, Study.code).join(Study, Study.id == AIJob.study_id).where(Study.code.ilike(f"%{q}%"))
+    if status:
+        statement = statement.where(AIJob.status == status)
+    total = await db.scalar(select(func.count()).select_from(statement.subquery()))
+    rows = (await db.execute(statement.order_by(AIJob.created_at.desc(), AIJob.id)
+                            .offset((page - 1) * page_size).limit(page_size))).all()
+    return {"items": [{**serialize(job), "study_code": code} for job, code in rows],
+            "total": total, "page": page, "page_size": page_size}
+
+
+@router.get("/ai-jobs/{job_id}")
+async def ai_job(job_id: UUID, db: Db, actor: Admin) -> dict[str, Any]:
+    job = await get_row(db, AIJob, job_id)
+    study = await get_row(db, Study, job.study_id)
+    runs = await db.scalars(select(AIRun).where(AIRun.job_id == job_id).order_by(AIRun.attempt))
+    return {**serialize(job), "study_code": study.code, "runs": [serialize(run) for run in runs]}

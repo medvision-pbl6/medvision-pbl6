@@ -59,6 +59,8 @@ class AIRun(Base):
 
 
 class AIResult(Base):
+    provenance: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    warnings: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     __tablename__ = "ai_results"
     __table_args__ = (UniqueConstraint("run_id"),)
 
@@ -72,8 +74,11 @@ class AIResult(Base):
 
 
 class AIFinding(Base):
+    instance_id: Mapped[UUID | None] = mapped_column(ForeignKey("imaging_instances.id", ondelete="RESTRICT"), nullable=True)
+    threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
+    positive: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     __tablename__ = "ai_findings"
-    __table_args__ = (CheckConstraint("probability >= 0 AND probability <= 1", name="finding_probability"),)
+    __table_args__ = (CheckConstraint("probability >= 0 AND probability <= 1", name="finding_probability"), CheckConstraint("threshold IS NULL OR (threshold >= 0 AND threshold <= 1)", name="finding_threshold"), CheckConstraint("(threshold IS NULL AND positive IS NULL) OR (threshold IS NOT NULL AND positive IS NOT NULL AND positive = (probability >= threshold))", name="finding_decision"),)
 
     result_id: Mapped[UUID] = mapped_column(ForeignKey("ai_results.id", ondelete="RESTRICT"), index=True)
     label: Mapped[str] = mapped_column(String(200))

@@ -1,0 +1,165 @@
+{
+  "verified_at": "2026-09-23T04:48:15.745Z",
+  "patient_id": "c7c435a4-d65d-4583-85ff-9d2bd98d9b8d",
+  "study_id": "d9b0b563-b0da-4d34-a743-d04bf4ed4a8f",
+  "study_code": "S-43F354DE1701",
+  "ai_job_id": "d133c94e-c57e-4f82-aece-20c6a9c75d70",
+  "ai_run_id": "6c301467-bf3f-4917-8193-ba23f2c09e70",
+  "ai_result_id": "ab2c8ca2-80be-41b1-aac1-fb8ebd22f648",
+  "report_id": "58398fe2-aa68-414f-81e7-a5a3d99eb6ec",
+  "model_version": "vinbigdata-baseline-epoch8-515c268fc147",
+  "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
+  "provenance": {
+    "device": "cpu",
+    "provider": "real",
+    "timing_ms": {
+      "total": 21643.20298299981,
+      "gradcam": 18924.477158999707,
+      "inference": 2102.270604000296,
+      "preprocess": 615.4026109998085
+    },
+    "request_id": "d133c94e-c57e-4f82-aece-20c6a9c75d70",
+    "ordered_labels": [
+      "Aortic enlargement",
+      "Atelectasis",
+      "Calcification",
+      "Cardiomegaly",
+      "Consolidation",
+      "ILD",
+      "Infiltration",
+      "Lung Opacity",
+      "Nodule/Mass",
+      "Other lesion",
+      "Pleural effusion",
+      "Pleural thickening",
+      "Pneumothorax",
+      "Pulmonary fibrosis"
+    ],
+    "service_version": "1.0.0",
+    "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
+    "ai_repository_commit": "760e49d26dd3df5ff71c20fa26168114024a995a"
+  },
+  "preprocessing_version": "team-inference-760e49d-e71c2fc23f36",
+  "threshold_version": "validation-f1-982b44f9fd40",
+  "created_at": "2026-09-23T04:47:17.279480+00:00",
+  "states": [
+    "QUEUED",
+    "PROCESSING",
+    "COMPLETED"
+  ],
+  "findings": 14,
+  "heatmaps": 14,
+  "max_original_score_difference": 0,
+  "transforms": {
+    "initial": {
+      "max_error_css_px": 0.00007361418357307927,
+      "matrix": [
+        2.5729165077209473,
+        0,
+        0,
+        1.7152776718139648,
+        0,
+        28.16666603088379
+      ]
+    },
+    "Zoom +": {
+      "max_error_css_px": 0.00004100700052222812,
+      "matrix": [
+        3.0875000953674316,
+        0,
+        0,
+        2.058333396911621,
+        -98.80000305175781,
+        -37.70000076293945
+      ]
+    },
+    "Right": {
+      "max_error_css_px": 0.00004273919160945766,
+      "matrix": [
+        3.0875000953674316,
+        0,
+        0,
+        2.058333396911621,
+        -68.80000305175781,
+        -37.70000076293945
+      ]
+    },
+    "Down": {
+      "max_error_css_px": 0.00004311170793948806,
+      "matrix": [
+        3.0875000953674316,
+        0,
+        0,
+        2.058333396911621,
+        -68.80000305175781,
+        -7.700002193450928
+      ]
+    },
+    "Invert": {
+      "max_error_css_px": 0.00004311170793948806,
+      "matrix": [
+        3.0875000953674316,
+        0,
+        0,
+        2.058333396911621,
+        -68.80000305175781,
+        -7.700002193450928
+      ]
+    },
+    "Reset": {
+      "max_error_css_px": 0.00007361418357307927,
+      "matrix": [
+        2.5729165077209473,
+        0,
+        0,
+        1.7152776718139648,
+        0,
+        28.16666603088379
+      ]
+    },
+    "window_level": {
+      "max_error_css_px": 0.00007361418357307927,
+      "matrix": [
+        2.5729165077209473,
+        0,
+        0,
+        1.7152776718139648,
+        0,
+        28.16666603088379
+      ]
+    }
+  },
+  "class_artifacts": [
+    {
+      "label": "Aortic enlargement",
+      "artifact_sha256": "a9bc92154d50c35791fd876b003df7cfd927da149d3bab5aa50fb7e4aec0d984"
+    },
+    {
+      "label": "Cardiomegaly",
+      "artifact_sha256": "1e3749ee8961aaf204ec6867c737ddcffee63e6a07f012d14456681405ea48ea"
+    },
+    {
+      "label": "Pneumothorax",
+      "artifact_sha256": "bcf10533fcfb90691cac10b3fdb108a6c9233e6ea470dc9b9deda368ac79a247"
+    }
+  ],
+  "ai_down_original_viewer": "PASS",
+  "hermes_mode": "mock",
+  "hermes_real_result_id": "ab2c8ca2-80be-41b1-aac1-fb8ebd22f648",
+  "doctor_actions": [
+    "ACCEPT",
+    "EDIT",
+    "REJECT",
+    "ADD"
+  ],
+  "ai_immutable_after_review": true,
+  "patient_release": "PASS",
+  "patient_internal_denied": [
+    403,
+    403,
+    403
+  ],
+  "other_patient_denied": 404,
+  "admin_jobs_audit": "PASS",
+  "browser_exceptions": 0
+}

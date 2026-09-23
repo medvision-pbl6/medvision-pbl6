@@ -44,10 +44,25 @@ class Settings(BaseSettings):
     MAX_UPLOAD_BYTES: int = 67108864
     STORAGE_ROOT: str = "/data/medvision-storage"
     INTEGRATION_MODE: Literal["mock", "http"] = "http"
+    AI_PROVIDER: Literal["mock", "http", ""] | None = None
+    HERMES_PROVIDER: Literal["mock", "http", ""] | None = None
+    AI_READ_TIMEOUT_SECONDS: int = 120
+    AI_JOB_LEASE_SECONDS: int = 180
+    AI_MAX_ATTEMPTS: int = 3
+    AI_SERVICE_TOKEN: str = ""
+    AI_EXPECTED_CHECKPOINT_SHA256: str = ""
     INTEGRATION_TIMEOUT_SECONDS: int = 30
     INTEGRATION_API_TOKEN: str = ""
     AI_SERVICE_BASE_URL: str = ""
     HERMES_SERVICE_BASE_URL: str = ""
+
+    @property
+    def ai_provider(self) -> str:
+        return self.AI_PROVIDER or self.INTEGRATION_MODE
+
+    @property
+    def hermes_provider(self) -> str:
+        return self.HERMES_PROVIDER or self.INTEGRATION_MODE
 
     @model_validator(mode="after")
     def secure_production(self) -> "Settings":
@@ -55,7 +70,9 @@ class Settings(BaseSettings):
             len(self.AUTH_SECRET_KEY) < 32 or self.AUTH_SECRET_KEY.startswith("CHANGE_ME") or not self.COOKIE_SECURE
         ):
             raise ValueError("Production requires a generated auth secret and secure cookies")
-        if self.APP_ENV != "development" and self.INTEGRATION_MODE == "mock":
+        if self.AI_READ_TIMEOUT_SECONDS <= 0 or self.AI_JOB_LEASE_SECONDS <= self.AI_READ_TIMEOUT_SECONDS or not 1 <= self.AI_MAX_ATTEMPTS <= 5:
+            raise ValueError("Invalid AI timeout, lease or retry bounds")
+        if self.APP_ENV != "development" and "mock" in {self.ai_provider, self.hermes_provider}:
             raise ValueError("Mock integrations are development-only")
         return self
 

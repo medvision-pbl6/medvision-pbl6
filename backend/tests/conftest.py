@@ -68,3 +68,9 @@ def login(client: TestClient, role: str = "staff") -> dict[str, str]:
     })
     assert response.status_code == 200, response.text
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.fixture(autouse=True)
+def isolate_integration_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "AI_PROVIDER", None)
+    monkeypatch.setattr(settings, "HERMES_PROVIDER", None)

@@ -7,6 +7,7 @@ import { RenderingEngine, Enums, imageLoader, init, cache, metaData, utilities, 
 import { api } from '../../services/api/client'
 import { PageTitle, QueryState } from '../../components/common/QueryState'
 import type { ImagingInstance } from './DicomPanel'
+import { useTranslation } from 'react-i18next'
 
 const descriptors = new Map<string, ImagingInstance>()
 let initialized: Promise<boolean> | undefined
@@ -48,6 +49,7 @@ function initialize() {
 }
 
 export default function ViewerPage() {
+  const { t } = useTranslation('study')
   const { id = '' } = useParams()
   const element = useRef<HTMLDivElement>(null)
   const viewport = useRef<StackViewport | null>(null)
@@ -82,7 +84,7 @@ export default function ViewerPage() {
       setCenter(images.data.items[0].window_center); setWidth(images.data.items[0].window_width)
       setInvert(images.data.items[0].photometric === 'MONOCHROME1')
       view.render(); observer.observe(element.current); setReady(true)
-    })().catch(reason => { if (!disposed) setError(reason instanceof Error ? reason : new Error('Unable to render image')) })
+    })().catch(reason => { if (!disposed) setError(reason instanceof Error ? reason : new Error(t('viewer.renderFailed'))) })
     return () => {
       disposed = true; observer.disconnect(); viewport.current = null; engine?.destroy()
       for (const imageId of imageIds) { descriptors.delete(imageId); if (cache.getImageLoadObject(imageId)) cache.removeImageLoadObject(imageId) }
@@ -96,23 +98,23 @@ export default function ViewerPage() {
   const zoom = (factor: number) => { const v = viewport.current; if (v) { v.setZoom(v.getZoom() * factor); v.render() } }
   const pan = (x: number, y: number) => { const v = viewport.current; if (v) { const p = v.getPan(); v.setPan([p[0] + x, p[1] + y]); v.render() } }
   return <>
-    <PageTitle title="DICOM viewer" subtitle="Original images · no AI service required" />
+    <PageTitle title={t('viewer.title')} subtitle={t('viewer.subtitle')} />
     <QueryState pending={images.isPending} error={images.error || error} retry={images.refetch} />
-    {images.data && !total && <Alert severity="info">No DICOM images have been uploaded.</Alert>}
+    {images.data && !total && <Alert severity="info">{t('viewer.empty')}</Alert>}
     <Stack direction="row" useFlexGap spacing={1} sx={{ mb: 2, flexWrap: "wrap" }}>
-      <Button disabled={!ready || index === 0} onClick={() => changeImage(index - 1)}>Previous</Button>
+      <Button disabled={!ready || index === 0} onClick={() => changeImage(index - 1)}>{t('viewer.previous')}</Button>
       <Typography sx={{ alignSelf: 'center' }}>{total ? index + 1 : 0} / {total}</Typography>
-      <Button disabled={!ready || index >= total - 1} onClick={() => changeImage(index + 1)}>Next</Button>
-      <Button disabled={!ready} onClick={() => zoom(1.2)}>Zoom +</Button><Button disabled={!ready} onClick={() => zoom(1 / 1.2)}>Zoom −</Button>
-      <Button disabled={!ready} onClick={() => pan(-30, 0)}>Left</Button><Button disabled={!ready} onClick={() => pan(30, 0)}>Right</Button>
-      <Button disabled={!ready} onClick={() => pan(0, -30)}>Up</Button><Button disabled={!ready} onClick={() => pan(0, 30)}>Down</Button>
-      <Button disabled={!ready} onClick={() => { viewport.current?.resetCamera(); viewport.current?.resetProperties(); viewport.current?.render() }}>Reset</Button>
+      <Button disabled={!ready || index >= total - 1} onClick={() => changeImage(index + 1)}>{t('viewer.next')}</Button>
+      <Button disabled={!ready} onClick={() => zoom(1.2)}>{t('viewer.zoomIn')}</Button><Button disabled={!ready} onClick={() => zoom(1 / 1.2)}>{t('viewer.zoomOut')}</Button>
+      <Button disabled={!ready} onClick={() => pan(-30, 0)}>{t('viewer.left')}</Button><Button disabled={!ready} onClick={() => pan(30, 0)}>{t('viewer.right')}</Button>
+      <Button disabled={!ready} onClick={() => pan(0, -30)}>{t('viewer.up')}</Button><Button disabled={!ready} onClick={() => pan(0, 30)}>{t('viewer.down')}</Button>
+      <Button disabled={!ready} onClick={() => { viewport.current?.resetCamera(); viewport.current?.resetProperties(); viewport.current?.render() }}>{t('viewer.reset')}</Button>
     </Stack>
     <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
-      <TextField size="small" label="Window center" type="number" value={center} onChange={e => setCenter(Number(e.target.value))} />
-      <TextField size="small" label="Window width" type="number" value={width} onChange={e => setWidth(Math.max(1, Number(e.target.value)))} />
-      <Button disabled={!ready} onClick={applyWindow}>Apply window</Button>
-      <Button disabled={!ready} onClick={() => { setInvert(!invert); viewport.current?.setProperties({ invert: !invert }); viewport.current?.render() }}>Invert</Button>
+      <TextField size="small" label={t('viewer.windowCenter')} type="number" value={center} onChange={e => setCenter(Number(e.target.value))} />
+      <TextField size="small" label={t('viewer.windowWidth')} type="number" value={width} onChange={e => setWidth(Math.max(1, Number(e.target.value)))} />
+      <Button disabled={!ready} onClick={applyWindow}>{t('viewer.applyWindow')}</Button>
+      <Button disabled={!ready} onClick={() => { setInvert(!invert); viewport.current?.setProperties({ invert: !invert }); viewport.current?.render() }}>{t('viewer.invert')}</Button>
     </Stack>
     <Box sx={{ height: '65vh', minHeight: 350, bgcolor: 'black', position: 'relative' }}>
       <Box ref={element} sx={{ width: '100%', height: '100%' }} />

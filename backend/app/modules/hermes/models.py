@@ -1,7 +1,15 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -32,6 +40,9 @@ class HermesAssessment(Base):
 
 class HermesEvidence(Base):
     __tablename__ = "hermes_evidence"
+    __table_args__ = (CheckConstraint("category IN ('SUPPORTING','CONTRADICTING','UNSPECIFIED')", name="hermes_evidence_category"),)
+
+    category: Mapped[str] = mapped_column(String(30), default="UNSPECIFIED", server_default="UNSPECIFIED")
 
     assessment_id: Mapped[UUID] = mapped_column(ForeignKey("hermes_assessments.id", ondelete="RESTRICT"), index=True)
     description: Mapped[str] = mapped_column(Text, default="")

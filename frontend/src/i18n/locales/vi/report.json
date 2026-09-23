@@ -1,0 +1,27 @@
+{
+  "list": {
+    "title": "Kết quả đã phát hành",
+    "subtitle": "Đọc các báo cáo kết quả đã được bác sĩ ký và phát hành cho bạn.",
+    "search": "Mã ca khám hoặc mô tả",
+    "releasedFrom": "Phát hành từ",
+    "releasedTo": "Phát hành đến",
+    "refresh": "Làm mới",
+    "empty": "Không có kết quả nào khớp với bộ lọc.",
+    "cols": {
+      "report": "Báo cáo",
+      "examination": "Nội dung khám",
+      "doctor": "Bác sĩ",
+      "released": "Ngày phát hành"
+    },
+    "reportLink": "{{code}} · v{{version}}"
+  },
+  "detail": {
+    "title": "Chi tiết báo cáo",
+    "subtitle": "{{code}} · Phiên bản {{version}}",
+    "back": "Quay lại danh sách",
+    "doctor": "Bác sĩ: {{name}}",
+    "dates": "Đã ký {{signed}} · Đã phát hành {{released}}",
+    "amendment": "Lý do sửa đổi: {{reason}}",
+    "openStudy": "Mở ca khám"
+  }
+}
