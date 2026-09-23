@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 
 export function UsersPage() {
   const { t } = useTranslation('admin')
+  const { t: tc } = useTranslation('common')
   const [q, setQ] = useState(''), [page, setPage] = useState(1), [open, setOpen] = useState(false), [selected, setSelected] = useState<User | null>(null), [saved, setSaved] = useState(false)
   const cache = useQueryClient()
   const users = useQuery({ queryKey: ['admin-users', q, page], queryFn: () => api<Page<User>>('/admin/users?q=' + encodeURIComponent(q) + '&page=' + page) })
@@ -20,7 +21,7 @@ export function UsersPage() {
     {saved && <Alert severity="success" sx={{ mb: 2 }}>{t('users.saved')}</Alert>}
     <DataTable rows={users.data?.items || []} total={users.data?.total || 0} page={page} onPage={setPage} pending={users.isPending} error={users.error} retry={users.refetch}
       columns={[
-        { label: t('users.cols.user'), render: r => r.display_name }, { label: t('users.cols.email'), render: r => r.email }, { label: t('users.cols.roles'), render: r => r.roles.join(', ') }, { label: t('users.cols.status'), render: r => r.is_active ? t('users.active') : t('users.inactive') },
+        { label: t('users.cols.user'), render: r => r.display_name }, { label: t('users.cols.email'), render: r => r.email }, { label: t('users.cols.roles'), render: r => r.roles.map(role => tc('roles.' + role)).join(', ') }, { label: t('users.cols.status'), render: r => r.is_active ? t('users.active') : t('users.inactive') },
         { label: t('users.cols.actions'), render: r => <Button onClick={() => { setSelected(r); setOpen(true); setSaved(false) }}>{t('users.edit')}</Button> },
       ]} />
     {open && <UserEditor user={selected} onClose={() => setOpen(false)} onSaved={() => { setOpen(false); setSaved(true); void cache.invalidateQueries({ queryKey: ['admin-users'] }); void cache.invalidateQueries({ queryKey: ['admin-dashboard'] }) }} />}

@@ -1849,3 +1849,13 @@ Tool: Antigravity
 Purpose: Continue MedVision after Codex usage limit.
 Starting state: Near-complete MVP.
 Result: Verified MVP completion. All frontend, backend, database, Docker, integration, and End-to-End browser tests pass without errors. Completed the MVP verification and Git handoff preparation.
+
+============================================================
+11. REAL AI INTEGRATION CONTINUATION — 2026-09-23
+============================================================
+
+Continue the existing work in Web and sibling Medvision_AI. Inspect git status/diff/log in both; preserve uncommitted changes; never reset or commit/push automatically. AI source is 760e49d26dd3df5ff71c20fa26168114024a995a; keep the DenseNet121 baseline checkpoint, exact 14 labels, original preprocessing and per-class thresholds. Keep AI_PROVIDER=http and HERMES_PROVIDER=mock independent. Do not implement real Hermes/RAG.
+
+Use docs/REAL-AI-INTEGRATION.md, AI-MODEL-AUDIT.md, AI-INFERENCE-BENCHMARK.md and verification/real-ai as the current technical handoff. CPU/CUDA benchmark must use the same DICOM, FP32, synchronization and all 14 Grad-CAMs. Missing cv2 is resolved through reproducible opencv-python-headless requirements, not an undocumented temporary install.
+
+Acceptance requires real model inference, original/service and CPU/GPU score equivalence, fresh Celery persistence with provenance, numerical Cornerstone alignment plus class/artifact identity, AI-down viewer fallback, fresh browser Staff→Doctor review/sign/release→Patient isolation→Admin verification, and backend/AI/frontend regression. Separate READY_FOR_DEMO from NOT_CLINICALLY_VALIDATED. Report actual measurements and unresolved issues; never infer PASS from an earlier handoff alone.

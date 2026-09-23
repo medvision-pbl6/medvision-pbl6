@@ -5,11 +5,14 @@ import { api } from '../../services/api/client'
 import { QueryState } from '../../components/common/QueryState'
 import type { AIData, Finding } from './AnalysisPanel'
 import { useTranslation } from 'react-i18next'
+import { useWorkflowI18n } from '../../utils/workflowI18n'
+import { findingLabel } from './findingLabel'
 
 interface ReviewItem { id: string; original_finding_id: string | null; action: string; correction: string; reason: string; doctor_id: string; created_at: string }
 export interface ReviewData { review: { id: string; doctor_id: string; status: string } | null; items: ReviewItem[]; annotations: { id: string; instance_id: string; note: string; geometry: { frame: number; x: number; y: number } }[] }
 function FindingReview({ finding, id, latest, onSaved }: { finding: Finding; id: string; latest?: ReviewItem; onSaved: () => void }) {
-  const { t } = useTranslation('study')
+  const { t, i18n } = useTranslation('study')
+  const { action: actionLabel } = useWorkflowI18n()
   const [action, setAction] = useState('ACCEPT')
   const [correction, setCorrection] = useState('')
   const [reason, setReason] = useState('')
@@ -17,11 +20,11 @@ function FindingReview({ finding, id, latest, onSaved }: { finding: Finding; id:
     method: 'POST', body: JSON.stringify({ action, original_finding_id: finding.id, correction, reason }),
   }), onSuccess: onSaved })
   return <Paper variant="outlined" sx={{ p: 2 }}>
-    <Typography sx={{ fontWeight: 700 }}>{t('review.aiFinding', { label: finding.label })} · {(finding.probability * 100).toFixed(1)}%</Typography>
+    <Typography sx={{ fontWeight: 700 }}>{t('review.aiFinding', { label: findingLabel(finding.label, i18n.language) })} · {(finding.probability * 100).toFixed(1)}%</Typography>
     <Typography color="text.secondary">{finding.description}</Typography>
-    {latest && <Alert severity="success" sx={{ my: 1 }}>{t('review.doctorAction', { action: latest.action, correction: latest.correction, reason: latest.reason })}</Alert>}
+    {latest && <Alert severity="success" sx={{ my: 1 }}>{t('review.doctorAction', { action: actionLabel(latest.action), correction: latest.correction, reason: latest.reason })}</Alert>}
     <Stack spacing={2} sx={{ mt: 2 }}>
-      <TextField select label={t('review.actionLabel')} value={action} onChange={e => setAction(e.target.value)}>{['ACCEPT','EDIT','REJECT'].map(v => <MenuItem key={v} value={v}>{v}</MenuItem>)}</TextField>
+      <TextField select label={t('review.actionLabel')} value={action} onChange={e => setAction(e.target.value)}>{['ACCEPT','EDIT','REJECT'].map(v => <MenuItem key={v} value={v}>{actionLabel(v)}</MenuItem>)}</TextField>
       {action === 'EDIT' && <TextField label={t('review.correction')} multiline value={correction} onChange={e => setCorrection(e.target.value)} />}
       {action !== 'ACCEPT' && <TextField label={t('review.reason')} multiline value={reason} onChange={e => setReason(e.target.value)} />}
       {save.error && <Alert severity="error">{save.error.message}</Alert>}
@@ -31,6 +34,7 @@ function FindingReview({ finding, id, latest, onSaved }: { finding: Finding; id:
 }
 export function ReviewPanel({ id, status, doctorId }: { id: string; status: string; doctorId: string }) {
   const { t } = useTranslation('study')
+  const { action: actionLabel } = useWorkflowI18n()
   const cache = useQueryClient()
   const [addition, setAddition] = useState('')
   const [reason, setReason] = useState('')
@@ -56,6 +60,6 @@ export function ReviewPanel({ id, status, doctorId }: { id: string; status: stri
       <Button disabled={add.isPending || !addition.trim()} onClick={() => add.mutate()}>{t('review.add')}</Button>
       <Button variant="contained" disabled={action.isPending} onClick={() => action.mutate('complete')}>{t('review.complete')}</Button>
     </Stack>}
-    {review.data?.items.map(item => <Typography key={item.id} sx={{ mt: 1 }}>{t('review.history', { action: item.action, correction: item.correction || 'Original finding decision', reason: item.reason, date: new Date(item.created_at).toLocaleString() })}</Typography>)}
+    {review.data?.items.map(item => <Typography key={item.id} sx={{ mt: 1 }}>{t('review.history', { action: actionLabel(item.action), correction: item.correction || t('review.originalDecision'), reason: item.reason, date: new Date(item.created_at).toLocaleString() })}</Typography>)}
   </Paper>
 }

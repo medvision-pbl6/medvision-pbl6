@@ -1,0 +1,7 @@
+{
+  "postgres_backend_worker_restart": "PASS",
+  "result_id": "0bc3e9ca-3e65-4145-91a9-18c19b5266f6",
+  "findings": 14,
+  "heatmap_checksums": 14,
+  "released_report_preserved": true
+}

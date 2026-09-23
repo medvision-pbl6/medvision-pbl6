@@ -176,7 +176,7 @@ def test_ai_failure_is_bounded_and_worker_imports_standalone(client: TestClient,
     monkeypatch.setattr(imaging_routes, "storage", local)
     monkeypatch.setattr(tasks, "storage", local)
     monkeypatch.setattr(settings, "INTEGRATION_MODE", "http")
-    monkeypatch.setattr(settings, "AI_SERVICE_BASE_URL", "")
+    monkeypatch.setattr(settings, "AI_SERVICE_BASE_URL", "http://127.0.0.1:1")
     staff = login(client)
     patient = client.get("/api/v1/patients", headers=staff).json()["items"][0]
     study = client.post("/api/v1/studies", headers=staff, json={

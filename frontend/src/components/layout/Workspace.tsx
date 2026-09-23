@@ -19,7 +19,7 @@ export function Workspace() {
   const logout = useMutation({ mutationFn: signOut, onSuccess: () => { cache.clear(); navigate('/login', { replace: true }) } })
   if (me.isPending) return <Box sx={{ p: 6 }}><CircularProgress aria-label={t('auth.sessionLoading')} /></Box>
   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />
-  if (me.isError) return <Alert severity="error" action={<Button onClick={() => me.refetch()}>Retry</Button>}>{me.error.message}</Alert>
+  if (me.isError) return <Alert severity="error" action={<Button onClick={() => me.refetch()}>{t('retry')}</Button>}>{me.error.message}</Alert>
   const requestedRole = location.pathname.split('/')[1]?.toUpperCase()
   const allowed = !navigation[requestedRole] || me.data.roles.includes(requestedRole)
   return <Box sx={{ minHeight: '100vh', bgcolor: 'background.default' }}>
@@ -30,9 +30,9 @@ export function Workspace() {
       <Button color="inherit" disabled={logout.isPending} onClick={() => logout.mutate()}>{logout.isPending ? t('auth.signingOut') : t('auth.signOut')}</Button>
     </Toolbar></AppBar>
     <Box sx={{ display: { md: 'flex' }, minHeight: 'calc(100vh - 64px)' }}>
-      <Box component="nav" aria-label="Workspace navigation" sx={{ width: { md: 228 }, flexShrink: 0, bgcolor: 'white', borderRight: '1px solid #dde6ec', p: 2 }}>
+      <Box component="nav" aria-label={t('nav.workspaceNavigation')} sx={{ width: { md: 228 }, flexShrink: 0, bgcolor: 'white', borderRight: '1px solid #dde6ec', p: 2 }}>
         {me.data.roles.map(role => <Box key={role} sx={{ mb: 2 }}>
-          <Typography variant="overline" color="text.secondary" sx={{ px: 1 }}>{t('nav.workspace', { role })}</Typography>
+          <Typography variant="overline" color="text.secondary" sx={{ px: 1 }}>{t('nav.workspace', { role: t('roles.' + role) })}</Typography>
           <Stack direction={{ xs: 'row', md: 'column' }} sx={{ flexWrap: 'wrap', gap: .5 }}>
             {navigation[role]?.map(([labelKey, path]) => <Button key={path} component={Link} to={path} aria-current={location.pathname === path ? 'page' : undefined}
               sx={{ justifyContent: 'flex-start', px: 2, py: 1.2, bgcolor: location.pathname === path ? '#e8f3f5' : undefined }}>{t(labelKey)}</Button>)}

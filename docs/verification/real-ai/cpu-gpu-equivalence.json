@@ -1,0 +1,92 @@
+{
+  "tolerance": 0.0001,
+  "max_absolute_difference": 0.0000012516975402832031,
+  "mean_absolute_difference": 2.8658126081739154e-7,
+  "equivalent": true,
+  "rows": [
+    {
+      "label": "Aortic enlargement",
+      "cpu": 0.31592386960983276,
+      "gpu": 0.3159242570400238,
+      "absolute_difference": 3.8743019104003906e-7
+    },
+    {
+      "label": "Atelectasis",
+      "cpu": 0.11604254692792892,
+      "gpu": 0.11604244261980057,
+      "absolute_difference": 1.043081283569336e-7
+    },
+    {
+      "label": "Calcification",
+      "cpu": 0.07826608419418335,
+      "gpu": 0.07826609909534454,
+      "absolute_difference": 1.4901161193847656e-8
+    },
+    {
+      "label": "Cardiomegaly",
+      "cpu": 0.2926967144012451,
+      "gpu": 0.2926967442035675,
+      "absolute_difference": 2.9802322387695312e-8
+    },
+    {
+      "label": "Consolidation",
+      "cpu": 0.13837088644504547,
+      "gpu": 0.13837064802646637,
+      "absolute_difference": 2.384185791015625e-7
+    },
+    {
+      "label": "ILD",
+      "cpu": 0.11409308016300201,
+      "gpu": 0.11409324407577515,
+      "absolute_difference": 1.6391277313232422e-7
+    },
+    {
+      "label": "Infiltration",
+      "cpu": 0.36157986521720886,
+      "gpu": 0.3615799844264984,
+      "absolute_difference": 1.1920928955078125e-7
+    },
+    {
+      "label": "Lung Opacity",
+      "cpu": 0.5412012934684753,
+      "gpu": 0.5412006378173828,
+      "absolute_difference": 6.556510925292969e-7
+    },
+    {
+      "label": "Nodule/Mass",
+      "cpu": 0.21664714813232422,
+      "gpu": 0.21664772927761078,
+      "absolute_difference": 5.811452865600586e-7
+    },
+    {
+      "label": "Other lesion",
+      "cpu": 0.20019172132015228,
+      "gpu": 0.20019175112247467,
+      "absolute_difference": 2.9802322387695312e-8
+    },
+    {
+      "label": "Pleural effusion",
+      "cpu": 0.37082353234291077,
+      "gpu": 0.3708222806453705,
+      "absolute_difference": 0.0000012516975402832031
+    },
+    {
+      "label": "Pleural thickening",
+      "cpu": 0.31055331230163574,
+      "gpu": 0.31055328249931335,
+      "absolute_difference": 2.9802322387695312e-8
+    },
+    {
+      "label": "Pneumothorax",
+      "cpu": 0.05873242765665054,
+      "gpu": 0.058732349425554276,
+      "absolute_difference": 7.82310962677002e-8
+    },
+    {
+      "label": "Pulmonary fibrosis",
+      "cpu": 0.3408091068267822,
+      "gpu": 0.3408094346523285,
+      "absolute_difference": 3.2782554626464844e-7
+    }
+  ]
+}

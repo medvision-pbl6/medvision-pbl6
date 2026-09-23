@@ -16,7 +16,8 @@
     "configured": "Đã cấu hình",
     "notConfigured": "Chưa cấu hình",
     "model": "Mô hình: {{name}} / {{version}}",
-    "threshold": "Ngưỡng: {{version}}"
+    "threshold": "Ngưỡng: {{version}}",
+    "providerMock": "{{provider}}: MÔ PHỎNG PHÁT TRIỂN (DEVELOPMENT MOCK)"
   },
   "users": {
     "title": "Người dùng",

@@ -1,0 +1,49 @@
+ M .env.example
+ M PROMPTS.md
+ M README.md
+ M SETUP.md
+ M backend/app/core/config.py
+ M backend/app/integrations/ai/client.py
+ M backend/app/integrations/contracts.py
+ M backend/app/integrations/hermes/client.py
+ M backend/app/integrations/http.py
+ M backend/app/modules/admin/routes.py
+ M backend/app/modules/ai_results/models.py
+ M backend/app/modules/ai_results/routes.py
+ M backend/app/modules/hermes/routes.py
+ M backend/app/workers/tasks.py
+ M backend/tests/conftest.py
+ M backend/tests/test_integrations.py
+ M compose.yml
+ M docs/09-INTEGRATION-CONTRACTS.md
+ M docs/ACTUAL-WEB-STATUS.md
+ M docs/CHANGELOG.md
+ M docs/MVP-STATUS.md
+ M docs/README.md
+ M docs/WEB-TEST-REPORT.md
+ M frontend/src/features/admin/AdminDashboard.tsx
+ M frontend/src/features/imaging/ViewerOverlays.tsx
+ M frontend/src/features/studies/AnalysisPanel.tsx
+ M frontend/src/i18n/locales/en/admin.json
+ M frontend/src/i18n/locales/vi/admin.json
+?? backend/alembic/versions/0005_real_ai_provenance.py
+?? backend/scripts/
+?? backend/tests/test_real_ai.py
+?? cuda_test.py
+?? docs/AI-INFERENCE-BENCHMARK.md
+?? docs/AI-MODEL-AUDIT.md
+?? docs/AI-QUALITY-GATE.md
+?? docs/REAL-AI-INTEGRATION.md
+?? docs/REAL-HERMES-INTEGRATION.md
+?? docs/adr/ADR-0008-REAL-AI-PROVENANCE-AND-HEATMAPS.md
+?? docs/verification/real-ai/
+?? frontend/src/features/imaging/HeatmapOverlay.tsx
+?? frontend/src/features/imaging/heatmapTransform.ts
+?? frontend/src/features/studies/findingLabel.ts
+?? scripts/verify-real-ai-browser.mjs
+?? scripts/verify-real-ai-e2e.mjs
+
+AI repository: ../Medvision_AI, branch hoi, base 760e49d26dd3df5ff71c20fa26168114024a995a
+New untracked directory: ai_service/ (runtime, API, manifest, requirements, Dockerfiles, tests, benchmark, README)
+Original AI_model files unchanged. No commit or push.
+Existing cuda_test.py from previous agent retained; superseded by AI ai_service/scripts/benchmark.py.

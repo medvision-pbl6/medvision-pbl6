@@ -136,6 +136,7 @@ async def dashboard(db: Db, actor: Admin) -> dict[str, Any]:
             "studies": {status: count for status, count in statuses}, "ai_jobs": {status: count for status, count in jobs},
             "image_bytes": await db.scalar(select(func.coalesce(func.sum(ImagingInstance.size_bytes), 0))),
             "integration_mode": settings.INTEGRATION_MODE,
+            "ai_provider": settings.ai_provider, "hermes_provider": settings.hermes_provider,
             "ai_configured": bool(settings.AI_SERVICE_BASE_URL), "hermes_configured": bool(settings.HERMES_SERVICE_BASE_URL),
             "models": [serialize(row) for row in await db.scalars(select(ModelVersion))],
             "thresholds": [serialize(row) for row in await db.scalars(select(ThresholdVersion))]}

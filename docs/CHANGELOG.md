@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-09-23 — Real AI integration finalized
+
+Integrated the unchanged team DenseNet121 baseline checkpoint (14 labels) through the separate AI service; independent real AI/mock Hermes providers, immutable model provenance and thresholds, protected real Grad-CAM artifacts, and Cornerstone full-image alignment. Added migration 0005 after 0004; no historical migration/result was rewritten.
+
+CPU/RTX 3050 FP32 equivalence PASS (max absolute score difference 1.2517e-6). All 14 CAMs measured at 19.743 s CPU and 2.697 s GPU total. Original/service scores match exactly. OpenCV headless and matching CPU/CUDA PyTorch pins are reproducible in the sibling AI repository.
+
+Fresh Chrome Staff→real Celery AI→mock Hermes→Doctor ACCEPT/EDIT/REJECT/ADD→sign/release→Patient→Admin E2E PASS, with class/artifact checksum verification, alignment error below 0.00008 CSS pixel, AI-down manual viewer and patient isolation. DB/result/14 artifact checksums/released report survive PostgreSQL/backend/worker restart.
+
+Regression: backend 28 tests, Ruff, mypy 74 sources PASS; AI clean test image 20 tests PASS; frontend build/typecheck PASS; npm audit and npm audit --omit=dev report zero vulnerabilities. Existing nonblocking Vite bundle/externalized URL and Starlette test deprecation warnings remain.
+
+Engineering READY_FOR_DEMO; NOT_CLINICALLY_VALIDATED. Detailed metrics, limits, setup and evidence are in the five AI documents and verification/real-ai. Web and AI changes remain uncommitted; no push.
+
+
 ## 2026-09-17 — Final Functional Web Handoff
 
 The functional Web MVP is complete. All roles (Admin, Staff, Doctor, Patient) are fully functional and browser-verified.

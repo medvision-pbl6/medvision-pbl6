@@ -1,3 +1,4 @@
+import { findingLabel } from './findingLabel'
 import { HermesEvidence } from './HermesEvidence'
 import { Alert, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -5,10 +6,11 @@ import { api } from '../../services/api/client'
 import { QueryState } from '../../components/common/QueryState'
 import { useTranslation } from 'react-i18next'
 import { useStatusI18n } from '../../utils/statusI18n'
+import { useWorkflowI18n } from '../../utils/workflowI18n'
 
-export interface Localization { id: string; instance_id: string; kind: string; geometry: { x: number; y: number; width: number; height: number; frame: number } }
-export interface Finding { id: string; label: string; probability: number; description: string; localizations: Localization[] }
-export interface AIResult { id: string; summary: string; is_mock: boolean; preprocessing_version: string; model: { name: string; version: string }; threshold: { version: string }; findings: Finding[] }
+export interface Localization { id: string; instance_id: string; kind: string; artifact_url?: string; geometry: { x: number; y: number; width: number; height: number; frame: number; map_width?: number; map_height?: number } }
+export interface Finding { id: string; label: string; probability: number; threshold: number | null; positive: boolean | null; instance_id?: string; description: string; localizations: Localization[] }
+export interface AIResult { provenance?: { provider: string; checkpoint_sha256?: string; ai_repository_commit?: string; service_version?: string }; warnings?: string[]; id: string; summary: string; is_mock: boolean; preprocessing_version: string; model: { name: string; version: string }; threshold: { version: string }; findings: Finding[] }
 export interface AIData { jobs: { id: string; status: string; error_code: string }[]; results: AIResult[] }
 export interface HermesData { runs: { id: string; status: string; error_code: string }[]; assessments: {
   id: string; assessment: string; draft_report: string; service_version: string; is_mock: boolean
@@ -17,8 +19,9 @@ export interface HermesData { runs: { id: string; status: string; error_code: st
 }[] }
 
 export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string; status: string; canQueue: boolean; canReview: boolean }) {
-  const { t } = useTranslation('study')
+  const { t, i18n } = useTranslation('study')
   const statusI18n = useStatusI18n()
+  const { error: translateError } = useWorkflowI18n()
   const cache = useQueryClient()
   const ai = useQuery({ queryKey: ['ai', id], queryFn: () => api<AIData>('/studies/' + id + '/ai'), refetchInterval: 5000 })
   const hermes = useQuery({ queryKey: ['hermes', id], queryFn: () => api<HermesData>('/studies/' + id + '/hermes'), refetchInterval: 5000 })
@@ -29,16 +32,23 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
     <Paper sx={{ p: 3 }}>
       <Typography variant="h6">{t('analysis.aiTitle')}</Typography>
       <QueryState pending={ai.isPending} error={ai.error || action.error} retry={ai.refetch} />
-      {ai.data?.jobs.map(job => <Typography key={job.id}>{t('analysis.job', { status: statusI18n(job.status) })} {job.error_code && '· ' + job.error_code}</Typography>)}
+      {ai.data?.jobs.map(job => job.error_code ? <Alert key={job.id} severity={'error'}>{t('analysis.jobError', { status: statusI18n(job.status), error: translateError(job.error_code) })}</Alert> : <Typography key={job.id}>{t('analysis.job', { status: statusI18n(job.status) })}</Typography>)}
       {canQueue && status === 'INGESTED' && <Button disabled={action.isPending} onClick={() => action.mutate('/ai-jobs')}>{t('analysis.requestAi')}</Button>}
       {!ai.data?.results.length && <Typography color="text.secondary">{t('analysis.noAi')}</Typography>}
       {ai.data?.results.map(result => <Stack key={result.id} spacing={1} sx={{ mt: 2 }}>
         {result.is_mock && <Alert severity="warning">{t('analysis.noInference')}</Alert>}
         <Typography>{result.summary}</Typography>
+        {!result.is_mock && <Typography variant="body2">{t('analysis.scoreDisclaimer')}</Typography>}
+        <Typography variant="caption">{result.is_mock ? t('analysis.developmentMock') : t('analysis.realAi')} · {result.provenance?.service_version}</Typography>
+        {result.provenance?.checkpoint_sha256 && <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>SHA-256: {result.provenance.checkpoint_sha256}</Typography>}
+        {result.warnings?.map(warning => <Alert key={warning} severity="warning">{translateError(warning)}</Alert>)}
         <Typography variant="caption">{t('analysis.modelInfo', { model: result.model.name, version: result.model.version, preprocessing: result.preprocessing_version, threshold: result.threshold.version })}</Typography>
         {result.findings.map(f => <Paper key={f.id} variant="outlined" sx={{ p: 2 }}>
           <Chip label={'AI · ' + (f.probability * 100).toFixed(1) + '%'} size="small" color="info" />
-          <Typography sx={{ mt: 1 }}>{f.label}</Typography><Typography color="text.secondary">{f.description}</Typography>
+          <Typography sx={{ mt: 1 }}>{findingLabel(f.label, i18n.language)}</Typography><Typography color="text.secondary">{result.is_mock ? f.description : t('analysis.findingDescription')}</Typography>
+          {f.threshold != null && <Typography variant="body2">
+            {t('analysis.threshold')}: {f.threshold.toFixed(8)} · {f.positive ? t('analysis.aboveThreshold') : t('analysis.belowThreshold')}
+          </Typography>}
           <Typography variant="caption">{f.localizations.length ? t('analysis.localizations', { count: f.localizations.length }) : t('analysis.noLocalizations')}</Typography>
         </Paper>)}
       </Stack>)}
@@ -46,7 +56,7 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
     <Paper sx={{ p: 3 }}>
       <Typography variant="h6">{t('analysis.hermesTitle')}</Typography>
       <QueryState pending={hermes.isPending} error={hermes.error} retry={hermes.refetch} />
-      {hermes.data?.runs.map(run => <Typography key={run.id}>{t('analysis.run', { status: statusI18n(run.status) })} {run.error_code && '· ' + run.error_code}</Typography>)}
+      {hermes.data?.runs.map(run => run.error_code ? <Alert key={run.id} severity={'error'}>{t('analysis.jobError', { status: statusI18n(run.status), error: translateError(run.error_code) })}</Alert> : <Typography key={run.id}>{t('analysis.run', { status: statusI18n(run.status) })}</Typography>)}
       {canQueue && ['AI_COMPLETED','NEED_MORE_DATA'].includes(status) && <Button disabled={action.isPending} onClick={() => action.mutate('/hermes-runs')}>{status === 'NEED_MORE_DATA' ? t('analysis.resubmit') : t('analysis.requestHermes')}</Button>}
       {canReview && status === 'AI_COMPLETED' && <Button disabled={action.isPending} onClick={() => action.mutate('/review-without-hermes')}>{t('analysis.reviewWithout')}</Button>}
       {hermes.data?.assessments.length === 0 && <Typography color="text.secondary">{t('analysis.noHermes')}</Typography>}

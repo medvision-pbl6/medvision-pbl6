@@ -1,8 +1,16 @@
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material'
+import { useTranslation } from 'react-i18next'
+import { ApiError } from '../../services/api/client'
+import { useWorkflowI18n } from '../../utils/workflowI18n'
 
 export function QueryState({ pending, error, retry }: { pending: boolean; error: Error | null; retry: () => unknown }) {
-  if (pending) return <Box sx={{ p: 5 }}><CircularProgress aria-label="Loading" /></Box>
-  if (error) return <Alert severity="error" action={<Button onClick={retry}>Retry</Button>}>{error.message}</Alert>
+  const { t } = useTranslation('common')
+  const { error: translateError } = useWorkflowI18n()
+  if (pending) return <Box sx={{ p: 5 }}><CircularProgress aria-label={t('loading')} /></Box>
+  if (error) {
+    const message = error instanceof ApiError && error.code ? translateError(error.code) : error.message
+    return <Alert severity="error" action={<Button onClick={retry}>{t('retry')}</Button>}>{message}</Alert>
+  }
   return null
 }
 export function PageTitle({ title, subtitle }: { title: string; subtitle?: string }) {

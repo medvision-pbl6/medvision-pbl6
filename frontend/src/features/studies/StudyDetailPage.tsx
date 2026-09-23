@@ -12,10 +12,12 @@ import { DicomPanel } from '../imaging/DicomPanel'
 import { ClinicalPanel } from './ClinicalPanel'
 import { useTranslation } from 'react-i18next'
 import { useStatusI18n } from '../../utils/statusI18n'
+import { useWorkflowI18n } from '../../utils/workflowI18n'
 
 export function StudyDetailPage() {
   const { t } = useTranslation('study')
   const statusI18n = useStatusI18n()
+  const { reason: timelineReason } = useWorkflowI18n()
   const { id = '' } = useParams()
   const me = useOutletContext<CurrentUser>()
   const patientView = useLocation().pathname.startsWith('/patient/')
@@ -40,7 +42,7 @@ export function StudyDetailPage() {
       {(me.permissions.includes('reports.write') || me.permissions.includes('reports.read-own')) && <ReportsPanel id={id} status={study.data.status} canWrite={!patientView && me.permissions.includes('reports.write')} />}
       {internal && <Paper sx={{ p: 3, mt: 3 }}><Typography variant="h6">{t('detail.timeline')}</Typography>
         <QueryState pending={events.isPending} error={events.error} retry={events.refetch} />
-        {events.data?.map(event => <Typography key={event.id} sx={{ mt: 1 }}>{new Date(event.created_at).toLocaleString()} · {statusI18n(event.to_state)} · {event.reason}</Typography>)}
+        {events.data?.map(event => <Typography key={event.id} sx={{ mt: 1 }}>{new Date(event.created_at).toLocaleString()} · {statusI18n(event.to_state)}{event.reason && <> · {timelineReason(event.reason)}</>}</Typography>)}
       </Paper>}
     </>}
   </>

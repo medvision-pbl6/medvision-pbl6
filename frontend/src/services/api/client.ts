@@ -1,7 +1,7 @@
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  constructor(public status: number, message: string, public code = '') { super(message) }
 }
 
 export interface CurrentUser {
@@ -36,7 +36,7 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null)
-    throw new ApiError(response.status, error?.error?.message || 'Request failed')
+    throw new ApiError(response.status, error?.error?.message || 'Request failed', error?.error?.code || '')
   }
   if (mode === 'binary') return await response.arrayBuffer() as T
   return response.status === 204 ? undefined as T : response.json()

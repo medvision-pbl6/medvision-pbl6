@@ -60,7 +60,7 @@ async def queue(study_id: UUID, request: Request, db: Db, actor: Writer) -> dict
     if result is None:
         raise DomainError("AI_REQUIRED", "AI result is required before Hermes", 422)
     transition(db, study, "HERMES_PROCESSING", actor.id, request=request)
-    run = HermesRun(study_id=study_id, ai_result_id=result.id, adapter=settings.INTEGRATION_MODE, status="QUEUED")
+    run = HermesRun(study_id=study_id, ai_result_id=result.id, adapter=settings.hermes_provider, status="QUEUED")
     db.add(run)
     await db.commit()
     return serialize(run)

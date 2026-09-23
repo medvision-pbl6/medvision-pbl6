@@ -89,5 +89,10 @@ def display_metadata(path: Path) -> dict[str, Any]:
     spacing = [float(v) for v in ds.get("PixelSpacing", [1, 1])]
     if len(spacing) != 2 or not all(math.isfinite(v) and v > 0 for v in spacing):
         spacing = [1, 1]
+    from app.integrations.ai.compatibility import dicom_compatibility_code
+
     return {"row_pixel_spacing": spacing[0], "column_pixel_spacing": spacing[1],
-            "modality": str(ds.get("Modality", "OT")), "spacing_calibrated": "PixelSpacing" in ds}
+            "modality": str(ds.get("Modality", "OT")), "view_position": str(ds.get("ViewPosition", "")),
+            "body_part_examined": str(ds.get("BodyPartExamined", "")),
+            "ai_compatibility_code": dicom_compatibility_code(path),
+            "spacing_calibrated": "PixelSpacing" in ds}

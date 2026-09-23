@@ -16,7 +16,8 @@
     "configured": "Configured",
     "notConfigured": "Not configured",
     "model": "Model: {{name}} / {{version}}",
-    "threshold": "Threshold: {{version}}"
+    "threshold": "Threshold: {{version}}",
+    "providerMock": "{{provider}}: DEVELOPMENT MOCK"
   },
   "users": {
     "title": "Users",
