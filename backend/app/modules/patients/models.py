@@ -25,6 +25,10 @@ class Patient(Base):
     sex: Mapped[str] = mapped_column(String(20))
     phone: Mapped[str] = mapped_column(String(40), default="")
     address: Mapped[str] = mapped_column(String(500), default="")
+    citizen_id: Mapped[str] = mapped_column(String(20), default="", index=True)
+    insurance_number: Mapped[str] = mapped_column(String(80), default="", index=True)
+    emergency_contact_name: Mapped[str] = mapped_column(String(150), default="")
+    emergency_contact_phone: Mapped[str] = mapped_column(String(40), default="")
     user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 

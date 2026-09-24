@@ -12,6 +12,8 @@ class Study(Base):
 
     code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     patient_id: Mapped[UUID] = mapped_column(ForeignKey("patients.id", ondelete="RESTRICT"), index=True)
+    encounter_id: Mapped[UUID | None] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), index=True, nullable=True)
+    diagnostic_order_item_id: Mapped[UUID | None] = mapped_column(ForeignKey("diagnostic_order_items.id", ondelete="RESTRICT"), index=True, nullable=True)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     assigned_doctor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     description: Mapped[str] = mapped_column(String(500))

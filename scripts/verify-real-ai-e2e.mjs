@@ -51,9 +51,8 @@ const python='import pydicom;from pydicom.uid import generate_uid;d=pydicom.dcmr
 execFileSync('docker',['compose','exec','-T','backend','python','-c',python],{windowsHide:true});
 const file=join(tmpdir(),'medvision-real-ui-'+stamp+'.dcm');
 execFileSync('docker',['compose','cp','backend:/tmp/medvision-browser.dcm',file],{windowsHide:true,stdio:'pipe'});
-const root=await send('DOM.getDocument');
-const input=await send('DOM.querySelector',{nodeId:root.root.nodeId,selector:'input[aria-label="DICOM files"]'});
-await send('DOM.setFileInputFiles',{nodeId:input.nodeId,files:[file]});
+const input=await until(async()=>{const found=await send('Runtime.evaluate',{expression:'document.querySelector(\'input[type=file]\')',returnByValue:false});return found.result.objectId?found:null},'DICOM file input');
+await send('DOM.setFileInputFiles',{objectId:input.result.objectId,files:[file]});
 await waitText('Uploaded successfully.');await clickText('Finish ingestion');await waitText('Ingestion completed.');
 await navigate('/staff/studies/'+study);await clickText('Request AI analysis');
 const apiRead=path=>evaluate('(async()=>{const {api}=await import("/src/services/api/client.ts");return await api('+JSON.stringify(path)+')})()');
@@ -79,10 +78,10 @@ if((await body()).includes('no medical inference performed'))throw Error('Real A
 await evaluate('(async()=>{const {default:i18n}=await import("/src/i18n/index.ts");await i18n.changeLanguage("vi")})()');
 await waitText('Tim to (Cardiomegaly)');await waitText('Điểm dự đoán của mô hình');
 await evaluate('(async()=>{const {default:i18n}=await import("/src/i18n/index.ts");await i18n.changeLanguage("en")})()');
-await waitText('Model score for radiographic finding');
+await waitText('Model score for a radiographic finding');
 await clickText('Claim and start review');
 await navigate('/doctor/studies/'+study+'/viewer');
-await until(()=>evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Zoom +"&&!b.disabled)'),'original DICOM');
+await until(()=>evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Zoom in"&&!b.disabled)'),'original DICOM');
 await evaluate('Array.from(document.querySelectorAll("label")).find(l=>l.textContent.includes("AI / Grad-CAM")).click()');
 await until(()=>evaluate('Boolean(document.querySelector("svg[aria-label^=Grad-CAM] image"))'),'real heatmap');
 const geometry=async()=>evaluate(`(async()=>{
@@ -106,7 +105,7 @@ const geometry=async()=>evaluate(`(async()=>{
 })()`);
 
 const transforms={initial:await geometry()};
-for(const control of ['Zoom +','Right','Down','Invert','Reset']){await clickText(control);await pause(300);transforms[control]=await geometry()}
+for(const control of ['Zoom in','Right','Down','Invert','Reset']){await clickText(control);await pause(300);transforms[control]=await geometry()}
 await fill('Window center','1500');await fill('Window width','1000');await clickText('Apply window');await pause(300);transforms.window_level=await geometry();
 for(const item of Object.values(transforms))if(item.max_error_css_px>0.01)throw Error('Heatmap alignment mismatch');
 const checkClass=async label=>{
@@ -132,8 +131,8 @@ await writeFile(join(tmpdir(),'medvision-real-gradcam-final.png'),Buffer.from(sc
 try{
  aiStopped=true;execFileSync('docker',['compose','stop','ai-service'],{windowsHide:true,stdio:'pipe'});
  await navigate('/doctor/studies/'+study+'/viewer');
- await until(()=>evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Zoom +"&&!b.disabled)'),'DICOM with AI down');
- for(const text of ['Zoom +','Right','Apply window','Invert','Reset'])await clickText(text);
+ await until(()=>evaluate('Array.from(document.querySelectorAll("button")).some(b=>b.textContent==="Zoom in"&&!b.disabled)'),'DICOM with AI down');
+ for(const text of ['Zoom in','Right','Apply window','Invert','Reset'])await clickText(text);
  const originals=await apiRead('/studies/'+study+'/imaging');
  const manual=await evaluate('(async()=>{const {api}=await import("/src/services/api/client.ts");const b=await api("/imaging/instances/'+result.findings[0].instance_id+'/frames/0",{},true,"binary");return b.byteLength})()');
  if(!originals.items.length||manual!==512*768*4)throw Error('Original unavailable with AI down');
@@ -144,11 +143,11 @@ for(let index=0;index<14;index++){
  await evaluate('Array.from(document.querySelectorAll("button")).filter(b=>b.textContent==="Record doctor action")['+index+'].click()');
  await until(async()=>{const r=await apiRead('/studies/'+study+'/review');return new Set(r.items.filter(x=>x.original_finding_id).map(x=>x.original_finding_id)).size===index+1},'review finding '+index);
 }
-await choose('Doctor action','EDIT',0);await fill('Doctor correction','Independent synthetic correction');await fill('Reason (required)','Synthetic edit rationale');await clickText('Record doctor action');await waitText('Doctor: EDIT');
-await choose('Doctor action','ACCEPT',0);
-await choose('Doctor action','REJECT',1);await fill('Reason (required)','Synthetic rejection rationale');
-await evaluate('Array.from(document.querySelectorAll("button")).filter(b=>b.textContent==="Record doctor action")[1].click()');await waitText('Doctor: REJECT');
-await fill('Doctor finding','Independent synthetic doctor finding');await fill('Context / reason','Engineering verification only');await clickText('Add doctor finding');await waitText('DOCTOR · ADD');
+await choose('Doctor action','Edit',0);await fill('Doctor correction','Independent synthetic correction');await fill('Reason (required)','Synthetic edit rationale');await clickText('Record doctor action');await waitText('Doctor: Edit');
+await choose('Doctor action','Accept',0);
+await choose('Doctor action','Reject',1);await fill('Reason (required)','Synthetic rejection rationale');
+await evaluate('Array.from(document.querySelectorAll("button")).filter(b=>b.textContent==="Record doctor action")[1].click()');await waitText('Doctor: Reject');
+await fill('Doctor finding','Independent synthetic doctor finding');await fill('Context / reason','Engineering verification only');await clickText('Add doctor finding');await waitText('DOCTOR · Add');
 await clickText('Complete review');
 await until(()=>evaluate('Array.from(document.querySelectorAll("label")).some(l=>l.textContent.includes("Doctor-authored report"))'),'report editor');
 const reportText='Nonclinical REAL AI browser report '+stamp+'. Doctor-authored; not for clinical use.';
@@ -162,10 +161,10 @@ await clickText('Sign out');await loginUI('patient1');await navigate('/patient/s
 if((await body()).includes('REAL AI\n')||(await body()).includes('Cardiomegaly')||(await body()).includes('Grad-CAM'))throw Error('Patient internal AI leak');
 const denied=await evaluate('(async()=>{const {api}=await import("/src/services/api/client.ts");const paths=["/studies/'+study+'/ai","/studies/'+study+'/review","'+result.findings[0].localizations[0].artifact_url+'"];return await Promise.all(paths.map(async p=>{try{await api(p);return 200}catch(e){return e.status}}))})()');
 if(!denied.every(x=>x===403))throw Error('Patient internal endpoint exposed');
-await clickText('Sign out');await loginUI('patient2');await navigate('/patient/studies/'+study);await waitText('Study not found');
+await clickText('Sign out');await loginUI('patient2');await navigate('/patient/studies/'+study);await waitText('NOT FOUND');
 const otherDenied=await evaluate('(async()=>{const {api}=await import("/src/services/api/client.ts");try{await api("/reports/released/'+reports.versions[0].id+'");return 200}catch(e){return e.status}})()');
 if(otherDenied!==404)throw Error('Other patient accessed report');
-await clickText('Sign out');await loginUI('admin');await navigate('/admin/ai-jobs');await fill('Study code',studyData.code);await clickText(studyData.code);await waitText('http');await clickText('Close job details');await navigate('/admin/audit');await waitText('report.read');
+await clickText('Sign out');await loginUI('admin');await navigate('/admin/ai-jobs');await fill('Study code',studyData.code);await clickText(studyData.code);await waitText('http');await clickText('Close job details');await navigate('/admin/audit');await waitText('Read report');
 if(errors.length)throw Error(JSON.stringify(errors));
 const evidence={verified_at:new Date().toISOString(),patient_id:studyData.patient_id,study_id:study,study_code:studyData.code,ai_job_id:ai.jobs[0].id,ai_run_id:ai.runs[0].id,ai_result_id:result.id,report_id:reports.versions[0].id,model_version:result.model.version,checkpoint_sha256:result.provenance.checkpoint_sha256,provenance:result.provenance,preprocessing_version:result.preprocessing_version,threshold_version:result.threshold.version,created_at:result.created_at,states,findings:14,heatmaps:14,max_original_score_difference:Math.max(...differences),transforms,class_artifacts:classes,ai_down_original_viewer:'PASS',hermes_mode:'mock',hermes_real_result_id:hermes.runs[0].ai_result_id,doctor_actions:['ACCEPT','EDIT','REJECT','ADD'],ai_immutable_after_review:true,patient_release:'PASS',patient_internal_denied:denied,other_patient_denied:otherDenied,admin_jobs_audit:'PASS',browser_exceptions:errors.length};
 await writeFile('docs/verification/real-ai/final-browser-e2e.json',JSON.stringify(evidence,null,2));

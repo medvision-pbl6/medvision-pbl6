@@ -27,7 +27,9 @@ Writer = Annotated[Actor, Depends(require("patients.write"))]
 @router.get("")
 async def patients(db: Db, actor: Reader, q: str = Query("", max_length=100),
                    page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
-    where = or_(Patient.full_name.ilike(f"%{q}%"), Patient.code.ilike(f"%{q}%"))
+    where = or_(Patient.full_name.ilike(f"%{q}%"), Patient.code.ilike(f"%{q}%"),
+                Patient.phone.ilike(f"%{q}%"), Patient.citizen_id.ilike(f"%{q}%"),
+                Patient.insurance_number.ilike(f"%{q}%"))
     total = await db.scalar(select(func.count()).select_from(Patient).where(where))
     rows = await db.scalars(select(Patient).where(where).order_by(Patient.created_at.desc())
                             .offset((page - 1) * page_size).limit(page_size))

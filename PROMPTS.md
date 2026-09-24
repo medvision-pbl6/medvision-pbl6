@@ -1859,3 +1859,11 @@ Continue the existing work in Web and sibling Medvision_AI. Inspect git status/d
 Use docs/REAL-AI-INTEGRATION.md, AI-MODEL-AUDIT.md, AI-INFERENCE-BENCHMARK.md and verification/real-ai as the current technical handoff. CPU/CUDA benchmark must use the same DICOM, FP32, synchronization and all 14 Grad-CAMs. Missing cv2 is resolved through reproducible opencv-python-headless requirements, not an undocumented temporary install.
 
 Acceptance requires real model inference, original/service and CPU/GPU score equivalence, fresh Celery persistence with provenance, numerical Cornerstone alignment plus class/artifact identity, AI-down viewer fallback, fresh browser Staff→Doctor review/sign/release→Patient isolation→Admin verification, and backend/AI/frontend regression. Separate READY_FOR_DEMO from NOT_CLINICALLY_VALIDATED. Report actual measurements and unresolved issues; never infer PASS from an earlier handoff alone.
+
+============================================================
+12. HOSPITAL WORKFLOW REDESIGN — 2026-09-25
+============================================================
+
+Refactor the existing MedVision product from a Study-centric diagnostic workflow to Patient → Encounter → Care Workflow while preserving React, FastAPI, PostgreSQL, Redis/Celery, Cornerstone, real DenseNet121, auth, audit and bilingual architecture.
+
+The implementation covers safe patient registration/account provisioning, manual insurance boundary, encounter and queue state machines, hospital catalogs, reception routing, patient next-step guidance, consultation, diagnostic order routing, lab/imaging reuse, return-to-doctor flow, doctor-owned diagnosis/prescription/care, billing, item-confirmed pharmacy dispensing, explicit bed assignment, notifications, RBAC, role routes, migrations, tests and operational documentation. DenseNet121 remains restricted to supported chest radiographs; Hermes mock remains labeled development-only.

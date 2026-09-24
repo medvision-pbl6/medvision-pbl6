@@ -5,7 +5,7 @@ export class ApiError extends Error {
 }
 
 export interface CurrentUser {
-  id: string; email: string; display_name: string; is_active: boolean
+  id: string; email: string; display_name: string; is_active: boolean; must_change_password: boolean
   roles: string[]; permissions: string[]
 }
 

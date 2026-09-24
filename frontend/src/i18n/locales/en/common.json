@@ -150,6 +150,25 @@
                   "STAFF":  "Staff",
                   "DOCTOR":  "Doctor",
                   "PATIENT":  "Patient",
-                  "ADMIN":  "Administrator"
-              }
+                  "ADMIN":  "Administrator",
+                  "INPATIENT_STAFF":  "Inpatient staff",
+                  "PHARMACIST":  "Pharmacist",
+                  "RECEPTIONIST":  "Receptionist",
+                  "CASHIER":  "Cashier",
+                  "LAB_STAFF":  "Laboratory staff",
+                  "IMAGING_STAFF":  "Imaging staff"
+              },
+    "hospital":  {
+                     "billing":  "Billing",
+                     "today":  "Today guidance",
+                     "imagingQueue":  "Imaging queue",
+                     "labQueue":  "Laboratory queue",
+                     "doctorQueue":  "Consultation queue",
+                     "queue":  "Queue",
+                     "reception":  "Reception",
+                     "pharmacy":  "Pharmacy",
+                     "admin":  "Hospital settings",
+                     "admission":  "Admissions",
+                     "visits":  "Visit history"
+                 }
 }

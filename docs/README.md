@@ -26,3 +26,11 @@
 - [REAL-HERMES-INTEGRATION.md](REAL-HERMES-INTEGRATION.md): real persisted AI input to explicitly mock Hermes.
 - [ADR-0008](adr/ADR-0008-REAL-AI-PROVENANCE-AND-HEATMAPS.md): integration decisions.
 - verification/real-ai/: machine-readable engineering evidence, synthetic test identifiers only.
+
+## Hospital workflow documentation
+
+- [Hospital workflow](HOSPITAL-WORKFLOW.md)
+- [Gap analysis](HOSPITAL-WORKFLOW-GAP.md)
+- [Queue design](QUEUE-DESIGN.md)
+- [Encounter state machine](ENCOUNTER-STATE-MACHINE.md)
+- [Role permissions v2](ROLE-PERMISSIONS-V2.md)

@@ -130,6 +130,14 @@ async def release(version_id: UUID, payload: ConfirmInput, request: Request, db:
         version.released_at = utcnow()
         if study.status == "SIGNED":
             transition(db, study, "RELEASED", actor.id, request=request)
+            
+            if study.diagnostic_order_item_id:
+                from app.modules.hospital.care_routes import verify_diagnostic_item
+                from app.modules.hospital.models import DiagnosticOrderItem
+                item = await get_row(db, DiagnosticOrderItem, study.diagnostic_order_item_id)
+                if item.status in {"WAITING", "IN_PROGRESS"}:
+                    await verify_diagnostic_item(db, item, actor.id, request=request)
+                    
         elif study.status != "RELEASED":
             raise DomainError("REPORT_NOT_READY", "Study is not ready for release")
         record(db, actor.id, "report.release", "report_version", version.id, study.id, request)

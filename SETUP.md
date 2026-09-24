@@ -164,3 +164,25 @@ docker build -f ../Medvision_AI/ai_service/Dockerfile --build-arg TORCH_INDEX_UR
 Bản CPU và CUDA dùng cùng torch 2.8.0 / torchvision 0.23.0, OpenCV headless khai báo trong requirements.txt. Chưa bật FP16. Cách chạy benchmark/test tái lập nằm ở ../Medvision_AI/ai_service/README.md và docs/AI-INFERENCE-BENCHMARK.md. Cấu hình Compose mặc định vẫn CPU; không tự đổi inference device sau benchmark.
 
 Browser E2E: node scripts/verify-real-ai-e2e.mjs (Chrome, Docker đang chạy, tài khoản seed development và ảnh tổng hợp /tmp/medvision-synthetic.dcm trong backend). Script tạo study thử mới, tạm dừng AI để kiểm tra viewer rồi khôi phục service; không dùng trên dữ liệu thật. Bằng chứng JSON không chứa password, token hoặc pixel DICOM.
+
+## 10. Hospital workflow development seed
+
+After Alembic upgrade and the existing auth seed, create the development hospital catalog:
+
+    docker compose exec -T backend alembic upgrade head
+    docker compose exec -T backend python -m app.modules.auth.seed
+    docker compose exec -T backend python -m app.modules.hospital.seed
+
+The seed commands require APP_ENV=development and are idempotent. The auth seed creates receptionist@example.com, lab_staff@example.com, imaging_staff@example.com, cashier@example.com, pharmacist@example.com and inpatient_staff@example.com in addition to the legacy accounts. They use the private DEV_SEED_PASSWORD in .env; the password is never printed.
+
+Useful workspaces: /reception/dashboard, /doctor/queue, /lab/queue, /imaging/queue, /cashier/queue, /pharmacy/queue, /inpatient/admissions, /patient/today and /admin/hospital.
+
+Run hospital regression checks with:
+
+    docker compose exec -T backend pytest -q
+    docker compose exec -T backend ruff check app tests alembic
+    docker compose exec -T backend mypy app
+    docker compose exec -T frontend npm run typecheck
+    docker compose exec -T frontend npm run build
+
+Patient queue guidance uses authenticated polling. The patient explicitly enables the one-time browser queue sound. Government BHYT lookup is not configured; development uses the documented manual insurance adapter.

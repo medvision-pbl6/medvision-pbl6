@@ -53,7 +53,7 @@ def test_permission_denial() -> None:
     import asyncio
     actor = Actor(User(id=uuid4()), ["PATIENT"], {"reports.read-own"})
     with pytest.raises(DomainError):
-        asyncio.run(require("admin.manage")(actor))
+        asyncio.run(require("admin.manage")(actor))  # type: ignore[arg-type]
 
 
 def test_argon2_hash_and_verify() -> None:

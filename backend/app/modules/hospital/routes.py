@@ -1,0 +1,474 @@
+import secrets
+from datetime import UTC, datetime
+from typing import Annotated, Any
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Query, Request
+from sqlalchemy import case, func, select
+
+from app.core.errors import DomainError
+from app.db.base import utcnow
+from app.modules.audit.service import record
+from app.modules.auth.dependencies import Actor, CurrentActor, Db, require
+from app.modules.auth.models import Role, User, UserRole
+from app.modules.auth.security import hash_password
+from app.modules.hospital.insurance import insurance_adapter
+from app.modules.hospital.models import (
+    Bed,
+    CareInstruction,
+    ClinicalSystemCatalog,
+    Department,
+    Diagnosis,
+    DiagnosticOrder,
+    DiagnosticOrderItem,
+    DiagnosticResult,
+    Encounter,
+    EncounterEvent,
+    Floor,
+    InsurancePolicy,
+    Invoice,
+    Notification,
+    Prescription,
+    PrescriptionItem,
+    QueueTicket,
+    Room,
+    ServiceCatalog,
+    StaffAssignment,
+)
+from app.modules.hospital.schemas import (
+    BedInput,
+    ClinicalSystemInput,
+    ConsultationInput,
+    DepartmentInput,
+    EncounterInput,
+    FloorInput,
+    InsuranceInput,
+    IntakeInput,
+    PatientRegistrationInput,
+    RoomInput,
+    ServiceInput,
+    StaffAssignmentInput,
+)
+from app.modules.hospital.state_machine import transition_encounter, transition_ticket
+from app.modules.patients.models import Patient
+from app.modules.reports.models import Report, ReportVersion
+from app.modules.studies.models import Study
+from app.repositories.common import get_row, serialize
+
+router = APIRouter(tags=["hospital-workflow"])
+EncounterReader = Annotated[Actor, Depends(require("encounters.read"))]
+EncounterWriter = Annotated[Actor, Depends(require("encounters.write"))]
+QueueReader = Annotated[Actor, Depends(require("queues.read"))]
+QueueWriter = Annotated[Actor, Depends(require("queues.write"))]
+CatalogAdmin = Annotated[Actor, Depends(require("hospital.admin"))]
+
+
+async def accessible_encounter(db: Db, encounter_id: UUID, actor: Actor, *, lock: bool = False) -> Encounter:
+    statement = select(Encounter).where(Encounter.id == encounter_id)
+    if lock:
+        statement = statement.with_for_update()
+    encounter = await db.scalar(statement)
+    if encounter is None:
+        raise DomainError("NOT_FOUND", "Encounter not found", 404)
+    if "encounters.read" not in actor.permissions:
+        patient = await db.get(Patient, encounter.patient_id)
+        if patient is None or patient.user_id != actor.id:
+            raise DomainError("NOT_FOUND", "Encounter not found", 404)
+    return encounter
+
+
+async def ensure_room_access(db: Db, actor: Actor, room_id: UUID) -> None:
+    if "ADMIN" in actor.roles:
+        return
+    assignments = int(await db.scalar(select(func.count()).select_from(StaffAssignment).where(
+        StaffAssignment.user_id == actor.id, StaffAssignment.is_active)) or 0)
+    if assignments and not await db.scalar(select(StaffAssignment.id).where(
+            StaffAssignment.user_id == actor.id, StaffAssignment.room_id == room_id,
+            StaffAssignment.is_active)):
+        raise DomainError("ROOM_NOT_ASSIGNED", "You are not assigned to this room", 403)
+
+async def room_ticket(db: Db, encounter: Encounter, room: Room, actor_id: UUID,
+                      *, kind: str = "CONSULTATION", order_item_id: UUID | None = None) -> QueueTicket:
+    await db.scalar(select(Room).where(Room.id == room.id).with_for_update())
+    sequence = int(await db.scalar(select(func.coalesce(func.max(QueueTicket.sequence_number), 0))
+                                   .where(QueueTicket.room_id == room.id)) or 0) + 1
+    ticket = QueueTicket(encounter_id=encounter.id, room_id=room.id,
+                         diagnostic_order_item_id=order_item_id,
+                         ticket_number=f"{room.code}-{sequence:03d}", sequence_number=sequence,
+                         queue_kind=kind, priority=encounter.priority, status="WAITING")
+    db.add(ticket)
+    await db.flush()
+    record(db, actor_id, "queue.create", "queue_ticket", ticket.id)
+    return ticket
+
+
+@router.get("/hospital/departments")
+async def departments(db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
+    rows = list(await db.scalars(select(Department).where(Department.is_active).order_by(Department.name_vi)))
+    output = []
+    for row in rows:
+        rooms = await db.scalars(select(Room).where(Room.department_id == row.id, Room.is_active).order_by(Room.code))
+        output.append({**serialize(row), "rooms": [serialize(room) for room in rooms]})
+    return output
+
+
+@router.get("/hospital/floors")
+async def floors(db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
+    return [serialize(row) for row in await db.scalars(select(Floor).where(Floor.is_active).order_by(Floor.sort_order))]
+
+
+@router.get("/hospital/services")
+async def services(db: Db, actor: CurrentActor, category: str | None = None) -> list[dict[str, Any]]:
+    statement = select(ServiceCatalog).where(ServiceCatalog.is_active)
+    if category:
+        statement = statement.where(ServiceCatalog.category == category)
+    return [serialize(row) for row in await db.scalars(statement.order_by(ServiceCatalog.category, ServiceCatalog.name_vi))]
+
+
+@router.get("/hospital/clinical-systems")
+async def clinical_systems(db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
+    rows = await db.scalars(select(ClinicalSystemCatalog).where(
+        ClinicalSystemCatalog.is_active).order_by(ClinicalSystemCatalog.code))
+    return [serialize(row) for row in rows]
+
+
+@router.post("/admin/clinical-systems", status_code=201)
+async def create_clinical_system(payload: ClinicalSystemInput, request: Request,
+                                 db: Db, actor: CatalogAdmin) -> dict[str, Any]:
+    row = ClinicalSystemCatalog(**payload.model_dump())
+    db.add(row)
+    await db.flush()
+    record(db, actor.id, "clinical_system.create", "clinical_system", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+
+@router.get("/admin/staff-assignments")
+async def staff_assignments(db: Db, actor: CatalogAdmin) -> list[dict[str, Any]]:
+    rows = (await db.execute(select(StaffAssignment, User.display_name, Department.name_vi, Room.name)
+        .join(User, User.id == StaffAssignment.user_id)
+        .join(Department, Department.id == StaffAssignment.department_id)
+        .outerjoin(Room, Room.id == StaffAssignment.room_id)
+        .where(StaffAssignment.is_active)
+        .order_by(Department.name_vi, User.display_name))).all()
+    return [{**serialize(row), "user_name": user_name, "department_name": department_name,
+             "room_name": room_name} for row, user_name, department_name, room_name in rows]
+
+
+@router.post("/admin/staff-assignments", status_code=201)
+async def create_staff_assignment(payload: StaffAssignmentInput, request: Request,
+                                  db: Db, actor: CatalogAdmin) -> dict[str, Any]:
+    await get_row(db, User, payload.user_id)
+    await get_row(db, Department, payload.department_id)
+    if payload.room_id:
+        room = await get_row(db, Room, payload.room_id)
+        if room.department_id != payload.department_id:
+            raise DomainError("ROOM_DEPARTMENT_MISMATCH", "Room is outside the selected department", 422)
+    row = StaffAssignment(**payload.model_dump())
+    db.add(row)
+    await db.flush()
+    record(db, actor.id, "staff_assignment.create", "staff_assignment", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+@router.post("/admin/departments", status_code=201)
+async def create_department(payload: DepartmentInput, request: Request, db: Db, actor: CatalogAdmin) -> dict[str, Any]:
+    row = Department(**payload.model_dump())
+    db.add(row); await db.flush()
+    record(db, actor.id, "department.create", "department", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+
+@router.post("/admin/floors", status_code=201)
+async def create_floor(payload: FloorInput, request: Request, db: Db, actor: CatalogAdmin) -> dict[str, Any]:
+    row = Floor(**payload.model_dump())
+    db.add(row); await db.flush()
+    record(db, actor.id, "floor.create", "floor", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+
+@router.post("/admin/rooms", status_code=201)
+async def create_room(payload: RoomInput, request: Request, db: Db, actor: CatalogAdmin) -> dict[str, Any]:
+    await get_row(db, Department, payload.department_id)
+    await get_row(db, Floor, payload.floor_id)
+    row = Room(**payload.model_dump())
+    db.add(row); await db.flush()
+    record(db, actor.id, "room.create", "room", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+
+@router.post("/admin/services", status_code=201)
+async def create_service(payload: ServiceInput, request: Request, db: Db, actor: CatalogAdmin) -> dict[str, Any]:
+    row = ServiceCatalog(**payload.model_dump())
+    db.add(row); await db.flush()
+    record(db, actor.id, "service.create", "service", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+
+@router.post("/reception/patients", status_code=201)
+async def register_patient(payload: PatientRegistrationInput, request: Request,
+                           db: Db, actor: EncounterWriter) -> dict[str, Any]:
+    if payload.portal_email:
+        email = payload.portal_email.strip().lower()
+        if "@" not in email or await db.scalar(select(User).where(User.email == email)):
+            raise DomainError("INVALID_PORTAL_EMAIL", "Portal email is invalid or already registered", 422)
+    else:
+        email = None
+    patient_data = payload.model_dump(exclude={"portal_email"})
+    patient = Patient(code="P-" + uuid4().hex[:12].upper(), **patient_data)
+    temporary_password = None
+    if email:
+        role = await db.scalar(select(Role).where(Role.name == "PATIENT"))
+        if role is None:
+            raise DomainError("PATIENT_ROLE_MISSING", "PATIENT role has not been seeded", 503)
+        temporary_password = secrets.token_urlsafe(12) + "aA1!"
+        user = User(email=email, display_name=payload.full_name,
+                    password_hash=await hash_password(temporary_password),
+                    must_change_password=True)
+        db.add(user)
+        await db.flush()
+        db.add(UserRole(user_id=user.id, role_id=role.id))
+        patient.user_id = user.id
+    db.add(patient)
+    await db.flush()
+    record(db, actor.id, "patient.register", "patient", patient.id, request=request)
+    await db.commit()
+    return {"patient": serialize(patient), "portal_email": email,
+            "temporary_password": temporary_password}
+
+
+@router.post("/admin/beds", status_code=201)
+async def create_bed(payload: BedInput, request: Request, db: Db,
+                     actor: CatalogAdmin) -> dict[str, Any]:
+    await get_row(db, Room, payload.room_id)
+    row = Bed(**payload.model_dump())
+    db.add(row)
+    await db.flush()
+    record(db, actor.id, "bed.create", "bed", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+@router.post("/patients/{patient_id}/insurance", status_code=201)
+async def add_insurance(patient_id: UUID, payload: InsuranceInput, request: Request,
+                        db: Db, actor: EncounterWriter) -> dict[str, Any]:
+    await get_row(db, Patient, patient_id)
+    row = InsurancePolicy(patient_id=patient_id, **payload.model_dump())
+    db.add(row); await db.flush()
+    record(db, actor.id, "insurance.create", "insurance_policy", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+
+@router.post("/insurance/{policy_id}/verify")
+async def verify_insurance(policy_id: UUID, request: Request, db: Db,
+                           actor: EncounterWriter) -> dict[str, Any]:
+    policy = await get_row(db, InsurancePolicy, policy_id, lock=True)
+    result = await insurance_adapter(policy.provider).verify(policy, datetime.now(UTC).date())
+    record(db, actor.id, "insurance.verify", "insurance_policy", policy.id, request=request)
+    await db.commit()
+    return {"verified": result.verified, "source": result.source, "message": result.message}
+
+@router.get("/encounters")
+async def list_encounters(db: Db, actor: EncounterReader, q: str = Query("", max_length=100),
+                          status: str | None = None, room_id: UUID | None = None,
+                          page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
+    statement = select(Encounter, Patient.full_name).join(Patient, Patient.id == Encounter.patient_id)
+    statement = statement.where((Encounter.code.ilike(f"%{q}%")) | (Patient.full_name.ilike(f"%{q}%")))
+    if status:
+        statement = statement.where(Encounter.status == status)
+    if room_id:
+        statement = statement.where(Encounter.room_id == room_id)
+    total = int(await db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
+    rows = (await db.execute(statement.order_by(Encounter.created_at.desc())
+                             .offset((page - 1) * page_size).limit(page_size))).all()
+    return {"items": [{**serialize(row), "patient_name": name} for row, name in rows],
+            "total": total, "page": page, "page_size": page_size}
+
+
+@router.post("/encounters", status_code=201)
+async def create_encounter(payload: EncounterInput, request: Request, db: Db, actor: EncounterWriter) -> dict[str, Any]:
+    patient = await get_row(db, Patient, payload.patient_id)
+    if not patient.is_active:
+        raise DomainError("INACTIVE_PATIENT", "Patient is inactive", 422)
+    if payload.insurance_policy_id:
+        policy = await get_row(db, InsurancePolicy, payload.insurance_policy_id)
+        if policy.patient_id != patient.id or not policy.is_active:
+            raise DomainError("INVALID_INSURANCE", "Insurance policy does not belong to this patient", 422)
+    row = Encounter(code="E-" + uuid4().hex[:12].upper(), created_by=actor.id, **payload.model_dump())
+    db.add(row); await db.flush()
+    db.add(EncounterEvent(encounter_id=row.id, actor_id=actor.id, from_state="", to_state="REGISTERED", reason="Created"))
+    record(db, actor.id, "encounter.create", "encounter", row.id, request=request)
+    await db.commit()
+    return serialize(row)
+
+
+@router.post("/encounters/{encounter_id}/intake")
+async def complete_intake(encounter_id: UUID, payload: IntakeInput, request: Request,
+                          db: Db, actor: EncounterWriter) -> dict[str, Any]:
+    encounter = await accessible_encounter(db, encounter_id, actor, lock=True)
+    department = await get_row(db, Department, payload.department_id)
+    room = await get_row(db, Room, payload.room_id)
+    if room.department_id != department.id or not room.is_active or not department.is_active:
+        raise DomainError("INVALID_DESTINATION", "Room is not active in the selected department", 422)
+    encounter.department_id = department.id; encounter.room_id = room.id; encounter.priority = payload.priority
+    transition_encounter(db, encounter, "INTAKE", actor.id, request=request)
+    transition_encounter(db, encounter, "ROUTED", actor.id, request=request)
+    transition_encounter(db, encounter, "WAITING_CONSULTATION", actor.id, request=request)
+    ticket = await room_ticket(db, encounter, room, actor.id)
+    db.add(Notification(patient_id=encounter.patient_id, encounter_id=encounter.id, type="ROOM_CHANGED",
+                        title="Điểm đến khám", message=f"Vui lòng đến {room.name}, số thứ tự {ticket.ticket_number}"))
+    await db.commit()
+    return {"encounter": serialize(encounter), "ticket": serialize(ticket)}
+
+
+@router.get("/encounters/{encounter_id}")
+async def encounter_detail(encounter_id: UUID, db: Db, actor: CurrentActor) -> dict[str, Any]:
+    encounter = await accessible_encounter(db, encounter_id, actor)
+    patient = await get_row(db, Patient, encounter.patient_id)
+    tickets = await db.scalars(select(QueueTicket).where(QueueTicket.encounter_id == encounter.id)
+                               .order_by(QueueTicket.created_at))
+    events = await db.scalars(select(EncounterEvent).where(EncounterEvent.encounter_id == encounter.id)
+                              .order_by(EncounterEvent.created_at))
+    order_rows = (await db.execute(select(DiagnosticOrderItem, DiagnosticResult, ServiceCatalog)
+        .join(DiagnosticOrder, DiagnosticOrder.id == DiagnosticOrderItem.order_id)
+        .join(ServiceCatalog, ServiceCatalog.id == DiagnosticOrderItem.service_id)
+        .outerjoin(DiagnosticResult, DiagnosticResult.order_item_id == DiagnosticOrderItem.id)
+        .where(DiagnosticOrder.encounter_id == encounter.id))).all()
+    diagnoses = await db.scalars(select(Diagnosis).where(Diagnosis.encounter_id == encounter.id))
+    prescription = await db.scalar(select(Prescription).where(Prescription.encounter_id == encounter.id))
+    prescription_items = [] if prescription is None else [serialize(row) for row in await db.scalars(
+        select(PrescriptionItem).where(PrescriptionItem.prescription_id == prescription.id))]
+    instruction = await db.scalar(select(CareInstruction).where(CareInstruction.encounter_id == encounter.id))
+    invoice = await db.scalar(select(Invoice).where(Invoice.encounter_id == encounter.id))
+    
+    studies_rows = (await db.execute(select(Study, Report, ReportVersion)
+        .outerjoin(Report, Report.study_id == Study.id)
+        .outerjoin(ReportVersion, (ReportVersion.report_id == Report.id) & (ReportVersion.number == Report.latest_version))
+        .where(Study.encounter_id == encounter.id))).all()
+    studies = []
+    for study, report, report_version in studies_rows:
+        studies.append({
+            **serialize(study),
+            "report_version": serialize(report_version) if report_version else None
+        })
+
+    result = {**serialize(encounter), "patient": serialize(patient),
+              "tickets": [serialize(row) for row in tickets],
+              "diagnostic_items": [{**serialize(item), "service": serialize(service),
+                                    "result": serialize(value) if value else None}
+                                   for item, value, service in order_rows],
+              "studies": studies,
+              "diagnoses": [serialize(row) for row in diagnoses],
+              "prescription": serialize(prescription) if prescription else None,
+              "prescription_items": prescription_items,
+              "care_instruction": serialize(instruction) if instruction else None,
+              "invoice": serialize(invoice) if invoice else None}
+
+    if "encounters.read" in actor.permissions:
+        result["events"] = [serialize(row) for row in events]
+    return result
+
+
+@router.put("/encounters/{encounter_id}/consultation")
+async def save_consultation(encounter_id: UUID, payload: ConsultationInput, request: Request,
+                            db: Db, actor: Annotated[Actor, Depends(require("consultations.write"))]) -> dict[str, Any]:
+    encounter = await accessible_encounter(db, encounter_id, actor, lock=True)
+    if encounter.status not in {"IN_CONSULTATION", "IN_RECONSULTATION"}:
+        raise DomainError("CONSULTATION_NOT_ACTIVE", "Start consultation before recording clinical information", 409)
+    for key, value in payload.model_dump().items():
+        setattr(encounter, key, value)
+    encounter.primary_doctor_id = actor.id
+    record(db, actor.id, "consultation.update", "encounter", encounter.id, request=request)
+    await db.commit()
+    return serialize(encounter)
+
+
+@router.get("/queue/rooms/{room_id}")
+async def room_queue(room_id: UUID, db: Db, actor: QueueReader) -> list[dict[str, Any]]:
+    await ensure_room_access(db, actor, room_id)
+    priority = case((QueueTicket.priority == "EMERGENCY", 0), (QueueTicket.priority == "URGENT", 1), else_=2)
+    rows = (await db.execute(select(QueueTicket, Encounter, Patient.full_name, Patient.date_of_birth)
+        .join(Encounter, Encounter.id == QueueTicket.encounter_id)
+        .join(Patient, Patient.id == Encounter.patient_id)
+        .where(QueueTicket.room_id == room_id, QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"]))
+        .order_by(priority, QueueTicket.sequence_number))).all()
+    today = datetime.now(UTC).date()
+    return [{**serialize(ticket), "encounter_code": encounter.code, "patient_name": name,
+             "patient_age": today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day)),
+             "reason_for_visit": encounter.reason_for_visit} for ticket, encounter, name, dob in rows]
+
+
+@router.post("/queue/rooms/{room_id}/call-next")
+async def call_next(room_id: UUID, request: Request, db: Db, actor: QueueWriter) -> dict[str, Any]:
+    await ensure_room_access(db, actor, room_id)
+    await get_row(db, Room, room_id, lock=True)
+    priority = case((QueueTicket.priority == "EMERGENCY", 0), (QueueTicket.priority == "URGENT", 1), else_=2)
+    ticket = await db.scalar(select(QueueTicket).where(QueueTicket.room_id == room_id, QueueTicket.status == "WAITING")
+                             .order_by(priority, QueueTicket.sequence_number).with_for_update(skip_locked=True).limit(1))
+    if ticket is None:
+        raise DomainError("QUEUE_EMPTY", "No waiting patient in this room", 409)
+    transition_ticket(db, ticket, "CALLED", actor.id, request)
+    ticket.called_at = utcnow()
+    encounter = await get_row(db, Encounter, ticket.encounter_id)
+    db.add(Notification(patient_id=encounter.patient_id, encounter_id=encounter.id, type="QUEUE_CALLED",
+                        title="Đến lượt của bạn", message=f"Mời số {ticket.ticket_number} vào phòng"))
+    await db.commit()
+    return serialize(ticket)
+
+
+@router.post("/queue/tickets/{ticket_id}/start")
+async def start_service(ticket_id: UUID, request: Request, db: Db, actor: QueueWriter) -> dict[str, Any]:
+    ticket = await get_row(db, QueueTicket, ticket_id, lock=True)
+    await ensure_room_access(db, actor, ticket.room_id)
+    transition_ticket(db, ticket, "IN_SERVICE", actor.id, request)
+    ticket.service_started_at = utcnow()
+    encounter = await get_row(db, Encounter, ticket.encounter_id, lock=True)
+    target = "IN_RECONSULTATION" if encounter.status == "WAITING_RECONSULTATION" else "IN_CONSULTATION"
+    if ticket.queue_kind in {"CONSULTATION", "RECONSULTATION"}:
+        transition_encounter(db, encounter, target, actor.id, request=request)
+        encounter.primary_doctor_id = actor.id
+    await db.commit()
+    return serialize(ticket)
+
+
+@router.post("/queue/tickets/{ticket_id}/complete")
+async def complete_service(ticket_id: UUID, request: Request, db: Db, actor: QueueWriter) -> dict[str, Any]:
+    ticket = await get_row(db, QueueTicket, ticket_id, lock=True)
+    await ensure_room_access(db, actor, ticket.room_id)
+    transition_ticket(db, ticket, "COMPLETED", actor.id, request)
+    ticket.service_ended_at = utcnow()
+    await db.commit()
+    return serialize(ticket)
+
+
+@router.get("/patient/today")
+async def patient_today(db: Db, actor: CurrentActor) -> dict[str, Any]:
+    patient = await db.scalar(select(Patient).where(Patient.user_id == actor.id))
+    if patient is None:
+        raise DomainError("NOT_FOUND", "Patient profile not found", 404)
+    encounter = await db.scalar(select(Encounter).where(Encounter.patient_id == patient.id,
+                                Encounter.status.notin_(["COMPLETED", "ADMITTED"]))
+                                .order_by(Encounter.created_at.desc()).limit(1))
+    if encounter is None:
+        return {"encounter": None, "next_step": None, "notifications": []}
+    ticket = await db.scalar(select(QueueTicket).where(QueueTicket.encounter_id == encounter.id,
+                             QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"]))
+                             .order_by(QueueTicket.created_at.desc()).limit(1))
+    next_step = None
+    if ticket:
+        room = await get_row(db, Room, ticket.room_id)
+        department = await get_row(db, Department, room.department_id)
+        floor = await get_row(db, Floor, room.floor_id)
+        serving = await db.scalar(select(func.max(QueueTicket.sequence_number)).where(
+            QueueTicket.room_id == room.id, QueueTicket.status.in_(["CALLED", "IN_SERVICE", "COMPLETED"]))) or 0
+        next_step = {"department": department.name_vi, "floor": floor.name, "room": room.name,
+                     "queue_number": ticket.ticket_number, "currently_serving": int(serving),
+                     "status": ticket.status, "is_your_turn": ticket.status == "CALLED"}
+    notifications = await db.scalars(select(Notification).where(Notification.patient_id == patient.id)
+                                     .order_by(Notification.created_at.desc()).limit(20))
+    return {"encounter": serialize(encounter), "next_step": next_step,
+            "notifications": [serialize(row) for row in notifications]}

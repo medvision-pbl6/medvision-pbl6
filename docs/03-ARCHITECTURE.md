@@ -66,3 +66,8 @@
 - All secrets and config via environment variables (pydantic-settings).
 - No hard-coded URLs, passwords, or infrastructure config in source code.
 - CORS origins explicitly configured per environment.
+## Encounter-centered hospital workflow
+
+Encounter is the aggregate root for a hospital visit. Reception, QueueTicket, DiagnosticOrder/Item, Diagnosis, Prescription, Invoice, PharmacyDispense and Admission reference that visit. Study remains its own imaging aggregate and has nullable links to Encounter and DiagnosticOrderItem so legacy Studies continue to work.
+
+The modular-monolith boundary is app.modules.hospital. It owns orchestration and normalized hospital records but calls the existing imaging/AI/review/report modules rather than duplicating them. External DenseNet121 and Hermes boundaries are unchanged. See HOSPITAL-WORKFLOW.md and ENCOUNTER-STATE-MACHINE.md.

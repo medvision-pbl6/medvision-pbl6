@@ -197,3 +197,14 @@ Maintainer action: resolve the unavailable locked Redis image without silently s
 ## 2026-09-14 — MVP milestone B verified
 
 Patient, study, clinical information, symptoms and laboratory APIs and UI added with permissions, patient isolation, pagination and workflow locks. Validation: 16 pytest tests, Ruff, mypy (60 sources), frontend build and typecheck passed.
+
+## 2026-09-25 — Encounter-centered hospital workflow
+
+- Refactored the business flow to Patient → Encounter → Care Workflow while preserving legacy Study/DICOM/real AI/Hermes/review/report functionality.
+- Added migrations 0006_hospital_workflow and 0007_hospital_catalog for structure, insurance, encounters/events, queues, diagnostic orders/results, diagnosis, prescription/care, invoices, item-confirmed pharmacy dispensing, admission/bed assignment, notifications, clinical systems and staff assignments.
+- Added least-privilege operational roles while retaining STAFF compatibility.
+- Added receptionist registration with one-time secure temporary credentials and mandatory first-login password change.
+- Added role workspaces for reception, queues, consultation, laboratory, imaging, billing, pharmacy, inpatient placement, patient next-step/visits and hospital administration.
+- Patient guidance uses authenticated polling and an opt-in sound that plays once per called encounter. Billing and pharmacy issue location-aware queue tickets.
+- Preserved real DenseNet121 scope checks for supported chest DX/CR PA/AP DICOM; doctor diagnosis stays separate from immutable AI output.
+- Added outpatient integration coverage plus priority, ownership, RBAC and admission branch coverage. Final validation is recorded in the implementation report.

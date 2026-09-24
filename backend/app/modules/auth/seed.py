@@ -12,12 +12,49 @@ from app.modules.auth.security import hash_password
 from app.modules.patients.models import Patient
 
 ROLE_GRANTS = {
-    "PATIENT": {"studies.read-own", "reports.read-own"},
-    "STAFF": {"patients.read", "patients.write", "studies.read", "studies.write", "clinical.read", "clinical.write", "images.read", "images.write", "jobs.write"},
-    "DOCTOR": {"patients.read", "studies.read", "images.read", "clinical.read", "reviews.write", "reports.write", "reports.sign", "reports.release", "jobs.write"},
-    "ADMIN": {"admin.manage", "audit.read", "patients.read", "studies.read"},
+    "PATIENT": {
+        "studies.read-own", "reports.read-own", "encounters.read-own",
+        "notifications.read-own",
+    },
+    "RECEPTIONIST": {
+        "patients.read", "patients.write", "encounters.read", "encounters.write",
+        "queues.read", "queues.write",
+    },
+    "STAFF": {
+        "patients.read", "patients.write", "encounters.read", "encounters.write",
+        "queues.read", "queues.write", "studies.read", "studies.write",
+        "clinical.read", "clinical.write", "images.read", "images.write", "jobs.write",
+    },
+    "DOCTOR": {
+        "patients.read", "encounters.read", "consultations.write", "orders.read",
+        "orders.write", "results.read", "queues.read", "queues.write", "studies.read",
+        "images.read", "clinical.read", "reviews.write", "reports.write",
+        "reports.sign", "reports.release", "jobs.write",
+    },
+    "LAB_STAFF": {
+        "patients.read", "encounters.read", "orders.read", "results.write",
+        "queues.read", "queues.write",
+    },
+    "IMAGING_STAFF": {
+        "patients.read", "encounters.read", "orders.read", "results.write",
+        "queues.read", "queues.write", "studies.read", "studies.write",
+        "images.read", "images.write", "jobs.write",
+    },
+    "CASHIER": {"encounters.read", "billing.read", "billing.write"},
+    "PHARMACIST": {"encounters.read", "pharmacy.read", "pharmacy.write"},
+    "INPATIENT_STAFF": {
+        "patients.read", "encounters.read", "queues.read", "queues.write",
+        "admissions.read", "admissions.write",
+    },
+    "ADMIN": {
+        "admin.manage", "audit.read", "hospital.admin", "patients.read",
+        "patients.write", "encounters.read", "encounters.write", "queues.read",
+        "queues.write", "consultations.write", "orders.read", "orders.write",
+        "results.read", "results.write", "billing.read", "billing.write",
+        "pharmacy.read", "pharmacy.write", "admissions.read", "admissions.write",
+        "studies.read", "studies.write", "images.read", "images.write",
+    },
 }
-
 
 async def seed(db: AsyncSession, password: str) -> None:
     if settings.APP_ENV != "development" or len(password) < 12:
