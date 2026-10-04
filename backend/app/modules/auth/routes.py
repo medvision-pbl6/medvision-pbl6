@@ -10,11 +10,22 @@ from app.core.config import settings
 from app.core.errors import DomainError
 from app.db.base import utcnow
 from app.modules.audit.service import record
-from app.modules.auth.dependencies import CurrentActor, Db
+from app.modules.auth.dependencies import AuthenticatedActor, Db
 from app.modules.auth.models import AuthSession, User
-from app.modules.auth.repository import by_email, grants
-from app.modules.auth.schemas import LoginInput, TokenOutput, UserOutput
-from app.modules.auth.security import DUMMY_HASH, access_token, digest, verify_password
+from app.modules.auth.repository import by_identity, grants
+from app.modules.auth.schemas import (
+    ChangePasswordInput,
+    LoginInput,
+    TokenOutput,
+    UserOutput,
+)
+from app.modules.auth.security import (
+    DUMMY_HASH,
+    access_token,
+    digest,
+    hash_password,
+    verify_password,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 COOKIE = "medvision_refresh"
@@ -27,8 +38,9 @@ def check_origin(request: Request) -> None:
 
 async def user_output(db: Db, user: User) -> UserOutput:
     roles, permissions = await grants(db, user.id)
-    return UserOutput(id=user.id, email=user.email, display_name=user.display_name,
-                      is_active=user.is_active, roles=roles, permissions=sorted(permissions))
+    return UserOutput(id=user.id, email=user.email, username=user.username, display_name=user.display_name,
+                      is_active=user.is_active, must_change_password=user.must_change_password,
+                      roles=roles, permissions=sorted(permissions))
 
 
 async def issue(db: Db, user: User, response: Response, family_id=None) -> TokenOutput:
@@ -58,7 +70,7 @@ async def login(payload: LoginInput, request: Request, response: Response, db: D
         raise DomainError("UNAVAILABLE", "Sign-in is temporarily unavailable", 503) from None
     if int(attempts) > 10:
         raise DomainError("RATE_LIMITED", "Too many sign-in attempts; try later", 429)
-    user = await by_email(db, payload.email)
+    user = await by_identity(db, payload.email)
     valid = await verify_password(payload.password, user.password_hash if user else DUMMY_HASH)
     if not valid or user is None or not user.is_active:
         record(db, None, "login.failed", "auth", request=request)
@@ -106,5 +118,18 @@ async def logout(request: Request, response: Response, db: Db) -> None:
 
 
 @router.get("/me", response_model=UserOutput)
-async def me(actor: CurrentActor, db: Db) -> UserOutput:
+async def me(actor: AuthenticatedActor, db: Db) -> UserOutput:
     return await user_output(db, actor.user)
+
+
+@router.post("/change-password", status_code=204)
+async def change_password(payload: ChangePasswordInput, request: Request,
+                          actor: AuthenticatedActor, db: Db) -> None:
+    check_origin(request)
+    if not await verify_password(payload.current_password, actor.user.password_hash):
+        raise DomainError("INVALID_PASSWORD", "Current password is incorrect", 422)
+    actor.user.password_hash = await hash_password(payload.new_password)
+    actor.user.must_change_password = False
+    actor.user.token_version += 1
+    record(db, actor.id, "password.change", "user", actor.id, request=request)
+    await db.commit()

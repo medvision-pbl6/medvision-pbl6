@@ -2,7 +2,7 @@
 
 This document records the available prompt history for the MedVision AI Platform. Entries 1, 2 and 4 are historical excerpts (their `...` markers indicate omitted text), not complete verbatim prompts. Missing text must not be reconstructed as if it were original. Execution results belong in `docs/CHANGELOG.md`; a prompt is not evidence that its task passed.
 
-Current execution scope: entry 9 (master MVP). Earlier Phase 01-only restrictions describe historical tasks. Continue from docs/MVP-CHECKLIST.md and actual source; validation evidence is recorded in docs/CHANGELOG.md.
+Current planning scope: entry 13 (Hospital Workflow V2). Earlier prompts are historical context. Continue from docs/HOSPITAL-WORKFLOW-V2-PLAN.md, actual source, and current Git state; validation evidence belongs in docs/CHANGELOG.md.
 
 ---
 
@@ -1859,3 +1859,20 @@ Continue the existing work in Web and sibling Medvision_AI. Inspect git status/d
 Use docs/REAL-AI-INTEGRATION.md, AI-MODEL-AUDIT.md, AI-INFERENCE-BENCHMARK.md and verification/real-ai as the current technical handoff. CPU/CUDA benchmark must use the same DICOM, FP32, synchronization and all 14 Grad-CAMs. Missing cv2 is resolved through reproducible opencv-python-headless requirements, not an undocumented temporary install.
 
 Acceptance requires real model inference, original/service and CPU/GPU score equivalence, fresh Celery persistence with provenance, numerical Cornerstone alignment plus class/artifact identity, AI-down viewer fallback, fresh browser Staff→Doctor review/sign/release→Patient isolation→Admin verification, and backend/AI/frontend regression. Separate READY_FOR_DEMO from NOT_CLINICALLY_VALIDATED. Report actual measurements and unresolved issues; never infer PASS from an earlier handoff alone.
+
+============================================================
+12. HOSPITAL WORKFLOW REDESIGN — 2026-09-25
+============================================================
+
+Refactor the existing MedVision product from a Study-centric diagnostic workflow to Patient → Encounter → Care Workflow while preserving React, FastAPI, PostgreSQL, Redis/Celery, Cornerstone, real DenseNet121, auth, audit and bilingual architecture.
+
+The implementation covers safe patient registration/account provisioning, manual insurance boundary, encounter and queue state machines, hospital catalogs, reception routing, patient next-step guidance, consultation, diagnostic order routing, lab/imaging reuse, return-to-doctor flow, doctor-owned diagnosis/prescription/care, billing, item-confirmed pharmacy dispensing, explicit bed assignment, notifications, RBAC, role routes, migrations, tests and operational documentation. DenseNet121 remains restricted to supported chest radiographs; Hermes mock remains labeled development-only.
+============================================================
+13. HOSPITAL WORKFLOW V2 CORRECTION — 2026-09-26
+============================================================
+
+The agreed target changes the role experience around a single hospital visit: reception patient identification/registration, Encounter intake and routing, patient queue guidance, doctor consultation, optional governed clinical decision support, diagnostic execution, return consultation, doctor-owned diagnosis/treatment or admission, billing, pharmacy, and completion.
+
+The detailed gap assessment and phased implementation plan are in `docs/HOSPITAL-WORKFLOW-V2-PLAN.md`. The executable handoff prompt with architecture, security, clinical-safety, UI, test, and acceptance requirements is in `docs/HOSPITAL-WORKFLOW-V2-PROMPT.md`.
+
+Key corrections: do not use medical identifiers as passwords; do not fake CCCD/BHYT lookup; do not reuse the chest-X-ray DenseNet as general clinical AI; do not describe unvalidated scores as disease probability; preserve doctor authority and require inpatient staff to confirm bed assignment.

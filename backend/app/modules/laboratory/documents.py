@@ -56,6 +56,8 @@ async def upload_document(study_id: UUID, request: Request, db: Db, actor: Write
 @router.get("/documents/{document_id}/file")
 async def download_document(document_id: UUID, request: Request, db: Db, actor: Reader) -> FileResponse:
     row = await get_row(db, ClinicalDocument, document_id)
+    if row.study_id is None:
+        raise DomainError("NOT_FOUND", "Document not found", 404)
     await accessible_study(db, row.study_id, actor)
     record(db, actor.id, "document.download", "clinical_document", row.id, row.study_id, request)
     await db.commit()

@@ -48,3 +48,8 @@ In development, `alembic upgrade head` runs automatically before the backend sta
 - Index names: `ix_<table>_<column>`
 - Foreign key names: `fk_<table>_<column>_<ref_table>`
 - Unique constraint names: `uq_<table>_<column>`
+## Hospital workflow tables
+
+Migrations 0006_hospital_workflow and 0007_hospital_catalog add normalized hospital tables without modifying earlier migrations. Core groups are structure/catalogs, encounters/events, queues, orders/results, diagnosis/treatment, billing/pharmacy, admission and notifications. Study links are nullable for backward compatibility.
+
+encounter_events uses the existing immutable mutation guard. State changes and domain records are committed with AuditLog entries. Do not store the workflow in a JSON status blob or update Encounter status outside hospital.state_machine.

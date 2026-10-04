@@ -150,6 +150,25 @@
                   "STAFF":  "Nhân viên",
                   "DOCTOR":  "Bác sĩ",
                   "PATIENT":  "Bệnh nhân",
-                  "ADMIN":  "Quản trị viên"
-              }
+                  "ADMIN":  "Quản trị viên",
+                  "INPATIENT_STAFF":  "Nhân viên nội trú",
+                  "PHARMACIST":  "Dược sĩ",
+                  "RECEPTIONIST":  "Tiếp đón",
+                  "CASHIER":  "Thu ngân",
+                  "LAB_STAFF":  "Kỹ thuật viên xét nghiệm",
+                  "IMAGING_STAFF":  "Kỹ thuật viên hình ảnh"
+              },
+    "hospital":  {
+                     "billing":  "Thanh toán",
+                     "today":  "Hướng dẫn hôm nay",
+                     "imagingQueue":  "Hàng đợi chẩn đoán hình ảnh",
+                     "labQueue":  "Hàng đợi xét nghiệm",
+                     "doctorQueue":  "Hàng đợi khám",
+                     "queue":  "Hàng đợi",
+                     "reception":  "Tiếp đón",
+                     "pharmacy":  "Cấp thuốc",
+                     "admin":  "Cấu hình bệnh viện",
+                     "admission":  "Tiếp nhận nội trú",
+                     "visits":  "Lịch sử khám"
+                 }
 }

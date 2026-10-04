@@ -16,18 +16,37 @@ import { PatientDetailPage } from '../../features/patients/PatientDetailPage'
 import { StudyListPage } from '../../features/studies/StudyListPage'
 import { NewStudyPage } from '../../features/studies/NewStudyPage'
 import { StudyDetailPage } from '../../features/studies/StudyDetailPage'
+import { AdmissionPage, BillingPage, DiagnosticQueuePage, PatientTodayPage, PatientVisitsPage, PharmacyPage, QueuePage, ReceptionPage } from '../../features/hospital/HospitalPages'
+import { DoctorEncounterPage } from '../../features/hospital/DoctorEncounterPage'
+import { ChangePasswordPage } from '../../features/auth/ChangePasswordPage'
+import { HospitalAdminPage } from '../../features/hospital/HospitalAdminPage'
+import { QueueDisplayPage } from '../../features/hospital/QueueDisplayPage'
 
 export const AppRouter = () => <BrowserRouter><Routes>
   <Route path="/dev/status" element={<StatusPage />} />
   <Route path="/login" element={<LoginPage />} />
+  <Route path="/queue-display/:roomId" element={<QueueDisplayPage />} />
   <Route path="/" element={<Navigate to="/login" replace />} />
   <Route element={<Workspace />}>
+    <Route path="/change-password" element={<ChangePasswordPage />} />
     <Route path="/admin/dashboard" element={<AdminDashboard />} />
+    <Route path="/admin/hospital" element={<HospitalAdminPage />} />
     <Route path="/admin/users" element={<UsersPage />} />
     <Route path="/admin/roles" element={<AccessPage />} />
     <Route path="/admin/permissions" element={<AccessPage permissions />} />
     <Route path="/admin/ai-jobs" element={<AIJobsPage />} />
     <Route path="/admin/audit" element={<AuditPage />} />
+    <Route path="/reception/dashboard" element={<ReceptionPage />} />
+    <Route path="/reception/queue" element={<QueuePage />} />
+    <Route path="/doctor/queue" element={<QueuePage doctor />} />
+    <Route path="/doctor/encounters/:id" element={<DoctorEncounterPage />} />
+    <Route path="/lab/queue" element={<DiagnosticQueuePage category="LAB" />} />
+    <Route path="/imaging/queue" element={<DiagnosticQueuePage category="IMAGING" />} />
+    <Route path="/cashier/queue" element={<BillingPage />} />
+    <Route path="/pharmacy/queue" element={<PharmacyPage />} />
+    <Route path="/inpatient/admissions" element={<AdmissionPage />} />
+    <Route path="/patient/today" element={<PatientTodayPage />} />
+    <Route path="/patient/visits" element={<PatientVisitsPage />} />
     <Route path="/staff/dashboard" element={<DashboardPage />} />
     <Route path="/doctor/dashboard" element={<DashboardPage />} />
     <Route path="/staff/patients" element={<PatientsPage />} />

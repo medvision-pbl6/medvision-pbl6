@@ -1,17 +1,39 @@
-const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+﻿const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+const TAB_USER_KEY = 'medvision.tab-user-id'
+const SESSION_NOTICE_KEY = 'medvision.session-notice'
+export const SESSION_ACCOUNT_CHANGED_EVENT = 'medvision:session-account-changed'
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code = '') { super(message) }
 }
 
 export interface CurrentUser {
-  id: string; email: string; display_name: string; is_active: boolean
+  id: string; email: string; username?: string | null; display_name: string; is_active: boolean; must_change_password: boolean
   roles: string[]; permissions: string[]
 }
 
 interface TokenResponse { access_token: string; user: CurrentUser }
 let accessToken: string | null = null
 let refreshing: Promise<boolean> | null = null
+let sessionAccountChanged = false
+
+function rememberUser(user: CurrentUser) {
+  sessionStorage.setItem(TAB_USER_KEY, user.id)
+}
+
+function flagAccountChange() {
+  sessionAccountChanged = true
+  accessToken = null
+  sessionStorage.removeItem(TAB_USER_KEY)
+  sessionStorage.setItem(SESSION_NOTICE_KEY, 'Phiên đăng nhập đã thay đổi do một tài khoản khác được mở trong tab cùng trình duyệt. Vui lòng đăng nhập lại và dùng cửa sổ ẩn danh hoặc hồ sơ trình duyệt riêng cho mỗi vai trò.')
+  window.dispatchEvent(new Event(SESSION_ACCOUNT_CHANGED_EVENT))
+}
+
+export function takeSessionNotice(): string {
+  const notice = sessionStorage.getItem(SESSION_NOTICE_KEY) || ''
+  sessionStorage.removeItem(SESSION_NOTICE_KEY)
+  return notice
+}
 
 async function refreshSession(): Promise<boolean> {
   if (!refreshing) {
@@ -19,7 +41,13 @@ async function refreshSession(): Promise<boolean> {
       .then(async response => {
         if (!response.ok) { accessToken = null; return false }
         const data: TokenResponse = await response.json()
+        const expectedUserId = sessionStorage.getItem(TAB_USER_KEY)
+        if (expectedUserId && expectedUserId !== data.user.id) {
+          flagAccountChange()
+          return false
+        }
         accessToken = data.access_token
+        rememberUser(data.user)
         return true
       }).catch(() => false).finally(() => { refreshing = null })
   }
@@ -33,6 +61,7 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
   const response = await fetch(baseUrl + '/api/v1' + path, { ...options, headers, credentials: 'include' })
   if (response.status === 401 && retry && (!path.startsWith('/auth/') || path === '/auth/me')) {
     if (await refreshSession()) return api<T>(path, options, false, mode)
+    if (sessionAccountChanged) throw new ApiError(409, 'Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.', 'SESSION_ACCOUNT_CHANGED')
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null)
@@ -43,15 +72,22 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
 }
 
 export async function signIn(email: string, password: string): Promise<CurrentUser> {
+  sessionAccountChanged = false
   const data = await api<TokenResponse>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password }) })
   accessToken = data.access_token
+  rememberUser(data.user)
   return data.user
 }
 export async function signOut(): Promise<void> {
-  try { await api('/auth/logout', { method: 'POST' }) } finally { accessToken = null }
+  try { await api('/auth/logout', { method: 'POST' }) } finally { accessToken = null; sessionStorage.removeItem(TAB_USER_KEY) }
 }
 export async function currentUser(): Promise<CurrentUser> {
-  if (!accessToken && !(await refreshSession())) throw new ApiError(401, 'Please sign in')
-  return api<CurrentUser>('/auth/me')
+  if (!accessToken && !(await refreshSession())) {
+    if (sessionAccountChanged) throw new ApiError(409, 'Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.', 'SESSION_ACCOUNT_CHANGED')
+    throw new ApiError(401, 'Please sign in')
+  }
+  const user = await api<CurrentUser>('/auth/me')
+  rememberUser(user)
+  return user
 }
 export const fetchHealth = () => api<{ service: string; version: string; status: string }>('/health')

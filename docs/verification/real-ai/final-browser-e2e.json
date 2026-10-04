@@ -1,24 +1,24 @@
 {
-  "verified_at": "2026-09-23T04:48:15.745Z",
+  "verified_at": "2026-09-26T12:31:10.827Z",
   "patient_id": "c7c435a4-d65d-4583-85ff-9d2bd98d9b8d",
-  "study_id": "d9b0b563-b0da-4d34-a743-d04bf4ed4a8f",
-  "study_code": "S-43F354DE1701",
-  "ai_job_id": "d133c94e-c57e-4f82-aece-20c6a9c75d70",
-  "ai_run_id": "6c301467-bf3f-4917-8193-ba23f2c09e70",
-  "ai_result_id": "ab2c8ca2-80be-41b1-aac1-fb8ebd22f648",
-  "report_id": "58398fe2-aa68-414f-81e7-a5a3d99eb6ec",
+  "study_id": "66604238-f954-45b7-bfeb-46ded62761f0",
+  "study_code": "S-06B0F487A128",
+  "ai_job_id": "e6b565c6-25ac-460f-828a-b2343fd6131c",
+  "ai_run_id": "6f31cdaf-866e-494f-a74c-e4ae94116a35",
+  "ai_result_id": "d1fb202a-7dc2-4263-83a0-b8b6e6f1aa9f",
+  "report_id": "2806609d-c0f2-470e-943a-44f7cc7e9fb0",
   "model_version": "vinbigdata-baseline-epoch8-515c268fc147",
   "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
   "provenance": {
     "device": "cpu",
     "provider": "real",
     "timing_ms": {
-      "total": 21643.20298299981,
-      "gradcam": 18924.477158999707,
-      "inference": 2102.270604000296,
-      "preprocess": 615.4026109998085
+      "total": 18824.56859299964,
+      "gradcam": 18157.539751000513,
+      "inference": 569.9512780010991,
+      "preprocess": 96.60726200127101
     },
-    "request_id": "d133c94e-c57e-4f82-aece-20c6a9c75d70",
+    "request_id": "e6b565c6-25ac-460f-828a-b2343fd6131c",
     "ordered_labels": [
       "Aortic enlargement",
       "Atelectasis",
@@ -41,7 +41,7 @@
   },
   "preprocessing_version": "team-inference-760e49d-e71c2fc23f36",
   "threshold_version": "validation-f1-982b44f9fd40",
-  "created_at": "2026-09-23T04:47:17.279480+00:00",
+  "created_at": "2026-09-26T12:30:10.646605+00:00",
   "states": [
     "QUEUED",
     "PROCESSING",
@@ -62,7 +62,7 @@
         28.16666603088379
       ]
     },
-    "Zoom +": {
+    "Zoom in": {
       "max_error_css_px": 0.00004100700052222812,
       "matrix": [
         3.0875000953674316,
@@ -145,7 +145,7 @@
   ],
   "ai_down_original_viewer": "PASS",
   "hermes_mode": "mock",
-  "hermes_real_result_id": "ab2c8ca2-80be-41b1-aac1-fb8ebd22f648",
+  "hermes_real_result_id": "d1fb202a-7dc2-4263-83a0-b8b6e6f1aa9f",
   "doctor_actions": [
     "ACCEPT",
     "EDIT",

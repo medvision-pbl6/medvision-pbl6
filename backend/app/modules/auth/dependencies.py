@@ -42,7 +42,20 @@ async def current_actor(db: Db, credentials: Annotated[HTTPAuthorizationCredenti
     return Actor(user, roles, permissions)
 
 
-CurrentActor = Annotated[Actor, Depends(current_actor)]
+AuthenticatedActor = Annotated[Actor, Depends(current_actor)]
+
+
+async def password_ready(actor: AuthenticatedActor) -> Actor:
+    if actor.user.must_change_password:
+        raise DomainError(
+            "PASSWORD_CHANGE_REQUIRED",
+            "Change your temporary password before continuing",
+            403,
+        )
+    return actor
+
+
+CurrentActor = Annotated[Actor, Depends(password_ready)]
 
 
 def require(permission: str) -> Callable[..., Awaitable[Actor]]:

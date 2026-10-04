@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
+from app.modules.ai_results import routes as ai_routes
 from app.modules.imaging import routes as imaging_routes
 from app.services.storage import LocalStorage
 from app.workers import tasks
@@ -177,6 +178,7 @@ def test_ai_failure_is_bounded_and_worker_imports_standalone(client: TestClient,
     monkeypatch.setattr(tasks, "storage", local)
     monkeypatch.setattr(settings, "INTEGRATION_MODE", "http")
     monkeypatch.setattr(settings, "AI_SERVICE_BASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setattr(ai_routes, "dicom_compatibility_code", lambda path: None)
     staff = login(client)
     patient = client.get("/api/v1/patients", headers=staff).json()["items"][0]
     study = client.post("/api/v1/studies", headers=staff, json={

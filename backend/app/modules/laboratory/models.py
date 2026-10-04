@@ -9,7 +9,10 @@ from app.db.base import Base
 class ClinicalDocument(Base):
     __tablename__ = "clinical_documents"
 
-    study_id: Mapped[UUID] = mapped_column(ForeignKey("studies.id", ondelete="RESTRICT"), index=True)
+    study_id: Mapped[UUID | None] = mapped_column(ForeignKey("studies.id", ondelete="RESTRICT"), index=True, nullable=True)
+    diagnostic_order_item_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("diagnostic_order_items.id", ondelete="RESTRICT"), index=True, nullable=True,
+    )
     title: Mapped[str] = mapped_column(String(255))
     storage_key: Mapped[str] = mapped_column(String(500), unique=True)
     checksum: Mapped[str] = mapped_column(String(64))
