@@ -40,7 +40,7 @@ ROLE_GRANTS = {
         "queues.read", "queues.write", "studies.read", "studies.write",
         "images.read", "images.write", "jobs.write",
     },
-    "CASHIER": {"encounters.read", "billing.read", "billing.write"},
+    "CASHIER": {"encounters.read", "billing.read", "billing.write", "queues.read", "queues.write"},
     "PHARMACIST": {"encounters.read", "pharmacy.read", "pharmacy.write"},
     "INPATIENT_STAFF": {
         "patients.read", "encounters.read", "queues.read", "queues.write",

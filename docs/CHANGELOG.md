@@ -208,3 +208,8 @@ Patient, study, clinical information, symptoms and laboratory APIs and UI added 
 - Patient guidance uses authenticated polling and an opt-in sound that plays once per called encounter. Billing and pharmacy issue location-aware queue tickets.
 - Preserved real DenseNet121 scope checks for supported chest DX/CR PA/AP DICOM; doctor diagnosis stays separate from immutable AI output.
 - Added outpatient integration coverage plus priority, ownership, RBAC and admission branch coverage. Final validation is recorded in the implementation report.
+## 2026-09-26 — Hospital Workflow V2 verified
+
+Completed and browser-verified the cross-role hospital workflow: generated patient credentials, reception wizard, priority/public queues, doctor patient context and per-item diagnostic ordering, persisted development-mock CDS suggestions, authenticated diagnostic attachments, results/reconsultation, multi-medicine treatment, cashier call/start/payment metadata, pharmacy dispensing, and inpatient assignment/transfer/discharge. Added migrations 0008–0010 without changing historical revisions, a bright hospital UI, central workflow labels, reproducible manual testing, and focused/full Chrome E2E scripts.
+
+Validation: 30 pytest tests, Ruff, mypy (84 sources), frontend typecheck/build, npm audit, Alembic `0010_workflow_v2 (head)`, healthy Compose services, focused responsive role/browser checks, full outpatient/admission/RBAC browser E2E, and the existing real-AI browser E2E pass. Clinical Decision Support and Hermes remain explicitly mocked; the real DenseNet scope is unchanged.

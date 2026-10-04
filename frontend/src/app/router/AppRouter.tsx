@@ -20,10 +20,12 @@ import { AdmissionPage, BillingPage, DiagnosticQueuePage, PatientTodayPage, Pati
 import { DoctorEncounterPage } from '../../features/hospital/DoctorEncounterPage'
 import { ChangePasswordPage } from '../../features/auth/ChangePasswordPage'
 import { HospitalAdminPage } from '../../features/hospital/HospitalAdminPage'
+import { QueueDisplayPage } from '../../features/hospital/QueueDisplayPage'
 
 export const AppRouter = () => <BrowserRouter><Routes>
   <Route path="/dev/status" element={<StatusPage />} />
   <Route path="/login" element={<LoginPage />} />
+  <Route path="/queue-display/:roomId" element={<QueueDisplayPage />} />
   <Route path="/" element={<Navigate to="/login" replace />} />
   <Route element={<Workspace />}>
     <Route path="/change-password" element={<ChangePasswordPage />} />

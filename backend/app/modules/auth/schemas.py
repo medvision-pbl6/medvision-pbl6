@@ -11,8 +11,8 @@ class LoginInput(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         value = value.strip().lower()
-        if "@" not in value or " " in value:
-            raise ValueError("Invalid email")
+        if " " in value:
+            raise ValueError("Invalid account identifier")
         return value
 
 

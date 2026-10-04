@@ -1,0 +1,38 @@
+﻿{
+  "verified_at": "2026-09-26T19:31:10+07:00",
+  "focused_browser": {
+    "status": "PASS",
+    "roles": ["receptionist", "doctor", "lab_staff", "cashier", "pharmacist", "inpatient_staff", "patient"],
+    "public_queue_mobile_width_px": 390,
+    "horizontal_overflow": false,
+    "browser_exceptions": 0
+  },
+  "full_workflow": {
+    "status": "PASS",
+    "steps": [
+      "catalog setup",
+      "patient registration and one-time credentials",
+      "priority consultation",
+      "development-mock CDS",
+      "diagnostic order",
+      "result attachment and verification",
+      "reconsultation and final diagnosis",
+      "two-medication treatment",
+      "cashier call/start/payment",
+      "per-item pharmacy dispensing",
+      "emergency priority",
+      "admission and bed assignment",
+      "bed transfer and discharge",
+      "RBAC denial"
+    ],
+    "browser_exceptions": 0
+  },
+  "real_ai_e2e": {
+    "status": "PASS",
+    "findings": 14,
+    "heatmaps": 14,
+    "browser_exceptions": 0
+  },
+  "clinical_decision_support": "development-mock",
+  "hermes": "mock"
+}

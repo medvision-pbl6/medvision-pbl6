@@ -45,7 +45,7 @@ def test_bad_credentials_and_origin(client: TestClient) -> None:
 
 def test_validation_does_not_echo_password(client: TestClient) -> None:
     response = client.post("/api/v1/auth/login", json={"email": "bad", "password": "sensitive-input"})
-    assert response.status_code == 422
+    assert response.status_code == 401
     assert "sensitive-input" not in response.text
 
 

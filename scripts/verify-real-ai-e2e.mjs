@@ -14,8 +14,8 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=calls.get(m.id);if(
 const send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;calls.set(n,{resolve,reject});setTimeout(()=>{if(calls.delete(n))reject(Error(method+' timeout'))},15000).unref();ws.send(JSON.stringify({id:n,method,params}))});
 evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);return r.result.value};
 await send('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});await send('Page.enable');await send('Page.addScriptToEvaluateOnNewDocument',{source:"localStorage.setItem('medvision.language','en')"});await send('Runtime.enable');await send('Page.navigate',{url:'http://localhost:5173/login'});
-await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');
-await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[type=email]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
+await until(()=>evaluate('Boolean(document.querySelector("input[autocomplete=username]"))'),'login form');
+await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[autocomplete=username]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
 await evaluate('document.querySelector("button[type=submit]").click()');
 await until(()=>evaluate('location.pathname==="/staff/dashboard"'),'UI login');
 console.log('UI_LOGIN PASS');
@@ -25,7 +25,7 @@ const fill=async(label,value)=>{await until(()=>evaluate('Array.from(document.qu
 const body=()=>evaluate('document.body.innerText');
 const waitText=text=>until(async()=>(await body()).includes(text),text);
 const navigate=async path=>{await send('Page.navigate',{url:'http://localhost:5173'+path});await pause(900)};
-const loginUI=async role=>{await navigate('/login');await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');await fill('Email',role+'@example.com');await fill('Password',password);await clickText('Sign in');await until(()=>evaluate('!location.pathname.includes("/login")'),'sign in '+role)};
+const loginUI=async role=>{await navigate('/login');await until(()=>evaluate('Boolean(document.querySelector("input[autocomplete=username]"))'),'login form');await fill('Account or email',role+'@example.com');await fill('Password',password);await clickText('Sign in');await until(()=>evaluate('!location.pathname.includes("/login")'),'sign in '+role)};
 
 
 const stamp=Date.now();
@@ -138,6 +138,7 @@ try{
  if(!originals.items.length||manual!==512*768*4)throw Error('Original unavailable with AI down');
 }finally{execFileSync('docker',['compose','start','ai-service'],{windowsHide:true,stdio:'pipe'});aiStopped=false}
 console.log('REAL_HEATMAP_ALIGNMENT_SWITCHING_AI_DOWN PASS');
+await clickText('Sign out');await loginUI('doctor');
 await navigate('/doctor/studies/'+study);await waitText('Record doctor action');
 for(let index=0;index<14;index++){
  await evaluate('Array.from(document.querySelectorAll("button")).filter(b=>b.textContent==="Record doctor action")['+index+'].click()');

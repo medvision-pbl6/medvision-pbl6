@@ -19,6 +19,7 @@ class User(Base):
     __tablename__ = "users"
 
     email: Mapped[str] = mapped_column(String(254), unique=True, index=True)
+    username: Mapped[str | None] = mapped_column(String(80), unique=True, index=True, nullable=True)
     display_name: Mapped[str] = mapped_column(String(150))
     password_hash: Mapped[str] = mapped_column(String(255))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

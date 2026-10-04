@@ -2,22 +2,26 @@ from decimal import Decimal
 from typing import Annotated, Any
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
 from app.core.errors import DomainError
 from app.db.base import utcnow
 from app.modules.audit.service import record
 from app.modules.auth.dependencies import Actor, CurrentActor, Db, require
+from app.modules.hospital.cds import clinical_decision_support_client
 from app.modules.hospital.models import (
     Admission,
     Bed,
     CareInstruction,
+    ClinicalDecisionRun,
     Department,
     Diagnosis,
     DiagnosticOrder,
     DiagnosticOrderItem,
     DiagnosticResult,
+    DifferentialSuggestion,
     Encounter,
     Invoice,
     InvoiceItem,
@@ -40,14 +44,17 @@ from app.modules.hospital.schemas import (
     TreatmentInput,
 )
 from app.modules.hospital.state_machine import transition_encounter, transition_ticket
+from app.modules.laboratory.models import ClinicalDocument
 from app.modules.patients.models import Patient
 from app.modules.studies.models import Study, StudyEvent
 from app.repositories.common import get_row, serialize
+from app.services.storage import storage
 
 router = APIRouter(tags=["hospital-care"])
 Doctor = Annotated[Actor, Depends(require("consultations.write"))]
 OrderWriter = Annotated[Actor, Depends(require("orders.write"))]
 ResultWriter = Annotated[Actor, Depends(require("results.write"))]
+ResultReader = Annotated[Actor, Depends(require("results.read"))]
 Cashier = Annotated[Actor, Depends(require("billing.write"))]
 Pharmacist = Annotated[Actor, Depends(require("pharmacy.write"))]
 AdmissionWriter = Annotated[Actor, Depends(require("admissions.write"))]
@@ -93,6 +100,38 @@ async def verify_diagnostic_item(db: Db, item: DiagnosticOrderItem, actor_id: UU
         if encounter.status == "DIAGNOSTIC_IN_PROGRESS":
             transition_encounter(db, encounter, "RESULTS_PENDING", actor_id, request=request)
 
+
+@router.post("/encounters/{encounter_id}/decision-support", status_code=201)
+async def run_decision_support(encounter_id: UUID, request: Request, db: Db, actor: Doctor) -> dict[str, Any]:
+    encounter = await accessible_encounter(db, encounter_id, actor)
+    if encounter.status not in {"IN_CONSULTATION", "IN_RECONSULTATION"}:
+        raise DomainError("CONSULTATION_NOT_ACTIVE", "Start consultation before requesting suggestions", 409)
+    client = clinical_decision_support_client()
+    suggestions = await client.suggest(organ_system=encounter.organ_system,
+                                       symptoms=encounter.initial_symptoms,
+                                       examination=encounter.physical_examination)
+    run = ClinicalDecisionRun(encounter_id=encounter.id, requested_by=actor.id,
+                              provider=client.name, provider_version=client.version,
+                              status="COMPLETED", limitations=client.limitations,
+                              input_summary=f"{encounter.organ_system}: {encounter.initial_symptoms[:1000]}")
+    db.add(run); await db.flush()
+    rows = [DifferentialSuggestion(run_id=run.id, **suggestion.__dict__) for suggestion in suggestions]
+    db.add_all(rows); await db.flush()
+    record(db, actor.id, "clinical_decision_support.run", "encounter", encounter.id, request=request)
+    await db.commit()
+    return {"run": serialize(run), "suggestions": [serialize(row) for row in rows]}
+
+
+@router.get("/encounters/{encounter_id}/decision-support")
+async def decision_support_history(encounter_id: UUID, db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
+    await accessible_encounter(db, encounter_id, actor)
+    runs = list((await db.scalars(select(ClinicalDecisionRun).where(
+        ClinicalDecisionRun.encounter_id == encounter_id).order_by(ClinicalDecisionRun.created_at.desc()))).all())
+    output = []
+    for run in runs:
+        suggestions = await db.scalars(select(DifferentialSuggestion).where(DifferentialSuggestion.run_id == run.id))
+        output.append({"run": serialize(run), "suggestions": [serialize(row) for row in suggestions]})
+    return output
 
 @router.post("/encounters/{encounter_id}/orders", status_code=201)
 async def create_order(encounter_id: UUID, payload: OrderInput, request: Request,
@@ -186,6 +225,53 @@ async def complete_result(item_id: UUID, payload: ResultInput, request: Request,
     return serialize(result)
 
 
+@router.get("/diagnostic-items/{item_id}/attachments")
+async def diagnostic_attachments(item_id: UUID, db: Db, actor: ResultReader) -> list[dict[str, Any]]:
+    await get_row(db, DiagnosticOrderItem, item_id)
+    rows = await db.scalars(select(ClinicalDocument).where(
+        ClinicalDocument.diagnostic_order_item_id == item_id).order_by(ClinicalDocument.created_at))
+    return [serialize(row) for row in rows]
+
+
+@router.post("/diagnostic-items/{item_id}/attachments", status_code=201)
+async def upload_diagnostic_attachment(item_id: UUID, request: Request, db: Db, actor: ResultWriter,
+                                       title: Annotated[str, Query(min_length=1, max_length=255)]) -> dict[str, Any]:
+    item = await get_row(db, DiagnosticOrderItem, item_id)
+    service = await get_row(db, ServiceCatalog, item.service_id)
+    if service.category != "LAB":
+        raise DomainError("ATTACHMENT_NOT_ALLOWED", "Attachments are supported for laboratory results", 422)
+    mime = request.headers.get("content-type", "").split(";")[0].lower()
+    signatures = {"application/pdf": (b"%PDF-",), "image/jpeg": (b"\xff\xd8\xff",),
+                  "image/png": (b"\x89PNG\r\n\x1a\n",)}
+    if mime not in signatures:
+        raise DomainError("UNSUPPORTED_MEDIA_TYPE", "Only PDF, JPEG and PNG files are accepted", 415)
+    saved = await storage.save(item.id, request.stream())
+    committed = False
+    try:
+        with storage.path(saved.key).open("rb") as stream:
+            header = stream.read(8)
+        if not any(header.startswith(signature) for signature in signatures[mime]):
+            raise DomainError("INVALID_DOCUMENT", "File content does not match its MIME type", 422)
+        row = ClinicalDocument(study_id=None, diagnostic_order_item_id=item.id, title=title,
+                               storage_key=saved.key, checksum=saved.checksum, size_bytes=saved.size,
+                               mime_type=mime, uploaded_by=actor.id)
+        db.add(row); await db.flush()
+        record(db, actor.id, "diagnostic_attachment.upload", "clinical_document", row.id, request=request)
+        await db.commit(); committed = True
+        return serialize(row)
+    finally:
+        if not committed:
+            storage.delete(saved.key)
+
+
+@router.get("/diagnostic-attachments/{document_id}/file")
+async def download_diagnostic_attachment(document_id: UUID, db: Db, actor: ResultReader) -> FileResponse:
+    row = await get_row(db, ClinicalDocument, document_id)
+    if row.diagnostic_order_item_id is None:
+        raise DomainError("NOT_FOUND", "Attachment not found", 404)
+    return FileResponse(storage.path(row.storage_key), media_type=row.mime_type,
+                        filename=row.title, headers={"X-Content-Type-Options": "nosniff"})
+
 @router.post("/diagnostic-items/{item_id}/imaging-study", status_code=201)
 async def create_imaging_study(item_id: UUID, request: Request, db: Db,
                                actor: Annotated[Actor, Depends(require("images.write"))]) -> dict[str, Any]:
@@ -267,9 +353,22 @@ async def billing_queue(db: Db, actor: Annotated[Actor, Depends(require("billing
         .join(Encounter, Encounter.id == Invoice.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
         .where(Invoice.status == "PENDING").order_by(Invoice.created_at))).all()
-    return [{**serialize(invoice), "encounter_code": encounter.code, "patient_name": name}
-            for invoice, encounter, name in rows]
-
+    output = []
+    for invoice, encounter, name in rows:
+        ticket = await db.scalar(select(QueueTicket).where(
+            QueueTicket.encounter_id == encounter.id, QueueTicket.queue_kind == "BILLING",
+            QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"])))
+        location = None
+        if ticket:
+            room = await get_row(db, Room, ticket.room_id)
+            location = {"room": room.name, "room_id": room.id, "ticket_number": ticket.ticket_number,
+                        "ticket_id": ticket.id, "ticket_status": ticket.status}
+        items = list(await db.scalars(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
+                                      .order_by(InvoiceItem.created_at)))
+        output.append({**serialize(invoice), "encounter_code": encounter.code,
+                       "patient_name": name, "location": location,
+                       "items": [serialize(item) for item in items]})
+    return output
 
 @router.post("/invoices/{invoice_id}/pay")
 async def pay_invoice(invoice_id: UUID, payload: PaymentInput, request: Request,
@@ -278,7 +377,14 @@ async def pay_invoice(invoice_id: UUID, payload: PaymentInput, request: Request,
     if invoice.status != "PENDING" or payload.amount < invoice.total:
         raise DomainError("INVALID_PAYMENT", "Payment must cover the pending invoice total", 422)
     encounter = await get_row(db, Encounter, invoice.encounter_id, lock=True)
+    active_billing_ticket = await db.scalar(select(QueueTicket).where(
+        QueueTicket.encounter_id == encounter.id, QueueTicket.queue_kind == "BILLING",
+        QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"])).with_for_update())
+    if active_billing_ticket and active_billing_ticket.status != "IN_SERVICE":
+        raise DomainError("PAYMENT_NOT_STARTED", "Call and start payment before confirming", 409)
     invoice.paid_amount = payload.amount; invoice.status = "PAID"; invoice.paid_at = utcnow(); invoice.cashier_id = actor.id
+    invoice.payment_method = payload.payment_method; invoice.payment_reference = payload.reference
+    invoice.payment_note = payload.note
     transition_encounter(db, encounter, "PAID", actor.id, request=request)
     billing_ticket = await db.scalar(select(QueueTicket).where(
         QueueTicket.encounter_id == encounter.id, QueueTicket.queue_kind == "BILLING",
@@ -389,7 +495,7 @@ async def admissions_queue(db: Db, actor: Annotated[Actor, Depends(require("admi
         .join(Encounter, Encounter.id == Admission.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
         .join(Department, Department.id == Admission.department_id)
-        .where(Admission.status.in_(["REQUESTED", "BED_ASSIGNMENT"]))
+        .where(Admission.status.in_(["REQUESTED", "BED_ASSIGNMENT", "ADMITTED"]))
         .order_by(Admission.created_at))).all()
     output = []
     for admission, encounter, patient_name, department_name in rows:
@@ -440,6 +546,45 @@ async def assign_bed(admission_id: UUID, payload: BedAssignmentInput, request: R
     await db.commit()
     return serialize(admission)
 
+
+@router.post("/admissions/{admission_id}/transfer-bed")
+async def transfer_bed(admission_id: UUID, payload: BedAssignmentInput, request: Request,
+                       db: Db, actor: AdmissionWriter) -> dict[str, Any]:
+    admission = await get_row(db, Admission, admission_id, lock=True)
+    if admission.status != "ADMITTED" or admission.bed_id is None:
+        raise DomainError("ADMISSION_NOT_ACTIVE", "Admission is not active", 409)
+    old_bed = await get_row(db, Bed, admission.bed_id, lock=True)
+    new_bed = await get_row(db, Bed, payload.bed_id, lock=True)
+    if new_bed.id == old_bed.id or not new_bed.is_active or new_bed.status != "AVAILABLE":
+        raise DomainError("BED_UNAVAILABLE", "Selected bed is not available", 409)
+    room = await get_row(db, Room, new_bed.room_id)
+    if room.department_id != admission.department_id:
+        raise DomainError("BED_DEPARTMENT_MISMATCH", "Bed is outside the admission department", 422)
+    old_bed.status = "AVAILABLE"; new_bed.status = "OCCUPIED"; admission.bed_id = new_bed.id
+    encounter = await get_row(db, Encounter, admission.encounter_id)
+    db.add(Notification(patient_id=encounter.patient_id, encounter_id=encounter.id,
+                        type="ADMISSION_ASSIGNED", title="Đã chuyển giường",
+                        message=f"Giường {new_bed.code}, phòng {room.name}"))
+    record(db, actor.id, "admission.transfer_bed", "admission", admission.id, request=request)
+    await db.commit()
+    return serialize(admission)
+
+
+@router.post("/admissions/{admission_id}/discharge")
+async def discharge(admission_id: UUID, request: Request, db: Db, actor: AdmissionWriter) -> dict[str, Any]:
+    admission = await get_row(db, Admission, admission_id, lock=True)
+    if admission.status != "ADMITTED" or admission.bed_id is None:
+        raise DomainError("ADMISSION_NOT_ACTIVE", "Admission is not active", 409)
+    bed = await get_row(db, Bed, admission.bed_id, lock=True)
+    encounter = await get_row(db, Encounter, admission.encounter_id, lock=True)
+    bed.status = "AVAILABLE"; admission.status = "DISCHARGED"; admission.discharged_at = utcnow()
+    transition_encounter(db, encounter, "COMPLETED", actor.id, reason="Discharged", request=request)
+    db.add(Notification(patient_id=encounter.patient_id, encounter_id=encounter.id,
+                        type="DISCHARGED", title="Đã hoàn tất xuất viện",
+                        message="Ca điều trị nội trú đã hoàn tất."))
+    record(db, actor.id, "admission.discharge", "admission", admission.id, request=request)
+    await db.commit()
+    return serialize(admission)
 
 @router.get("/patient/visits")
 async def patient_visits(db: Db, actor: CurrentActor) -> list[dict[str, Any]]:

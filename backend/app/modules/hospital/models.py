@@ -135,6 +135,7 @@ class QueueTicket(Base):
     called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     service_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     service_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    transfer_reason: Mapped[str] = mapped_column(String(500), default="")
 
 
 class ServiceCatalog(Base):
@@ -245,6 +246,9 @@ class Invoice(Base):
     paid_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cashier_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    payment_method: Mapped[str] = mapped_column(String(40), default="CASH")
+    payment_reference: Mapped[str] = mapped_column(String(120), default="")
+    payment_note: Mapped[str] = mapped_column(Text, default="")
 
 
 class InvoiceItem(Base):
@@ -275,6 +279,7 @@ class Admission(Base):
     bed_id: Mapped[UUID | None] = mapped_column(ForeignKey("beds.id", ondelete="RESTRICT"), nullable=True)
     reason: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default="REQUESTED", index=True)
+    discharged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Notification(Base):
@@ -306,3 +311,25 @@ class StaffAssignment(Base):
     room_id: Mapped[UUID | None] = mapped_column(ForeignKey("rooms.id", ondelete="RESTRICT"), index=True, nullable=True)
     role_context: Mapped[str] = mapped_column(String(40), default="")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+class ClinicalDecisionRun(Base):
+    __tablename__ = "clinical_decision_runs"
+
+    encounter_id: Mapped[UUID] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), index=True)
+    requested_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    provider: Mapped[str] = mapped_column(String(80))
+    provider_version: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(30), default="COMPLETED")
+    input_summary: Mapped[str] = mapped_column(Text)
+    limitations: Mapped[str] = mapped_column(Text)
+
+
+class DifferentialSuggestion(Base):
+    __tablename__ = "differential_suggestions"
+
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("clinical_decision_runs.id", ondelete="RESTRICT"), index=True)
+    condition: Mapped[str] = mapped_column(String(300))
+    support_level: Mapped[str] = mapped_column(String(20))
+    supporting_evidence: Mapped[str] = mapped_column(Text)
+    missing_evidence: Mapped[str] = mapped_column(Text)
+    suggested_tests: Mapped[str] = mapped_column(Text)

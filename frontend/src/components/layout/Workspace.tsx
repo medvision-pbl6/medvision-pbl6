@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { Alert, AppBar, Box, Button, CircularProgress, Stack, Toolbar, Typography } from '@mui/material'
 import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { ApiError, currentUser, signOut } from '../../services/api/client'
+import { ApiError, currentUser, SESSION_ACCOUNT_CHANGED_EVENT, signOut } from '../../services/api/client'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../common/LanguageSwitcher'
 
@@ -36,8 +37,13 @@ export function Workspace() {
   const cache = useQueryClient(), navigate = useNavigate(), location = useLocation()
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, staleTime: 60_000 })
   const logout = useMutation({ mutationFn: signOut, onSuccess: () => { cache.clear(); navigate('/login', { replace: true }) } })
+  useEffect(() => {
+    const handleAccountChange = () => { cache.clear(); navigate('/login', { replace: true }) }
+    window.addEventListener(SESSION_ACCOUNT_CHANGED_EVENT, handleAccountChange)
+    return () => window.removeEventListener(SESSION_ACCOUNT_CHANGED_EVENT, handleAccountChange)
+  }, [cache, navigate])
   if (me.isPending) return <Box sx={{ p: 6 }}><CircularProgress aria-label={t('auth.sessionLoading')} /></Box>
-  if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />
+  if (me.error instanceof ApiError && (me.error.status === 401 || me.error.code === 'SESSION_ACCOUNT_CHANGED')) return <Navigate to="/login" replace />
   if (me.isError) return <Alert severity="error" action={<Button onClick={() => me.refetch()}>{t('retry')}</Button>}>{me.error.message}</Alert>
   if (me.data.must_change_password && location.pathname !== '/change-password') return <Navigate to="/change-password" replace />
   const section = location.pathname.split('/')[1]

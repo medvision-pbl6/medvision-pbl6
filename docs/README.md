@@ -34,3 +34,7 @@
 - [Queue design](QUEUE-DESIGN.md)
 - [Encounter state machine](ENCOUNTER-STATE-MACHINE.md)
 - [Role permissions v2](ROLE-PERMISSIONS-V2.md)
+- [Hospital workflow V2 plan](HOSPITAL-WORKFLOW-V2-PLAN.md)
+- [Hospital workflow V2 implementation prompt](HOSPITAL-WORKFLOW-V2-PROMPT.md)
+- [Hospital Workflow V2 manual testing](HOSPITAL-WORKFLOW-V2-MANUAL-TEST.md)
+- [Hospital Workflow V2 verification report](HOSPITAL-WORKFLOW-V2-TEST-REPORT.md)

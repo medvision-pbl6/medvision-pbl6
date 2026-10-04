@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.auth.models import Permission, Role, RolePermission, User, UserRole
@@ -8,6 +8,14 @@ from app.modules.auth.models import Permission, Role, RolePermission, User, User
 
 async def by_email(db: AsyncSession, email: str) -> User | None:
     return await db.scalar(select(User).where(User.email == email.lower()))
+
+
+async def by_identity(db: AsyncSession, identity: str) -> User | None:
+    normalized = identity.strip().lower()
+    return await db.scalar(select(User).where(or_(
+        func.lower(User.email) == normalized,
+        func.lower(User.username) == normalized,
+    )))
 
 
 async def grants(db: AsyncSession, user_id: UUID) -> tuple[list[str], set[str]]:

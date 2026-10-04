@@ -1,24 +1,24 @@
 {
-  "verified_at": "2026-09-24T21:28:43.709Z",
+  "verified_at": "2026-09-26T12:31:10.827Z",
   "patient_id": "c7c435a4-d65d-4583-85ff-9d2bd98d9b8d",
-  "study_id": "11a3e926-4cf4-48b2-8432-60af4be8a762",
-  "study_code": "S-15AAD1A091B5",
-  "ai_job_id": "e7dccb11-eac6-484e-8e0b-eb5065ecfc8e",
-  "ai_run_id": "262c895e-f47d-403d-aa2d-aed1260521e3",
-  "ai_result_id": "31c801f0-4c29-4008-b1a9-96a495411e28",
-  "report_id": "3525b66b-e62b-44e5-8c36-f437ef76ae3c",
+  "study_id": "66604238-f954-45b7-bfeb-46ded62761f0",
+  "study_code": "S-06B0F487A128",
+  "ai_job_id": "e6b565c6-25ac-460f-828a-b2343fd6131c",
+  "ai_run_id": "6f31cdaf-866e-494f-a74c-e4ae94116a35",
+  "ai_result_id": "d1fb202a-7dc2-4263-83a0-b8b6e6f1aa9f",
+  "report_id": "2806609d-c0f2-470e-943a-44f7cc7e9fb0",
   "model_version": "vinbigdata-baseline-epoch8-515c268fc147",
   "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
   "provenance": {
     "device": "cpu",
     "provider": "real",
     "timing_ms": {
-      "total": 21618.961528,
-      "gradcam": 20665.56666499855,
-      "inference": 779.5265320000908,
-      "preprocess": 173.1800289999228
+      "total": 18824.56859299964,
+      "gradcam": 18157.539751000513,
+      "inference": 569.9512780010991,
+      "preprocess": 96.60726200127101
     },
-    "request_id": "e7dccb11-eac6-484e-8e0b-eb5065ecfc8e",
+    "request_id": "e6b565c6-25ac-460f-828a-b2343fd6131c",
     "ordered_labels": [
       "Aortic enlargement",
       "Atelectasis",
@@ -41,7 +41,7 @@
   },
   "preprocessing_version": "team-inference-760e49d-e71c2fc23f36",
   "threshold_version": "validation-f1-982b44f9fd40",
-  "created_at": "2026-09-24T21:27:47.378927+00:00",
+  "created_at": "2026-09-26T12:30:10.646605+00:00",
   "states": [
     "QUEUED",
     "PROCESSING",
@@ -145,7 +145,7 @@
   ],
   "ai_down_original_viewer": "PASS",
   "hermes_mode": "mock",
-  "hermes_real_result_id": "31c801f0-4c29-4008-b1a9-96a495411e28",
+  "hermes_real_result_id": "d1fb202a-7dc2-4263-83a0-b8b6e6f1aa9f",
   "doctor_actions": [
     "ACCEPT",
     "EDIT",

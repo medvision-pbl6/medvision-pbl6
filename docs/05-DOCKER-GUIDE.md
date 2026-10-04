@@ -62,8 +62,8 @@ docker compose exec postgres psql -U medvision -d medvision
 
 | Service   | Image                           | Port  | Healthcheck     |
 |-----------|---------------------------------|-------|-----------------|
-| postgres  | pgvector/pgvector:0.8.6-pg18    | 5432  | pg_isready      |
-| redis     | redis:8.2.9-bookworm            | 6379  | redis-cli ping  |
+| postgres  | pgvector/pgvector:0.8.6-pg18    | 5432 (internal) | pg_isready |
+| redis     | redis:8.2.9-bookworm            | 6379 (internal) | redis-cli ping |
 | backend   | python:3.13.15-slim (custom)    | 8000  | —               |
 | frontend  | node:24.21.0-bookworm-slim (custom) | 5173 | —            |
 | pgadmin   | dpage/pgadmin4:9.17             | 5050  | — (tools only)  |
@@ -79,7 +79,7 @@ docker compose exec postgres psql -U medvision -d medvision
 
 ## Network
 
-All services are on `medvision_network` (bridge driver). Services communicate using their service names as hostnames (e.g., `postgres`, `redis`).
+All services are on `medvision_network` (bridge driver). Services communicate using their service names as hostnames (e.g., `postgres`, `redis`). PostgreSQL and Redis are not published to the host; use `docker compose exec` for direct CLI access. pgAdmin remains available only at `localhost:5050` when its tools profile is started.
 
 ## pgAdmin Connection
 

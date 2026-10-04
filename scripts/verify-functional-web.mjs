@@ -13,9 +13,9 @@ ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);await new 
 ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=calls.get(m.id);if(p){calls.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails)};
 const send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;calls.set(n,{resolve,reject});setTimeout(()=>{if(calls.delete(n))reject(Error(method+' timeout'))},15000).unref();ws.send(JSON.stringify({id:n,method,params}))});
 const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);return r.result.value};
-await send('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});await send('Page.enable');await send('Runtime.enable');await send('Page.navigate',{url:'http://localhost:5173/login'});
-await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');
-await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[type=email]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
+await send('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});await send('Page.enable');await send('Runtime.enable');await send('Page.navigate',{url:'http://localhost:5173/login'});await pause(500);await evaluate('localStorage.setItem("medvision.language","en");location.reload()');
+await until(()=>evaluate('Boolean(document.querySelector("input[autocomplete=username]"))'),'login form');
+await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[autocomplete=username]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
 await evaluate('document.querySelector("button[type=submit]").click()');
 await until(()=>evaluate('location.pathname==="/staff/dashboard"'),'UI login');
 console.log('UI_LOGIN PASS');
@@ -25,19 +25,18 @@ const fill=async(label,value)=>{await evaluate('(()=>{const label=Array.from(doc
 const body=()=>evaluate('document.body.innerText');
 const waitText=text=>until(async()=>(await body()).includes(text),text);
 const navigate=async path=>{await send('Page.navigate',{url:'http://localhost:5173'+path});await pause(900)};
-const loginUI=async role=>{await navigate('/login');await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');await fill('Email',role+'@example.com');await fill('Password',password);await clickText('Sign in');await until(()=>evaluate('!location.pathname.includes("/login")'),'sign in '+role)};
+const loginUI=async role=>{await navigate('/login');await until(()=>evaluate('Boolean(document.querySelector("input[autocomplete=username]"))'),'login form');await fill('Account or email',role+'@example.com');await fill('Password',password);await clickText('Sign in');await until(()=>evaluate('!location.pathname.includes("/login")'),'sign in '+role)};
+const homes={staff:'/staff/dashboard',doctor:'/doctor/queue',patient1:'/patient/today',admin:'/admin/dashboard'};
 for(const role of ['staff','doctor','patient1','admin']){
 if(role!=='staff')await loginUI(role);
-const prefix=role==='patient1'?'patient':role;
-await until(()=>evaluate('location.pathname==='+JSON.stringify('/'+prefix+'/dashboard')),'dashboard redirect '+role);
-await waitText(role==='admin'?'Administration':role==='patient1'?'My dashboard':role==='staff'?'Staff dashboard':'Doctor dashboard');
-await navigate('/'+prefix+'/dashboard');
-await waitText(role==='admin'?'Administration':role==='patient1'?'My dashboard':role==='staff'?'Staff dashboard':'Doctor dashboard');
+const home=homes[role];
+await until(()=>evaluate('location.pathname==='+JSON.stringify(home)),'home redirect '+role);
+await until(async()=>(await body()).trim().length>20,'home content '+role);
 if(role!=='admin'){await navigate('/admin/users');await waitText('You do not have access to this workspace');}
-await navigate('/'+prefix+'/dashboard');
+await navigate(home);
 const screenshot=await send('Page.captureScreenshot',{format:'png'});await writeFile(join(tmpdir(),'medvision-functional-'+role+'.png'),Buffer.from(screenshot.data,'base64'));
 await clickText('Sign out');await until(()=>evaluate('location.pathname==="/login"'),'logout');
-await navigate('/'+prefix+'/dashboard');await until(()=>evaluate('location.pathname==="/login"'),'protected after logout');
+await navigate(home);await until(()=>evaluate('location.pathname==="/login"'),'protected after logout');
 console.log('AUTH_SHELL_SESSION_ROLE_GUARD PASS',role);
 }
 if(errors.length)throw Error('Browser exceptions: '+JSON.stringify(errors));

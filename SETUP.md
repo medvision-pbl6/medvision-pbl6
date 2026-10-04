@@ -6,7 +6,7 @@ Dự án MedVision Web đã hoàn thành giai đoạn MVP. Vui lòng đọc kỹ
 
 - **Docker Desktop** với Linux containers trên Windows/macOS, hoặc Docker Engine trên Linux.
 - **Git** (để clone và quản lý mã nguồn). Không cần cài đặt Python/NodeJS trực tiếp trên máy host vì mọi thứ đã chạy trong Docker. (Lưu ý: script test tự động bằng Chrome sẽ cần Node24 và trình duyệt Chrome).
-- Các port (cổng) cần được để trống trên máy: `5432` (Postgres), `6379` (Redis), `8000` (Backend), `5173` (Frontend), và `5050` (pgAdmin - tùy chọn).
+- Các port cần để trống trên máy: `8000` (Backend), `5173` (Frontend), và `5050` (pgAdmin tùy chọn). PostgreSQL và Redis chỉ hoạt động trong mạng Docker, không publish trực tiếp ra máy host.
 
 ## 2. Cấu hình môi trường (Configure)
 
@@ -186,3 +186,45 @@ Run hospital regression checks with:
     docker compose exec -T frontend npm run build
 
 Patient queue guidance uses authenticated polling. The patient explicitly enables the one-time browser queue sound. Government BHYT lookup is not configured; development uses the documented manual insurance adapter.
+## Patient usernames in Workflow V2
+
+Reception now creates a readable username automatically for every new patient, for example `nguyenvana.4827`. The random temporary password is returned only in the registration completion screen and must be changed before business APIs are available. Existing email accounts can continue signing in; the login field accepts either username or email. Medical code, CCCD, phone, and BHYT identifiers are never used as passwords.
+## Hospital Workflow V2 browser verification
+
+After seeding and starting Compose, verify the operational pages and mobile public display, then run the isolated full workflow:
+
+```powershell
+node scripts/verify-hospital-workflow-v2.mjs
+node scripts/verify-hospital-workflow-v2-full.mjs
+```
+
+The expected migration is `0010_workflow_v2 (head)`. The full script creates uniquely coded development-only catalog and encounter records; use it only with `APP_ENV=development`. It covers reception, priority consultation, CDS mock, diagnostic order/result/attachment, reconsultation, diagnosis, multiple medicines, cashier call/start/payment, pharmacy, admission/bed transfer/discharge, and RBAC denial. Manual steps and expected results are in `docs/HOSPITAL-WORKFLOW-V2-MANUAL-TEST.md`.
+## Chia sẻ dự án cho thiết bị khác trong mạng LAN
+
+Frontend và backend có thể được chia sẻ cho điện thoại hoặc máy tính cùng Wi-Fi/LAN bằng công cụ tự phát hiện IPv4:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\share-lan.ps1
+```
+
+Công cụ chỉ khởi động lại backend, worker và frontend với CORS/API URL phù hợp rồi in địa chỉ dạng `http://192.168.x.x:5173`. Dữ liệu PostgreSQL, Redis và file upload không bị xóa. PostgreSQL và Redis chỉ ở trong mạng Docker; pgAdmin đang chạy sẽ được dừng trong lúc chia sẻ. Chỉ Web 5173 và API 8000 được công khai trên LAN.
+
+Nếu Windows Firewall chặn thiết bị khác và đây là mạng tin cậy, đặt Windows network profile thành **Private**, mở PowerShell bằng **Run as administrator** rồi chạy:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\share-lan.ps1 -OpenFirewall
+```
+
+Có thể chọn IP thủ công khi máy có nhiều card mạng:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\share-lan.ps1 -IpAddress 192.168.1.20
+```
+
+Trở về cấu hình localhost:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\share-lan.ps1 -LocalOnly
+```
+
+Các thiết bị phải ở cùng mạng. Công cụ này không công khai dự án ra Internet. Khi kiểm thử nhiều role, dùng profile trình duyệt hoặc cửa sổ ẩn danh riêng vì các tab cùng profile dùng chung refresh cookie.

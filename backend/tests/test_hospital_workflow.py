@@ -1,3 +1,5 @@
+import re
+
 from fastapi.testclient import TestClient
 
 from tests.conftest import login
@@ -43,6 +45,7 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
     })
     patient = registration["patient"]
     assert registration["temporary_password"]
+    assert re.fullmatch(r"[a-z0-9]+\.\d{4}", registration["username"])
     encounter = post(client, "/encounters", receptionist, {
         "patient_id": patient["id"], "reason_for_visit": "Ho và sốt", "initial_symptoms": "Ho", "priority": "ROUTINE",
     })
@@ -58,14 +61,17 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
         "initial_symptoms": "Ho, sốt", "symptom_duration": "2 ngày", "physical_examination": "Phổi có ran",
         "vital_signs": "Mạch 80, nhiệt độ 38", "initial_notes": "Theo dõi nhiễm trùng", "organ_system": "RESPIRATORY",
     })
+    cds = post(client, f"/encounters/{encounter['id']}/decision-support", doctor)
+    assert cds["run"]["provider"] == "development-mock"
+    assert cds["suggestions"][0]["support_level"] == "UNASSESSED"
     order = post(client, f"/encounters/{encounter['id']}/orders", doctor, {
         "reason": "Đánh giá nhiễm trùng", "items": [{"service_id": service["id"]}],
     })
-    post(client, f"/queue/tickets/{called['id']}/complete", doctor)
-
     lab_staff = login(client, "lab_staff")
     item = order["items"][0]
     post(client, f"/diagnostic-items/{item['id']}/start", lab_staff)
+    attachment = client.post(f"/api/v1/diagnostic-items/{item['id']}/attachments?title=result.pdf", headers={**lab_staff, "Content-Type": "application/pdf"}, content=b"%PDF-1.4 test")
+    assert attachment.status_code == 201
     result = post(client, f"/diagnostic-items/{item['id']}/result", lab_staff, {
         "value": "12.5", "unit": "G/L", "reference_range": "4-10", "flag": "HIGH", "notes": "Đã xác nhận",
     })
@@ -73,6 +79,9 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
 
     recalled = post(client, f"/queue/rooms/{clinic_room['id']}/call-next", doctor)
     post(client, f"/queue/tickets/{recalled['id']}/start", doctor)
+    active_queue = client.get(f"/api/v1/queue/rooms/{clinic_room['id']}", headers=doctor)
+    assert active_queue.status_code == 200
+    assert called["id"] not in {row["id"] for row in active_queue.json()}
     detail = client.get(f"/api/v1/encounters/{encounter['id']}", headers=doctor)
     assert detail.status_code == 200
     assert detail.json()["diagnostic_items"][0]["result"]["flag"] == "HIGH"
@@ -83,6 +92,9 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
         "prescriptions": [{
             "medication": "Amoxicillin", "dose": "500 mg", "frequency": "3 lần/ngày", "duration": "7 ngày",
             "quantity": 21, "strength": "500 mg", "form": "Viên", "route": "Uống", "instructions": "Sau ăn", "notes": "",
+        }, {
+            "medication": "Paracetamol", "dose": "500 mg", "frequency": "Khi sốt", "duration": "3 ngày",
+            "quantity": 6, "strength": "500 mg", "form": "Viên", "route": "Uống", "instructions": "Cách nhau 6 giờ", "notes": "",
         }],
         "activity_advice": "Nghỉ ngơi", "diet_advice": "Uống đủ nước", "follow_up": "Sau 7 ngày",
         "warning_signs": "Khó thở", "notes": "",
@@ -104,10 +116,14 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
     post(client, f"/pharmacy/{dispense_id}/dispensed", pharmacist)
 
     patient_login = client.post("/api/v1/auth/login", json={
-        "email": registration["portal_email"], "password": registration["temporary_password"],
+        "email": registration["username"], "password": registration["temporary_password"],
     })
     assert patient_login.status_code == 200 and patient_login.json()["user"]["must_change_password"]
     patient_headers = {"Authorization": f"Bearer {patient_login.json()['access_token']}"}
+    assert client.get("/api/v1/auth/me", headers=patient_headers).status_code == 200
+    blocked_visits = client.get("/api/v1/patient/visits", headers=patient_headers)
+    assert blocked_visits.status_code == 403
+    assert blocked_visits.json()["error"]["code"] == "PASSWORD_CHANGE_REQUIRED"
     changed = client.post("/api/v1/auth/change-password", headers=patient_headers, json={
         "current_password": registration["temporary_password"], "new_password": "Patient-new-password-2026!",
     })
@@ -138,6 +154,7 @@ def test_priority_patient_ownership_and_admission_branch(client: TestClient) -> 
         "name": "Phòng nội trú T", "room_type": "WARD",
     })
     bed = post(client, "/admin/beds", admin, {"room_id": ward_room["id"], "code": "T-01"})
+    second_bed = post(client, "/admin/beds", admin, {"room_id": ward_room["id"], "code": "T-02"})
     receptionist = login(client, "receptionist")
     patients = client.get("/api/v1/patients", headers=receptionist).json()["items"]
     patient = next(row for row in patients if row["code"] == "DEMO-P002")
@@ -152,6 +169,12 @@ def test_priority_patient_ownership_and_admission_branch(client: TestClient) -> 
         })
         created[priority] = encounter
 
+    public_queue = client.get(f"/api/v1/queue-display/{clinic_room['id']}")
+    assert public_queue.status_code == 200
+    assert public_queue.json()["waiting_count"] == 2
+    assert public_queue.json()["currently_serving"] is None
+    assert "patient_name" not in public_queue.text
+
     cashier = login(client, "cashier")
     denied = client.post("/api/v1/encounters", headers=cashier, json={
         "patient_id": patient["id"], "reason_for_visit": "Không được phép",
@@ -161,6 +184,11 @@ def test_priority_patient_ownership_and_admission_branch(client: TestClient) -> 
     assert client.get(
         f"/api/v1/encounters/{created['EMERGENCY']['id']}", headers=patient_one,
     ).status_code == 404
+
+    lab_operator = login(client, "lab_staff")
+    wrong_role = client.post(f"/api/v1/queue/rooms/{clinic_room['id']}/call-next", headers=lab_operator)
+    assert wrong_role.status_code == 403
+    assert wrong_role.json()["error"]["code"] == "SERVICE_ROLE_REQUIRED"
 
     doctor = login(client, "doctor")
     called = post(client, f"/queue/rooms/{clinic_room['id']}/call-next", doctor)
@@ -178,3 +206,7 @@ def test_priority_patient_ownership_and_admission_branch(client: TestClient) -> 
         inpatient_staff, {"bed_id": bed["id"]},
     )
     assert assigned["status"] == "ADMITTED"
+    transferred = post(client, f"/admissions/{admission['id']}/transfer-bed", inpatient_staff, {"bed_id": second_bed["id"]})
+    assert transferred["bed_id"] == second_bed["id"]
+    discharged = post(client, f"/admissions/{admission['id']}/discharge", inpatient_staff)
+    assert discharged["status"] == "DISCHARGED"

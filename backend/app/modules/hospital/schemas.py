@@ -91,6 +91,9 @@ class TreatmentInput(BaseModel):
 class PaymentInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     amount: Decimal = Field(ge=0)
+    payment_method: Literal["CASH", "CARD", "TRANSFER"] = "CASH"
+    reference: str = Field(default="", max_length=120)
+    note: str = Field(default="", max_length=2000)
 
 
 class AdmissionInput(BaseModel):
@@ -163,6 +166,15 @@ class PatientRegistrationInput(BaseModel):
     emergency_contact_name: str = Field(default="", max_length=150)
     emergency_contact_phone: str = Field(default="", max_length=30)
     portal_email: str | None = Field(default=None, min_length=3, max_length=254)
+    insurance_valid_from: date | None = None
+    insurance_valid_to: date | None = None
+    insurance_notes: str = Field(default="", max_length=5000)
+
+
+class QueueTransferInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    destination_room_id: UUID
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class BedInput(BaseModel):
