@@ -1,0 +1,63 @@
+# Hermes ↔ web/backend handoff, contract 1.0 (synthetic only)
+
+**Scope:** local, nonclinical demo. Every output carries `SYNTHETIC — DEMO ONLY — NOT FOR CLINICAL USE` and `clinical_use_allowed=false`. Do not send patient data or connect this interface to clinical report or Case V2 production routes. The original Hermes V2 service still returns `HERMES_PROVIDER_NOT_APPROVED`.
+
+## Prerequisites and quickstart
+
+Clone this repository and run `./scripts/bootstrap-hermes-local.sh` with `git`, Python 3.11.15 and `uv 0.9.30` available. Bootstrap fetches the exact pinned Hermes source into `.runtime/hermes-agent-upstream` and installs its verified `uv.lock` plus hash-locked `rfc8785` in `.runtime/hermes-venv`. The fetch/install needs ordinary access to GitHub and PyPI, but **smoke itself uses no network**. No `Medvision_AI` directory, ChatGPT Plus account, SIWC session, token, API key, backend service or Docker is used. From `medvision-pbl6`:
+
+```sh
+./scripts/hermes-local.sh doctor
+./scripts/hermes-local.sh case-v2 handoff-smoke
+./scripts/hermes-local.sh case-v2 handoff-evaluate \
+  --request .runtime/hermes-case-v2/handoff-v1/one-positive/request.json \
+  --output-dir .runtime/hermes-case-v2/handoff-v1/evaluated
+./scripts/hermes-local.sh case-v2 smoke-offline
+```
+
+`handoff-smoke` runs the real pinned `AIAgent.run_conversation` under `httpx.MockTransport` for all four fixtures. Its complete machine-readable artifacts are under `.runtime/hermes-case-v2/handoff-v1/`: `handoff-request.schema.json`, `handoff-response.schema.json`, `<fixture>/request.json`, `<fixture>/response.json`, `blocked-production-{request,response}.json`, and `smoke-summary.json`. The nested `m2/` directory contains the original M2 plan and run summary. All identifiers in these fixtures are deterministic synthetic UUIDs; no credential or raw model output is written. `handoff-evaluate` accepts a strict JSON request at most 128 KiB; `run_offline=true` only executes a byte-equivalent built-in fixture. An inline modified fixture may be planned with `run_offline=false` after full validation, but cannot reach the native runner.
+
+Committed schemas and sanitized examples are in [`hermes/contracts/v1`](../contracts/v1). Generated runtime artifacts remain ignored. The checked-in 81 frozen skill files are verified by a fixed catalog SHA-256; a sibling source checkout is not required.
+
+## Contract and result states
+
+`HandoffRequest` and `HandoffResponse` in `hermes/app/case_v2_handoff.py` are the source of contract **1.0**. They require Case V2 version **2.0** and reject unknown fields, duplicate JSON keys and nonfinite numbers. Use the generated JSON Schemas for code generation, then parse responses as typed states. `SYNTHETIC_DEMO` requires the M2 `CaseFixture` with `is_mock=true` on every image. `PRODUCTION_TRUSTED` can carry a *claimed* EvidenceSet ID/digest for diagnostics only; it never executes. A claim is not a verified EvidenceSet binding.
+
+| `status` / code | HTTP-like meaning for a caller | Exit |
+|---|---|---:|
+| `SYNTHETIC_PLAN_READY` / `SYNTHETIC_PLAN` | Valid synthetic image decisions and planned stages; no Agent turn yet | 0 |
+| `OFFLINE_SYNTHETIC_REHEARSAL_COMPLETED` / `OFFLINE_SYNTHETIC_REHEARSAL` | Pinned Agent + mock transport completed the selected stages | 0 |
+| `BLOCKED` / `IMMUTABLE_EVIDENCE_REQUIRED` | No verified production EvidenceSet supplied | 0 (typed result) |
+| `BLOCKED` / `TRUSTED_EVIDENCE_UNVERIFIED` | An ID/digest was claimed but this adapter cannot establish trust | 0 (typed result) |
+| `INVALID` / `INVALID_HANDOFF_REQUEST` | Wrong version/mode, malformed schema, missing provenance, mock promotion, duplicate key | 4 |
+| `INVALID` / `FROZEN_SKILL_REFERENCE_CHANGED`, `OFFLINE_RUN_REQUIRES_EXACT_BUILTIN_FIXTURE`, or M2 guard code | Fixture or frozen reference fails before accepted demo execution | 4 |
+| `INVALID` / `HANDOFF_LOCAL_ERROR` | Local filesystem/interpreter failure | 5 |
+
+Every response has `evidence_trust_state`, `canonical_validation`, `blockers`, `immutable_evidence_set_created=false`, `case_hermes_run_completed=false`, and `signed_or_released_report_created=false`. Synthetic responses include exact per-image 14 finding decisions with `provided`/`verified`, section availability (`PRESENT`, `UNKNOWN`, `MISSING`), image/study/result references, selected and excluded skills, ordered stage statuses, hashes and fake transport counters. The fixture, result and plan SHA-256 values use the **M2 offline JSON profile**. They are **not** Case V2 JCS hashes. The bootstrap installs hash-locked `rfc8785`; the adapter additionally runs the existing backend `AIAnalyzeResultV2` validator and `case_canonical.content_sha256` for each *mock* AI result. This does not create an EvidenceSet. If the backend JCS dependency is absent in another interpreter, `canonical_validation.status=CANONICAL_VALIDATION_UNAVAILABLE` explains the blocker. No replacement canonicalizer is used.
+
+Sample request (complete synthetic requests are generated by `handoff-smoke`):
+
+```json
+{"contract_version":"1.0","case_v2_version":"2.0","mode":"PRODUCTION_TRUSTED","fixture":null,"claimed_evidence_set_id":null,"claimed_evidence_set_digest":null,"run_offline":false}
+```
+
+Its response is `status=BLOCKED`, `code=IMMUTABLE_EVIDENCE_REQUIRED`, `clinical_use_allowed=false`. For a synthetic request, read `<fixture>/request.json`; it includes all 14 canonical decisions per image and the displayed demo marker. Its response includes the ordered stages, for example `one-positive` selects `medvision-evidence-fusion → medvision-cardiomegaly → medvision-safety-check → medvision-disease-analysis`. `multi-positive` keeps image provenance for each positive finding and deduplicates skill stages. `unknown-missing` keeps symptoms `UNKNOWN` and laboratory `MISSING`; neither becomes a positive or negative finding by inference.
+
+## Ownership and hard boundaries
+
+- **Hermes package:** validates the synthetic fixture, selects skills, checks frozen bytes, runs scoped native stages offline, and returns a typed plan/result. P01 observes exact synthetic stage context at the guarded wire path; P06 covers the tested native `skill_view` dispatch and existing direct-path regressions. Neither proves every plugin/MCP path or trusted production Case binding.
+- **Backend teammate:** owns real Case V2 snapshots/EvidenceSets, JCS validation, immutable persistence, role permissions, provider/data-use authorization, doctor review, sign and release. `backend/app/modules/cases/service.py` rejects mock AI results at snapshot/EvidenceSet creation. Do not alter `is_mock`, invent IDs/digests, or treat this handoff response as a CaseHermesRun completion.
+- **Frontend teammate:** renders the status, demo marker, per-image findings and stage state. It never holds the owner's SIWC credential or decides clinical trust. Keep demo views separate from patient reports.
+
+The frozen fusion skill accepts input contract **1.0** and requires more than one reference/visual checks for clinical fusion. Case V2 uses schema **2.0**. M2 stages only rehearse context and one scheduled `skill_view`; no lossless, validated 2.0→1.0 clinical adapter exists. Any would-be trusted execution is blocked with `SKILL_CONTRACT_VERSION_UNSUPPORTED` among its blockers. `CANONICAL_VALIDATION_UNAVAILABLE` is also reported when the backend JCS dependency is absent. Even if that dependency becomes available, an independently verified immutable EvidenceSet, full P01/P06 reachability, approved clinical policy, authorized provider and data-use terms remain required.
+
+## Web/backend teammate checklist
+
+1. Run `doctor` and `handoff-smoke`; require exit 0 and four `OFFLINE_SYNTHETIC_REHEARSAL_COMPLETED` results.
+2. Generate client types from both JSON Schema files; reject unknown versions and fields.
+3. Use `handoff-evaluate` or `evaluate(HandoffRequest)` for synthetic demo state only. Keep `clinical_use_allowed=false` visible and enforced.
+4. Confirm `evidence_trust_state=MOCK_EXCLUDED`, `immutable_evidence_set_created=false`, and no report/run identifiers in demo artifacts.
+5. Handle `BLOCKED` and `INVALID` codes explicitly; never map them to a clinical success state.
+6. Keep backend Case V2 production endpoints and Hermes provider gate unchanged. Do not read or copy the owner's `~/.config/medvision-siwc-p1b` session.
+
+Ready now: deterministic synthetic planning and pinned Hermes offline rehearsal. Blocked: production immutable evidence, complete native provenance and dispatch coverage, clinical policy, PHI use, shared Plus entitlement and clinical provider gate.
