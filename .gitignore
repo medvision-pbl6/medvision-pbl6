@@ -3,11 +3,17 @@
 
 # Python
 __pycache__/
+**/__pycache__/
 *.pyc
 .venv
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+/AI_model/.venv/
+
+# Hermes runtime/source are recreated by scripts/bootstrap-hermes-local.sh.
+/.runtime/
+/.vendor/
 
 # Node
 node_modules/

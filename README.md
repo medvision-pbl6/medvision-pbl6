@@ -10,6 +10,31 @@ Follow [SETUP.md](SETUP.md) to configure private credentials, build/start Compos
 
 The standalone demo uses visibly marked development adapters. An optional real model service is now integrated; clinical validation remains separate.
 
+## Hermes M1–M3 local handoff (no Plus account required)
+
+For the nonclinical Hermes Agent integration demo, clone this repository and use
+Python **3.11.15**, `git`, and **uv 0.9.30**. The bootstrap fetches the exact
+public Hermes upstream commit into this clone's ignored `.runtime/` directory
+and installs dependencies from its verified `uv.lock`; no separate
+`Medvision_AI` checkout or existing Mac virtual environment is needed.
+
+```sh
+git clone --branch Huy_hermes --single-branch \
+  https://github.com/medvision-pbl6/medvision-pbl6.git
+cd medvision-pbl6
+./scripts/bootstrap-hermes-local.sh
+./scripts/hermes-local.sh case-v2 handoff-smoke
+```
+
+The smoke runs four synthetic fixtures through the pinned Agent using an
+in-memory transport. It does not read SIWC credentials or call a live model.
+Generated JSON is under `.runtime/hermes-case-v2/handoff-v1/`; tracked schemas
+and sanitized examples are under [hermes/contracts/v1](hermes/contracts/v1).
+See the [integration handoff](hermes/docs/HERMES_WEB_INTEGRATION_HANDOFF.md) for
+typed statuses and backend/frontend responsibilities. Mock results remain
+excluded from production EvidenceSets, and both clinical provider gates remain
+closed.
+
 ## Current status
 
 The MVP workflow was initially verified with development mocks and now also has a fresh real-AI / mock-Hermes Chrome workflow. See [MVP checklist](docs/MVP-CHECKLIST.md), [verification report](docs/verification/MVP-HANDOFF.md) and [changelog](docs/CHANGELOG.md).

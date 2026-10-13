@@ -1,0 +1,3 @@
+# Frozen clinical Markdown uses intentional trailing spaces for hard line breaks.
+# Preserve its bytes while checking whitespace in the rest of the handoff.
+.hermes/skills/** -whitespace

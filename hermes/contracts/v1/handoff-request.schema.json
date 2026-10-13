@@ -1,0 +1,513 @@
+{
+  "$defs": {
+    "AIFindingV1": {
+      "additionalProperties": false,
+      "properties": {
+        "class_id": {
+          "maximum": 13,
+          "minimum": 0,
+          "title": "Class Id",
+          "type": "integer"
+        },
+        "confidence_band": {
+          "enum": [
+            "NEAR_THRESHOLD_POSITIVE",
+            "CLEAR_POSITIVE",
+            "NEAR_THRESHOLD_NEGATIVE",
+            "CLEAR_NEGATIVE"
+          ],
+          "title": "Confidence Band",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "POSITIVE",
+            "NEGATIVE"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "margin": {
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Margin",
+          "type": "number"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "provided": {
+          "const": true,
+          "title": "Provided",
+          "type": "boolean"
+        },
+        "score": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Score",
+          "type": "number"
+        },
+        "source": {
+          "const": "IMAGE_MODEL",
+          "title": "Source",
+          "type": "string"
+        },
+        "threshold": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "number"
+        },
+        "verified": {
+          "const": false,
+          "title": "Verified",
+          "type": "boolean"
+        },
+        "visualizations": {
+          "items": {
+            "$ref": "#/$defs/UnverifiedVisualization"
+          },
+          "title": "Visualizations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "class_id",
+        "name",
+        "score",
+        "threshold",
+        "margin",
+        "decision",
+        "confidence_band",
+        "source",
+        "provided",
+        "verified"
+      ],
+      "title": "AIFindingV1",
+      "type": "object"
+    },
+    "AIModelMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "preprocessing_version": {
+          "minLength": 1,
+          "title": "Preprocessing Version",
+          "type": "string"
+        },
+        "score_calibrated_as_probability": {
+          "const": false,
+          "title": "Score Calibrated As Probability",
+          "type": "boolean"
+        },
+        "threshold_version": {
+          "minLength": 1,
+          "title": "Threshold Version",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "title": "Version",
+          "type": "string"
+        },
+        "weights_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Weights Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "weights_sha256",
+        "preprocessing_version",
+        "threshold_version",
+        "score_calibrated_as_probability"
+      ],
+      "title": "AIModelMetadata",
+      "type": "object"
+    },
+    "CaseFixture": {
+      "additionalProperties": false,
+      "properties": {
+        "case_id": {
+          "format": "uuid",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "fixture_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Fixture Sha256",
+          "type": "string"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/ImageFixture"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Images",
+          "type": "array"
+        },
+        "marker": {
+          "const": "SYNTHETIC_DEMO_ONLY",
+          "title": "Marker",
+          "type": "string"
+        },
+        "patient_id": {
+          "format": "uuid",
+          "title": "Patient Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "2.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "sections": {
+          "$ref": "#/$defs/SectionsFixture"
+        }
+      },
+      "required": [
+        "schema_version",
+        "marker",
+        "case_id",
+        "patient_id",
+        "images",
+        "sections",
+        "fixture_sha256"
+      ],
+      "title": "CaseFixture",
+      "type": "object"
+    },
+    "ImageFixture": {
+      "additionalProperties": false,
+      "properties": {
+        "ai_result_id": {
+          "format": "uuid",
+          "title": "Ai Result Id",
+          "type": "string"
+        },
+        "ai_run_id": {
+          "format": "uuid",
+          "title": "Ai Run Id",
+          "type": "string"
+        },
+        "case_id": {
+          "format": "uuid",
+          "title": "Case Id",
+          "type": "string"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/AIFindingV1"
+          },
+          "maxItems": 14,
+          "minItems": 14,
+          "title": "Findings",
+          "type": "array"
+        },
+        "image_id": {
+          "format": "uuid",
+          "title": "Image Id",
+          "type": "string"
+        },
+        "image_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Image Sha256",
+          "type": "string"
+        },
+        "is_mock": {
+          "const": true,
+          "title": "Is Mock",
+          "type": "boolean"
+        },
+        "model": {
+          "$ref": "#/$defs/AIModelMetadata"
+        },
+        "no_finding_policy": {
+          "$ref": "#/$defs/NoFindingPolicyV1"
+        },
+        "patient_id": {
+          "format": "uuid",
+          "title": "Patient Id",
+          "type": "string"
+        },
+        "result_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Sha256",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "2.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "status": {
+          "const": "COMPLETED",
+          "title": "Status",
+          "type": "string"
+        },
+        "study_id": {
+          "format": "uuid",
+          "title": "Study Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "patient_id",
+        "case_id",
+        "study_id",
+        "image_id",
+        "ai_run_id",
+        "ai_result_id",
+        "image_sha256",
+        "result_sha256",
+        "model",
+        "findings",
+        "no_finding_policy",
+        "status",
+        "is_mock"
+      ],
+      "title": "ImageFixture",
+      "type": "object"
+    },
+    "NoFindingPolicyV1": {
+      "additionalProperties": false,
+      "properties": {
+        "disease_exclusion_supported": {
+          "const": false,
+          "title": "Disease Exclusion Supported",
+          "type": "boolean"
+        },
+        "state": {
+          "enum": [
+            "NO_FINDING_MISSING",
+            "NO_FINDING_CONTRADICTION",
+            "NO_FINDING_WITHIN_14_CLASS_TAXONOMY",
+            "POSITIVE_FINDING_WITH_NO_FINDING_NEGATIVE",
+            "NO_FINDING_NOT_ESTABLISHED"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "disease_exclusion_supported"
+      ],
+      "title": "NoFindingPolicyV1",
+      "type": "object"
+    },
+    "SectionFixture": {
+      "additionalProperties": false,
+      "properties": {
+        "availability": {
+          "enum": [
+            "PRESENT",
+            "MISSING",
+            "UNKNOWN"
+          ],
+          "title": "Availability",
+          "type": "string"
+        },
+        "observed_at": {
+          "title": "Observed At",
+          "type": "null"
+        },
+        "provided": {
+          "title": "Provided",
+          "type": "boolean"
+        },
+        "record_refs": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Record Refs",
+          "type": "array"
+        },
+        "source": {
+          "const": "USER_PROVIDED",
+          "title": "Source",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        },
+        "verified": {
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "availability",
+        "provided",
+        "verified",
+        "source",
+        "record_refs",
+        "observed_at",
+        "value"
+      ],
+      "title": "SectionFixture",
+      "type": "object"
+    },
+    "SectionsFixture": {
+      "additionalProperties": false,
+      "properties": {
+        "clinician_request": {
+          "$ref": "#/$defs/SectionFixture"
+        },
+        "demographics": {
+          "$ref": "#/$defs/SectionFixture"
+        },
+        "history": {
+          "$ref": "#/$defs/SectionFixture"
+        },
+        "laboratory": {
+          "$ref": "#/$defs/SectionFixture"
+        },
+        "risk_factors": {
+          "$ref": "#/$defs/SectionFixture"
+        },
+        "symptoms": {
+          "$ref": "#/$defs/SectionFixture"
+        },
+        "vitals": {
+          "$ref": "#/$defs/SectionFixture"
+        }
+      },
+      "required": [
+        "demographics",
+        "clinician_request",
+        "symptoms",
+        "history",
+        "risk_factors",
+        "vitals",
+        "laboratory"
+      ],
+      "title": "SectionsFixture",
+      "type": "object"
+    },
+    "UnverifiedVisualization": {
+      "additionalProperties": false,
+      "properties": {
+        "artifact_ref": {
+          "minLength": 1,
+          "title": "Artifact Ref",
+          "type": "string"
+        },
+        "kind": {
+          "const": "UNVERIFIED_VISUALIZATION",
+          "title": "Kind",
+          "type": "string"
+        },
+        "method": {
+          "enum": [
+            "GRAD_CAM",
+            "PSEUDO_BOX"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "verified": {
+          "const": false,
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "artifact_ref",
+        "method",
+        "verified"
+      ],
+      "title": "UnverifiedVisualization",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "case_v2_version": {
+      "const": "2.0",
+      "title": "Case V2 Version",
+      "type": "string"
+    },
+    "claimed_evidence_set_digest": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Claimed Evidence Set Digest"
+    },
+    "claimed_evidence_set_id": {
+      "anyOf": [
+        {
+          "format": "uuid",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Claimed Evidence Set Id"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "fixture": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CaseFixture"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "mode": {
+      "enum": [
+        "SYNTHETIC_DEMO",
+        "PRODUCTION_TRUSTED"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "run_offline": {
+      "default": false,
+      "title": "Run Offline",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "contract_version",
+    "case_v2_version",
+    "mode"
+  ],
+  "title": "HandoffRequest",
+  "type": "object"
+}

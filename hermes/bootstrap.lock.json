@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "python": "3.11.15",
+  "uv": "0.9.30",
+  "upstream_url": "https://github.com/NousResearch/hermes-agent.git",
+  "upstream_commit": "2552fb543bd12a326d23449f41a9c13c48eb4e9a",
+  "upstream_pyproject_sha256": "40da5ec19147bc95656c15de989a263a73bbb641d694df25280f132eb620aca4",
+  "upstream_uv_lock_sha256": "b9c587446a3b1409d33e77563f600f0e22ef3bf2447476acf000496423d81761",
+  "extra_requirement": "rfc8785==0.1.4",
+  "skill_catalog_sha256": "3ad294e7149bb91db512de13ac44e622ebc4d9f33f577d1c3155d820f3d2ba5c"
+}
