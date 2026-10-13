@@ -1,0 +1,9 @@
+{
+  "case_v2_version": "2.0",
+  "claimed_evidence_set_digest": null,
+  "claimed_evidence_set_id": null,
+  "contract_version": "1.0",
+  "fixture": null,
+  "mode": "PRODUCTION_TRUSTED",
+  "run_offline": false
+}

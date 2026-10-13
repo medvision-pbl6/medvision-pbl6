@@ -1,0 +1,34 @@
+{
+  "blockers": [
+    "IMMUTABLE_EVIDENCE_REQUIRED",
+    "IMMUTABLE_EVIDENCE_VALIDATION_NOT_RUN",
+    "SKILL_CONTRACT_VERSION_UNSUPPORTED"
+  ],
+  "canonical_validation": {
+    "blocker": "No verified immutable EvidenceSet payload was supplied",
+    "canonical_mock_ai_result_sha256": [],
+    "status": "NOT_RUN"
+  },
+  "case_hermes_run_completed": false,
+  "case_v2_version": "2.0",
+  "catalog_sha256": null,
+  "clinical_use_allowed": false,
+  "code": "IMMUTABLE_EVIDENCE_REQUIRED",
+  "contract_version": "1.0",
+  "display_marker": "SYNTHETIC — DEMO ONLY — NOT FOR CLINICAL USE",
+  "evidence_trust_state": "UNVERIFIED",
+  "excluded_skills": {},
+  "fake_responses_posts": 0,
+  "fixture_sha256": null,
+  "images": [],
+  "immutable_evidence_set_created": false,
+  "mode": "PRODUCTION_TRUSTED",
+  "native_skill_view_calls": 0,
+  "plan_sha256": null,
+  "section_availability": {},
+  "selected_skills": [],
+  "signed_or_released_report_created": false,
+  "stages": [],
+  "status": "BLOCKED",
+  "wire_receipts": 0
+}
