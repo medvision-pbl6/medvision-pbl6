@@ -11,11 +11,12 @@ from app.core.errors import DomainError
 from app.db.base import utcnow
 from app.modules.audit.service import record
 from app.modules.auth.dependencies import AuthenticatedActor, Db
-from app.modules.auth.models import AuthSession, User
+from app.modules.auth.models import AuthSession, PasswordRecoveryRequest, User
 from app.modules.auth.repository import by_identity, grants
 from app.modules.auth.schemas import (
     ChangePasswordInput,
     LoginInput,
+    PasswordRecoveryRequestInput,
     TokenOutput,
     UserOutput,
 )
@@ -26,6 +27,7 @@ from app.modules.auth.security import (
     hash_password,
     verify_password,
 )
+from app.modules.patients.models import Patient
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 COOKIE = "medvision_refresh"
@@ -80,6 +82,43 @@ async def login(payload: LoginInput, request: Request, response: Response, db: D
     record(db, user.id, "login", "user", user.id, request=request)
     await db.commit()
     return result
+
+
+@router.post("/password-recovery-requests", status_code=202)
+async def request_password_recovery(payload: PasswordRecoveryRequestInput, request: Request, db: Db) -> dict[str, str]:
+    """Record a patient recovery request without disclosing account existence."""
+    check_origin(request)
+    identity = digest(payload.identity + ":" + (request.client.host if request.client else "unknown"))
+    try:
+        async with redis.from_url(settings.REDIS_URL) as cache:
+            attempts = await cache.eval(
+                "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],900) end; return n",
+                1, f"password-recovery:{identity}")
+    except redis.RedisError:
+        raise DomainError("UNAVAILABLE", "Password recovery is temporarily unavailable", 503) from None
+    if int(attempts) > 5:
+        raise DomainError("RATE_LIMITED", "Too many recovery attempts; try later", 429)
+    user = await by_identity(db, payload.identity)
+    patient = None if user is None else await db.scalar(select(Patient).where(
+        Patient.user_id == user.id,
+        Patient.citizen_id == payload.citizen_id,
+        Patient.date_of_birth == payload.date_of_birth,
+        Patient.is_active.is_(True),
+    ))
+    if user is not None and patient is not None and "PATIENT" in (await grants(db, user.id))[0]:
+        existing = await db.scalar(select(PasswordRecoveryRequest).where(
+            PasswordRecoveryRequest.user_id == user.id,
+            PasswordRecoveryRequest.status == "PENDING",
+            PasswordRecoveryRequest.expires_at > utcnow(),
+        ))
+        if existing is None:
+            db.add(PasswordRecoveryRequest(
+                patient_id=patient.id, user_id=user.id,
+                expires_at=utcnow() + timedelta(hours=24),
+            ))
+        record(db, user.id, "password.recovery.request", "user", user.id, request=request)
+        await db.commit()
+    return {"message": "If the details match an active patient portal account, a reception recovery request has been recorded."}
 
 
 @router.post("/refresh", response_model=TokenOutput)

@@ -24,6 +24,21 @@ Reader = Annotated[Actor, Depends(require("patients.read"))]
 Writer = Annotated[Actor, Depends(require("patients.write"))]
 
 
+def mask_citizen_id(value: str) -> str:
+    value = value.strip()
+    if not value:
+        return ""
+    visible = min(4, len(value))
+    return "*" * (len(value) - visible) + value[-visible:]
+
+
+def patient_list_projection(patient: Patient) -> dict[str, Any]:
+    data = serialize(patient)
+    data.pop("citizen_id", None)
+    data["citizen_id_masked"] = mask_citizen_id(patient.citizen_id)
+    return data
+
+
 @router.get("")
 async def patients(db: Db, actor: Reader, q: str = Query("", max_length=100),
                    page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
@@ -33,7 +48,7 @@ async def patients(db: Db, actor: Reader, q: str = Query("", max_length=100),
     total = await db.scalar(select(func.count()).select_from(Patient).where(where))
     rows = await db.scalars(select(Patient).where(where).order_by(Patient.created_at.desc())
                             .offset((page - 1) * page_size).limit(page_size))
-    return {"items": [serialize(r) for r in rows], "total": total, "page": page, "page_size": page_size}
+    return {"items": [patient_list_projection(r) for r in rows], "total": total, "page": page, "page_size": page_size}
 
 
 @router.post("", status_code=201)

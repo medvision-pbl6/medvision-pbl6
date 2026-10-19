@@ -209,6 +209,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\share-lan.ps1
 
 Công cụ chỉ khởi động lại backend, worker và frontend với CORS/API URL phù hợp rồi in địa chỉ dạng `http://192.168.x.x:5173`. Dữ liệu PostgreSQL, Redis và file upload không bị xóa. PostgreSQL và Redis chỉ ở trong mạng Docker; pgAdmin đang chạy sẽ được dừng trong lúc chia sẻ. Chỉ Web 5173 và API 8000 được công khai trên LAN.
 
+Swagger, ReDoc và OpenAPI schema sẽ tự tắt trong LAN mode và được bật lại khi chạy `-LocalOnly`.
+
+Khi chạy LAN, Homepage tự hiển thị QR dẫn đến đúng URL `/login` của địa chỉ LAN. Khi chạy localhost, QR không hiển thị để tránh điện thoại quét phải `localhost`. Xem [LAN QR patient login](docs/LAN-QR-PATIENT-LOGIN.md) để biết giới hạn bảo mật và quy trình kiểm thử điện thoại thật.
+
 Nếu Windows Firewall chặn thiết bị khác và đây là mạng tin cậy, đặt Windows network profile thành **Private**, mở PowerShell bằng **Run as administrator** rồi chạy:
 
 ```powershell
@@ -228,3 +232,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\share-lan.ps1 -LocalOnly
 ```
 
 Các thiết bị phải ở cùng mạng. Công cụ này không công khai dự án ra Internet. Khi kiểm thử nhiều role, dùng profile trình duyệt hoặc cửa sổ ẩn danh riêng vì các tab cùng profile dùng chung refresh cookie.
+
+## Public website dependency and content setup
+
+Backend requirements có `rfc8785==0.1.4`, đúng pin trong Hermes M1–M3 handoff. Dependency
+này phục vụ canonical JSON cho contract tích hợp đã tồn tại; không chứa hoặc triển khai
+Hermes internals. Sau khi đăng nhập Admin, cấu hình trang công khai tại
+`http://localhost:5173/admin/public-content`; hướng dẫn chi tiết nằm trong
+`docs/PUBLIC-CONTENT-MANAGEMENT.md`.

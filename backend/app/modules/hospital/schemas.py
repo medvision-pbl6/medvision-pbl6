@@ -171,6 +171,12 @@ class PatientRegistrationInput(BaseModel):
     insurance_notes: str = Field(default="", max_length=5000)
 
 
+class PasswordRecoveryCompletionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    citizen_id: str = Field(min_length=6, max_length=30)
+    date_of_birth: date
+
+
 class QueueTransferInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     destination_room_id: UUID

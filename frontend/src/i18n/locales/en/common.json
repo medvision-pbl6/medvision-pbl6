@@ -45,6 +45,7 @@
                 "roles":  "Roles",
                 "permissions":  "Permissions",
                 "aiJobs":  "AI jobs",
+                "publicContent":  "Public content",
                 "audit":  "Audit",
                 "workspace":  "{{role}} workspace",
                 "workspaceNavigation":  "Workspace navigation"
@@ -166,6 +167,7 @@
                      "doctorQueue":  "Consultation queue",
                      "queue":  "Queue",
                      "reception":  "Reception",
+                     "patientLookup": "Patient lookup",
                      "pharmacy":  "Pharmacy",
                      "admin":  "Hospital settings",
                      "admission":  "Admissions",

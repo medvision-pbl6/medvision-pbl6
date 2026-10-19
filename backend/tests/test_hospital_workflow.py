@@ -64,11 +64,25 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
     cds = post(client, f"/encounters/{encounter['id']}/decision-support", doctor)
     assert cds["run"]["provider"] == "development-mock"
     assert cds["suggestions"][0]["support_level"] == "UNASSESSED"
+    wrong_destination = client.post(f"/api/v1/encounters/{encounter['id']}/orders", headers=doctor, json={
+        "reason": "Không được điều đến phòng khám", "items": [{"service_id": service["id"], "destination_room_id": clinic_room["id"]}],
+    })
+    assert wrong_destination.status_code == 422
+    assert wrong_destination.json()["error"]["code"] == "INVALID_ORDER_DESTINATION"
     order = post(client, f"/encounters/{encounter['id']}/orders", doctor, {
         "reason": "Đánh giá nhiễm trùng", "items": [{"service_id": service["id"]}],
     })
+    users = client.get("/api/v1/admin/users?q=lab_staff", headers=admin).json()["items"]
+    lab_user = next(row for row in users if row["email"].startswith("lab_staff"))
+    post(client, "/admin/staff-assignments", admin, {
+        "user_id": lab_user["id"], "department_id": laboratory["id"], "room_id": lab_room["id"], "role_context": "LAB",
+    })
     lab_staff = login(client, "lab_staff")
     item = order["items"][0]
+    imaging_staff = login(client, "imaging_staff")
+    cross_access = client.post(f"/api/v1/diagnostic-items/{item['id']}/start", headers=imaging_staff)
+    assert cross_access.status_code == 403
+    assert cross_access.json()["error"]["code"] == "DIAGNOSTIC_SERVICE_SCOPE_DENIED"
     post(client, f"/diagnostic-items/{item['id']}/start", lab_staff)
     attachment = client.post(f"/api/v1/diagnostic-items/{item['id']}/attachments?title=result.pdf", headers={**lab_staff, "Content-Type": "application/pdf"}, content=b"%PDF-1.4 test")
     assert attachment.status_code == 201
@@ -103,6 +117,11 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
 
     cashier = login(client, "cashier")
     invoice = treatment["invoice"]
+    overpayment = client.post(f"/api/v1/invoices/{invoice['id']}/pay", headers=cashier, json={
+        "amount": str(int(invoice["total"]) + 1),
+    })
+    assert overpayment.status_code == 422
+    assert overpayment.json()["error"]["code"] == "INVALID_PAYMENT"
     post(client, f"/invoices/{invoice['id']}/pay", cashier, {"amount": invoice["total"]})
     pharmacist = login(client, "pharmacist")
     queue = client.get("/api/v1/pharmacy/queue", headers=pharmacist)
@@ -210,3 +229,25 @@ def test_priority_patient_ownership_and_admission_branch(client: TestClient) -> 
     assert transferred["bed_id"] == second_bed["id"]
     discharged = post(client, f"/admissions/{admission['id']}/discharge", inpatient_staff)
     assert discharged["status"] == "DISCHARGED"
+
+
+def test_reception_can_view_minimum_necessary_patient_summary(client: TestClient) -> None:
+    receptionist = login(client, "receptionist")
+    created = post(client, "/reception/patients", receptionist, {
+        "full_name": "Synthetic Summary Patient", "date_of_birth": "1992-02-02", "sex": "OTHER",
+        "phone": "0900000002", "citizen_id": "TEST-SUMMARY-0002", "insurance_number": "BHYT-SUMMARY-1234",
+    })["patient"]
+    patients = client.get("/api/v1/patients?q=TEST-SUMMARY-0002", headers=receptionist)
+    assert patients.status_code == 200
+    patient = next(row for row in patients.json()["items"] if row["id"] == created["id"])
+    assert "citizen_id" not in patient
+
+    summary = client.get(f"/api/v1/reception/patients/{patient['id']}/summary", headers=receptionist)
+    assert summary.status_code == 200
+    body = summary.json()
+    assert body["code"] == created["code"]
+    assert body["citizen_id_masked"].endswith("0002")
+    assert body["insurance_number_masked"].endswith("1234")
+    assert "citizen_id" not in body
+    assert "medical_history" not in body
+    assert "medications" not in body

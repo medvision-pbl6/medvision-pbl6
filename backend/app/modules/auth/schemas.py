@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -37,3 +38,23 @@ class ChangePasswordInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=12, max_length=128)
+
+
+class PasswordRecoveryRequestInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    identity: str = Field(min_length=3, max_length=254)
+    citizen_id: str = Field(min_length=6, max_length=30)
+    date_of_birth: date
+
+    @field_validator("identity")
+    @classmethod
+    def normalize_identity(cls, value: str) -> str:
+        return LoginInput.normalize_email(value)
+
+    @field_validator("citizen_id")
+    @classmethod
+    def normalize_citizen_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value.isalnum():
+            raise ValueError("Invalid citizen identifier")
+        return value

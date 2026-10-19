@@ -78,6 +78,11 @@ export async function signIn(email: string, password: string): Promise<CurrentUs
   rememberUser(data.user)
   return data.user
 }
+export async function requestPasswordRecovery(identity: string, citizen_id: string, date_of_birth: string): Promise<void> {
+  await api('/auth/password-recovery-requests', {
+    method: 'POST', body: JSON.stringify({ identity, citizen_id, date_of_birth }),
+  })
+}
 export async function signOut(): Promise<void> {
   try { await api('/auth/logout', { method: 'POST' }) } finally { accessToken = null; sessionStorage.removeItem(TAB_USER_KEY) }
 }

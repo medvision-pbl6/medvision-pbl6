@@ -6,13 +6,19 @@ from typing import Annotated, Any
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import case, func, select
+from sqlalchemy import case, func, select, update
 
 from app.core.errors import DomainError
 from app.db.base import utcnow
 from app.modules.audit.service import record
 from app.modules.auth.dependencies import Actor, CurrentActor, Db, require
-from app.modules.auth.models import Role, User, UserRole
+from app.modules.auth.models import (
+    AuthSession,
+    PasswordRecoveryRequest,
+    Role,
+    User,
+    UserRole,
+)
 from app.modules.auth.security import hash_password
 from app.modules.hospital.insurance import insurance_adapter
 from app.modules.hospital.models import (
@@ -47,6 +53,7 @@ from app.modules.hospital.schemas import (
     FloorInput,
     InsuranceInput,
     IntakeInput,
+    PasswordRecoveryCompletionInput,
     PatientRegistrationInput,
     QueueTransferInput,
     RoomInput,
@@ -65,6 +72,19 @@ EncounterWriter = Annotated[Actor, Depends(require("encounters.write"))]
 QueueReader = Annotated[Actor, Depends(require("queues.read"))]
 QueueWriter = Annotated[Actor, Depends(require("queues.write"))]
 CatalogAdmin = Annotated[Actor, Depends(require("hospital.admin"))]
+
+
+def mask_citizen_id(value: str) -> str:
+    value = value.strip()
+    if not value:
+        return ""
+    visible = min(4, len(value))
+    return "*" * (len(value) - visible) + value[-visible:]
+
+
+def mask_identifier(value: str) -> str:
+    """Return only the last four characters of an identifier for staff lookup UI."""
+    return mask_citizen_id(value)
 
 
 def ensure_ticket_service_permission(actor: Actor, ticket: QueueTicket) -> None:
@@ -278,6 +298,103 @@ async def register_patient(payload: PatientRegistrationInput, request: Request,
             "username": username, "temporary_password": temporary_password,
             "insurance_policy": serialize(policy) if policy else None}
 
+
+@router.get("/reception/patients/{patient_id}/summary")
+async def reception_patient_summary(patient_id: UUID, request: Request, db: Db,
+                                    actor: EncounterReader) -> dict[str, Any]:
+    """Read-only, minimum-necessary patient data for reception identity checks.
+
+    This intentionally does not delegate to ``/patients/{id}``: that endpoint is
+    used by clinical staff and includes raw identifiers and clinical history.
+    """
+    patient = await get_row(db, Patient, patient_id)
+    encounters = list(await db.scalars(select(Encounter).where(
+        Encounter.patient_id == patient.id).order_by(Encounter.created_at.desc()).limit(10)))
+    record(db, actor.id, "reception.patient_summary.view", "patient", patient.id, request=request)
+    await db.commit()
+    return {
+        "id": patient.id,
+        "code": patient.code,
+        "full_name": patient.full_name,
+        "date_of_birth": patient.date_of_birth,
+        "sex": patient.sex,
+        "phone": patient.phone,
+        "address": patient.address,
+        "citizen_id_masked": mask_identifier(patient.citizen_id),
+        "insurance_number_masked": mask_identifier(patient.insurance_number),
+        "emergency_contact_name": patient.emergency_contact_name,
+        "emergency_contact_phone": patient.emergency_contact_phone,
+        "is_active": patient.is_active,
+        "recent_encounters": [{
+            "id": row.id,
+            "code": row.code,
+            "status": row.status,
+            "reason_for_visit": row.reason_for_visit,
+            "created_at": row.created_at,
+        } for row in encounters],
+    }
+
+
+@router.get("/reception/password-recovery-requests")
+async def password_recovery_requests(db: Db, actor: EncounterWriter) -> list[dict[str, Any]]:
+    await db.execute(update(PasswordRecoveryRequest).where(
+        PasswordRecoveryRequest.status == "PENDING",
+        PasswordRecoveryRequest.expires_at <= utcnow(),
+    ).values(status="EXPIRED"))
+    rows = (await db.execute(select(PasswordRecoveryRequest, Patient, User)
+        .join(Patient, Patient.id == PasswordRecoveryRequest.patient_id)
+        .join(User, User.id == PasswordRecoveryRequest.user_id)
+        .where(PasswordRecoveryRequest.status == "PENDING")
+        .order_by(PasswordRecoveryRequest.created_at.asc()))).all()
+    await db.commit()
+    return [{
+        "id": recovery.id,
+        "patient_id": patient.id,
+        "patient_code": patient.code,
+        "patient_name": patient.full_name,
+        "date_of_birth": patient.date_of_birth,
+        "citizen_id_masked": mask_citizen_id(patient.citizen_id),
+        "username": user.username,
+        "requested_at": recovery.created_at,
+        "expires_at": recovery.expires_at,
+    } for recovery, patient, user in rows]
+
+
+@router.post("/reception/password-recovery-requests/{recovery_id}/complete")
+async def complete_password_recovery(recovery_id: UUID, payload: PasswordRecoveryCompletionInput,
+                                     request: Request, db: Db, actor: EncounterWriter) -> dict[str, str]:
+    recovery = await get_row(db, PasswordRecoveryRequest, recovery_id, lock=True)
+    if recovery.status != "PENDING" or recovery.expires_at <= utcnow():
+        if recovery.status == "PENDING":
+            recovery.status = "EXPIRED"
+            await db.commit()
+        raise DomainError("RECOVERY_REQUEST_EXPIRED", "Recovery request is no longer active", 409)
+    patient = await get_row(db, Patient, recovery.patient_id, lock=True)
+    if (not patient.is_active or patient.user_id != recovery.user_id
+            or patient.citizen_id != payload.citizen_id.strip()
+            or patient.date_of_birth != payload.date_of_birth):
+        record(db, actor.id, "password.recovery.verification_failed", "patient", patient.id, request=request)
+        await db.commit()
+        raise DomainError("IDENTITY_VERIFICATION_FAILED", "Citizen identifier or date of birth does not match", 422)
+    user = await get_row(db, User, recovery.user_id, lock=True)
+    temporary_password = secrets.token_urlsafe(12) + "aA1!"
+    user.password_hash = await hash_password(temporary_password)
+    user.must_change_password = True
+    user.token_version += 1
+    await db.execute(update(AuthSession).where(AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None))
+                     .values(revoked_at=utcnow()))
+    recovery.status = "COMPLETED"
+    recovery.completed_by = actor.id
+    recovery.completed_at = utcnow()
+    await db.execute(update(PasswordRecoveryRequest).where(
+        PasswordRecoveryRequest.user_id == user.id,
+        PasswordRecoveryRequest.id != recovery.id,
+        PasswordRecoveryRequest.status == "PENDING",
+    ).values(status="EXPIRED"))
+    record(db, actor.id, "password.recovery.complete", "user", user.id, request=request)
+    await db.commit()
+    return {"username": user.username or user.email, "temporary_password": temporary_password}
+
 @router.post("/admin/beds", status_code=201)
 async def create_bed(payload: BedInput, request: Request, db: Db,
                      actor: CatalogAdmin) -> dict[str, Any]:
@@ -464,7 +581,6 @@ async def room_queue(room_id: UUID, db: Db, actor: QueueReader) -> list[dict[str
 
 @router.post("/queue/rooms/{room_id}/call-next")
 async def call_next(room_id: UUID, request: Request, db: Db, actor: QueueWriter) -> dict[str, Any]:
-    await ensure_room_access(db, actor, room_id)
     await get_row(db, Room, room_id, lock=True)
     priority = case((QueueTicket.priority == "EMERGENCY", 0), (QueueTicket.priority == "URGENT", 1), else_=2)
     ticket = await db.scalar(select(QueueTicket).where(QueueTicket.room_id == room_id, QueueTicket.status == "WAITING")
@@ -472,6 +588,7 @@ async def call_next(room_id: UUID, request: Request, db: Db, actor: QueueWriter)
     if ticket is None:
         raise DomainError("QUEUE_EMPTY", "No waiting patient in this room", 409)
     ensure_ticket_service_permission(actor, ticket)
+    await ensure_room_access(db, actor, room_id)
     transition_ticket(db, ticket, "CALLED", actor.id, request)
     ticket.called_at = utcnow()
     encounter = await get_row(db, Encounter, ticket.encounter_id)
@@ -484,8 +601,8 @@ async def call_next(room_id: UUID, request: Request, db: Db, actor: QueueWriter)
 @router.post("/queue/tickets/{ticket_id}/start")
 async def start_service(ticket_id: UUID, request: Request, db: Db, actor: QueueWriter) -> dict[str, Any]:
     ticket = await get_row(db, QueueTicket, ticket_id, lock=True)
-    await ensure_room_access(db, actor, ticket.room_id)
     ensure_ticket_service_permission(actor, ticket)
+    await ensure_room_access(db, actor, ticket.room_id)
     transition_ticket(db, ticket, "IN_SERVICE", actor.id, request)
     ticket.service_started_at = utcnow()
     encounter = await get_row(db, Encounter, ticket.encounter_id, lock=True)

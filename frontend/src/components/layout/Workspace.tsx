@@ -7,8 +7,8 @@ import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../common/LanguageSwitcher'
 
 const navigation: Record<string, [string, string][]> = {
-  RECEPTIONIST: [['hospital.reception', '/reception/dashboard'], ['hospital.queue', '/reception/queue']],
-  STAFF: [['nav.dashboard', '/staff/dashboard'], ['hospital.reception', '/reception/dashboard'], ['hospital.queue', '/reception/queue'], ['nav.patients', '/staff/patients'], ['nav.studies', '/staff/studies']],
+  RECEPTIONIST: [['hospital.reception', '/reception/dashboard'], ['hospital.patientLookup', '/reception/patients'], ['hospital.queue', '/reception/queue']],
+  STAFF: [['nav.dashboard', '/staff/dashboard'], ['hospital.reception', '/reception/dashboard'], ['hospital.patientLookup', '/reception/patients'], ['hospital.queue', '/reception/queue'], ['nav.patients', '/staff/patients'], ['nav.studies', '/staff/studies']],
   DOCTOR: [['nav.dashboard', '/doctor/dashboard'], ['hospital.doctorQueue', '/doctor/queue'], ['nav.doctorWorklist', '/doctor/worklist']],
   LAB_STAFF: [['hospital.labQueue', '/lab/queue']],
   IMAGING_STAFF: [['hospital.imagingQueue', '/imaging/queue'], ['nav.studies', '/staff/studies']],
@@ -16,7 +16,7 @@ const navigation: Record<string, [string, string][]> = {
   PHARMACIST: [['hospital.pharmacy', '/pharmacy/queue']],
   INPATIENT_STAFF: [['hospital.admission', '/inpatient/admissions']],
   PATIENT: [['hospital.today', '/patient/today'], ['hospital.visits', '/patient/visits'], ['nav.dashboard', '/patient/dashboard'], ['nav.patientStudies', '/patient/studies'], ['nav.releasedReports', '/patient/reports']],
-  ADMIN: [['nav.dashboard', '/admin/dashboard'], ['hospital.admin', '/admin/hospital'], ['hospital.reception', '/reception/dashboard'], ['hospital.queue', '/reception/queue'], ['nav.users', '/admin/users'], ['nav.roles', '/admin/roles'], ['nav.permissions', '/admin/permissions'], ['nav.aiJobs', '/admin/ai-jobs'], ['nav.audit', '/admin/audit']],
+  ADMIN: [['nav.dashboard', '/admin/dashboard'], ['hospital.admin', '/admin/hospital'], ['nav.publicContent', '/admin/public-content'], ['hospital.reception', '/reception/dashboard'], ['hospital.patientLookup', '/reception/patients'], ['hospital.queue', '/reception/queue'], ['nav.users', '/admin/users'], ['nav.roles', '/admin/roles'], ['nav.permissions', '/admin/permissions'], ['nav.aiJobs', '/admin/ai-jobs'], ['nav.audit', '/admin/audit']],
 }
 
 const pathRoles: Record<string, string[]> = {
