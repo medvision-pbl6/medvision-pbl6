@@ -1,6 +1,22 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Box, Button, Card, CardContent, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
+  MenuItem,
+  Paper,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Typography,
+} from '@mui/material'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../services/api/client'
 import { Department, Encounter, Service } from './types'
@@ -10,40 +26,746 @@ import { DiagnosticOrderBuilder } from './DiagnosticOrderBuilder'
 import { PrescriptionEditor } from './PrescriptionEditor'
 import { workflowLabel } from './labels'
 import { useTranslation } from 'react-i18next'
+import {
+  IconActivity,
+  IconBed,
+  IconBrain,
+  IconCheck,
+  IconFlask,
+  IconPill,
+  IconRadiology,
+  IconStethoscope,
+  IconUser,
+} from '../../components/common/MedicalIcons'
 
 export function DoctorEncounterPage() {
-  const { id = '' } = useParams(); const cache = useQueryClient(); const { i18n } = useTranslation()
+  const { id = '' } = useParams()
+  const cache = useQueryClient()
+  const { i18n } = useTranslation()
+
+  // State: Tab selection
+  const [currentTab, setCurrentTab] = useState(0)
+
+  // State: Order selection & drafts
   const [selectedServices, setSelectedServices] = useState<string[]>([])
-  const [orderDrafts, setOrderDrafts] = useState<Record<string, { priority: string; notes: string; destination_room_id?: string }>>({})
-  const encounter = useQuery({ queryKey: ['encounter', id], queryFn: () => api<Encounter>('/encounters/' + id), enabled: !!id })
-  const services = useQuery({ queryKey: ['hospital-services'], queryFn: () => api<Service[]>('/hospital/services') })
-  const systems = useQuery({ queryKey: ['clinical-systems'], queryFn: () => api<Array<{ code: string; name_vi: string }>>('/hospital/clinical-systems') })
-  const departments = useQuery({ queryKey: ['hospital-departments'], queryFn: () => api<Department[]>('/hospital/departments') })
-  const mutation = useMutation({
-    mutationFn: ({ path, method = 'POST', body }: { path: string; method?: string; body: object }) => api(path, { method, body: JSON.stringify(body) }),
-    onSuccess: () => cache.invalidateQueries({ queryKey: ['encounter', id] }),
+  const [orderDrafts, setOrderDrafts] = useState<
+    Record<string, { priority: string; notes: string; destination_room_id?: string }>
+  >({})
+
+  // Controlled draft state for Clinical Information (preserves values across tab switches!)
+  const [clinicalDraft, setClinicalDraft] = useState({
+    initial_symptoms: '',
+    symptom_duration: '',
+    physical_examination: '',
+    vital_signs: '',
+    initial_notes: '',
+    organ_system: 'OTHER',
   })
-  const submit = (event: React.FormEvent<HTMLFormElement>, path: string, method = 'POST') => {
-    event.preventDefault(); mutation.mutate({ path, method, body: Object.fromEntries(new FormData(event.currentTarget)) })
+  const [clinicalInitialized, setClinicalInitialized] = useState(false)
+
+  // Controlled draft state for Diagnosis
+  const [diagnosisDraft, setDiagnosisDraft] = useState({
+    code: '',
+    name: '',
+    notes: '',
+  })
+
+  // Controlled draft state for Admission
+  const [admissionDraft, setAdmissionDraft] = useState({
+    department_id: '',
+    reason: '',
+  })
+
+  // Queries
+  const encounter = useQuery({
+    queryKey: ['encounter', id],
+    queryFn: () => api<Encounter>('/encounters/' + id),
+    enabled: !!id,
+  })
+  const services = useQuery({
+    queryKey: ['hospital-services'],
+    queryFn: () => api<Service[]>('/hospital/services'),
+  })
+  const systems = useQuery({
+    queryKey: ['clinical-systems'],
+    queryFn: () => api<Array<{ code: string; name_vi: string }>>('/hospital/clinical-systems'),
+  })
+  const departments = useQuery({
+    queryKey: ['hospital-departments'],
+    queryFn: () => api<Department[]>('/hospital/departments'),
+  })
+
+  // Mutation
+  const mutation = useMutation({
+    mutationFn: ({ path, method = 'POST', body }: { path: string; method?: string; body: object }) =>
+      api(path, { method, body: JSON.stringify(body) }),
+    onSuccess: () => {
+      void cache.invalidateQueries({ queryKey: ['encounter', id] })
+    },
+  })
+
+  // Initialize clinical draft from loaded encounter once
+  useEffect(() => {
+    if (encounter.data && !clinicalInitialized) {
+      setClinicalDraft({
+        initial_symptoms: encounter.data.initial_symptoms || '',
+        symptom_duration: encounter.data.symptom_duration || '',
+        physical_examination: encounter.data.physical_examination || '',
+        vital_signs: encounter.data.vital_signs || '',
+        initial_notes: encounter.data.initial_notes || '',
+        organ_system: encounter.data.organ_system || 'OTHER',
+      })
+      setClinicalInitialized(true)
+    }
+  }, [encounter.data, clinicalInitialized])
+
+  if (encounter.isPending) {
+    return (
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '50vh', gap: 2 }}>
+        <CircularProgress size={32} />
+        <Typography sx={{ fontWeight: 600, color: 'text.secondary' }}>Đang tải hồ sơ khám lâm sàng…</Typography>
+      </Box>
+    )
   }
-  if (encounter.isPending) return <Typography>Đang tải hồ sơ khám…</Typography>
-  if (!encounter.data) return <Alert severity="error">Không tìm thấy lượt khám.</Alert>
+
+  if (!encounter.data) {
+    return <Alert severity="error">Không tìm thấy lượt khám tương ứng.</Alert>
+  }
+
   const row = encounter.data
   const activeConsultation = ['IN_CONSULTATION', 'IN_RECONSULTATION'].includes(row.status)
-  const errorMessage = mutation.error instanceof ApiError && mutation.error.code === 'CONSULTATION_NOT_ACTIVE' ? 'Ca khám chưa được bắt đầu. Vui lòng gọi và bắt đầu lượt khám trong Hàng đợi khám trước khi nhập thông tin.' : mutation.error instanceof ApiError && ['FORBIDDEN', 'SERVICE_ROLE_REQUIRED'].includes(mutation.error.code) ? 'Phiên hiện tại không có quyền bác sĩ cho thao tác này. Hãy đăng xuất, đóng các tab đang dùng role khác và đăng nhập lại bằng tài khoản bác sĩ.' : mutation.error instanceof Error ? mutation.error.message : ''
-  return <Stack spacing={3}>
-    <Box><Typography variant="h4">Khám bệnh · {row.code}</Typography><Typography>{row.patient?.full_name} · {row.reason_for_visit}</Typography><Typography color="text.secondary">Trạng thái: {workflowLabel(row.status, i18n.language)}</Typography></Box>
-    {errorMessage && <Alert severity="error">{errorMessage}</Alert>}
-    {!activeConsultation && ['WAITING_CONSULTATION', 'WAITING_RECONSULTATION'].includes(row.status) && <Alert severity="warning" action={<Button component={Link} to="/doctor/queue" color="inherit">Về hàng đợi khám</Button>}>Ca này đang chờ {row.status === 'WAITING_RECONSULTATION' ? 'tái khám' : 'khám'}. Hãy chọn đúng phòng trong Hàng đợi khám, bấm Gọi bệnh nhân tiếp theo rồi bấm Bắt đầu. Sau đó mới có thể lưu thông tin lâm sàng.</Alert>}
-    <DoctorPatientContext encounter={row} />
-    <Card><CardContent><Typography variant="h6">Thông tin lâm sàng</Typography><Box component="form" onSubmit={event => submit(event, '/encounters/' + id + '/consultation', 'PUT')}>
-      <Stack spacing={2} sx={{ mt: 2 }}><TextField name="initial_symptoms" label="Triệu chứng" multiline defaultValue={row.initial_symptoms || ''} /><TextField name="symptom_duration" label="Thời gian xuất hiện" defaultValue={row.symptom_duration || ''} /><TextField name="physical_examination" label="Khám thực thể" multiline defaultValue={row.physical_examination || ''} /><TextField name="vital_signs" label="Dấu hiệu sinh tồn" multiline defaultValue={row.vital_signs || ''} /><TextField name="initial_notes" label="Ghi chú" multiline defaultValue={row.initial_notes || ''} /><TextField name="organ_system" select label="Hệ cơ quan" defaultValue={row.organ_system || 'OTHER'}>{systems.data?.map(system => <MenuItem key={system.code} value={system.code}>{system.name_vi}</MenuItem>)}</TextField><Button type="submit" variant="contained" disabled={!activeConsultation}>Lưu thông tin khám</Button></Stack>
-    </Box></CardContent></Card>
-    <DiagnosticOrderBuilder services={services.data || []} departments={departments.data || []} selected={selectedServices} drafts={orderDrafts} disabled={!['IN_CONSULTATION', 'IN_RECONSULTATION'].includes(row.status)} onToggle={(serviceId, checked) => setSelectedServices(checked ? [...selectedServices, serviceId] : selectedServices.filter(value => value !== serviceId))} onDraft={(serviceId, draft) => setOrderDrafts({ ...orderDrafts, [serviceId]: draft })} onSubmit={() => mutation.mutate({ path: '/encounters/' + id + '/orders', body: { reason: 'Chỉ định do bác sĩ duyệt trong buổi khám', items: selectedServices.map(service_id => ({ service_id, priority: orderDrafts[service_id]?.priority || 'ROUTINE', notes: orderDrafts[service_id]?.notes || '', destination_room_id: orderDrafts[service_id]?.destination_room_id || services.data?.find(service => service.id === service_id)?.default_room_id })) } })} />
-    <Card><CardContent><Typography variant="h6">Kết quả cận lâm sàng</Typography><Stack spacing={1} sx={{ mt: 2 }}>{row.diagnostic_items?.length ? row.diagnostic_items.map(item => <Alert key={item.id} severity={item.result ? "success" : "info"}><b>{item.service.name_vi}</b>: {item.result ? item.result.value + " " + item.result.unit : "Chưa có kết quả"}</Alert>) : <Typography color="text.secondary">Chưa có chỉ định.</Typography>}</Stack></CardContent></Card>
-    <DoctorDecisionSupportPanel encounterId={id} active={['IN_CONSULTATION','IN_RECONSULTATION'].includes(row.status)} onAddSuggestedTests={codes => setSelectedServices(Array.from(new Set([...selectedServices, ...(services.data || []).filter(service => codes.includes(service.code)).map(service => service.id)])))} />
-    <Card><CardContent><Typography variant="h6">Chẩn đoán cuối cùng</Typography><Box component="form" onSubmit={event => submit(event, '/encounters/' + id + '/diagnosis')}><Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mt: 2 }}><TextField name="code" label="Mã ICD (nếu có)" /><TextField name="name" label="Chẩn đoán" required fullWidth /><TextField name="notes" label="Ghi chú" /><Button type="submit" disabled={!['IN_CONSULTATION','IN_RECONSULTATION'].includes(row.status)}>Xác nhận</Button></Stack></Box></CardContent></Card>
-    <PrescriptionEditor encounterId={id} enabled={row.status === "DIAGNOSED"} />
-    <Card><CardContent><Typography variant="h6">Chỉ định nhập viện</Typography><Box component="form" onSubmit={event => submit(event, "/encounters/" + id + "/admission")}><Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ mt: 2 }}><TextField name="department_id" select label="Khoa nội trú" required sx={{ minWidth: 240 }}>{departments.data?.filter(d => d.code === "INPATIENT" || d.code === "GENERAL").map(d => <MenuItem key={d.id} value={d.id}>{d.name_vi}</MenuItem>)}</TextField><TextField name="reason" label="Lý do nhập viện" required fullWidth /><Button type="submit" disabled={!["IN_CONSULTATION","IN_RECONSULTATION","DIAGNOSED","TREATMENT_PLANNED"].includes(row.status)}>Chuyển nội trú</Button></Stack></Box></CardContent></Card>
-  </Stack>
+
+  const errorMessage =
+    mutation.error instanceof ApiError && mutation.error.code === 'CONSULTATION_NOT_ACTIVE'
+      ? 'Ca khám chưa được bắt đầu. Vui lòng gọi và bắt đầu lượt khám trong Hàng đợi khám trước khi nhập thông tin.'
+      : mutation.error instanceof ApiError && ['FORBIDDEN', 'SERVICE_ROLE_REQUIRED'].includes(mutation.error.code)
+        ? 'Phiên hiện tại không có quyền bác sĩ cho thao tác này. Hãy đăng xuất, đóng các tab đang dùng role khác và đăng nhập lại bằng tài khoản bác sĩ.'
+        : mutation.error instanceof Error
+          ? mutation.error.message
+          : ''
+
+  const diagnosticItems = row.diagnostic_items || []
+  const verifiedCount = diagnosticItems.filter((i) => i.result).length
+
+  return (
+    <Stack spacing={2.5}>
+      {/* Top Clinical Header & Patient Ribbon */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: { xs: 2, sm: 3 },
+          borderRadius: 3.5,
+          border: '1px solid',
+          borderColor: 'divider',
+          background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 251, 255, 0.95) 100%)',
+          boxShadow: '0 8px 24px -4px rgba(18, 59, 93, 0.05)',
+        }}
+      >
+        <Stack
+          direction={{ xs: 'column', md: 'row' }}
+          spacing={2.5}
+          sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
+        >
+          {/* Patient summary */}
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <Avatar
+              sx={{
+                width: 52,
+                height: 52,
+                bgcolor: 'primary.main',
+                fontSize: '1.25rem',
+                fontWeight: 800,
+                boxShadow: '0 4px 14px rgba(36, 120, 207, 0.3)',
+              }}
+            >
+              {row.patient?.full_name?.charAt(0) || 'P'}
+            </Avatar>
+            <Box>
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                <Typography variant="h5" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                  {row.patient?.full_name || 'Bệnh nhân'}
+                </Typography>
+                <Chip
+                  size="small"
+                  label={row.code}
+                  sx={{ fontWeight: 700, bgcolor: 'rgba(36, 120, 207, 0.08)', color: 'primary.main' }}
+                />
+              </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                Lý do khám: <b>{row.reason_for_visit}</b>
+              </Typography>
+            </Box>
+          </Box>
+
+          {/* Status & Queue Actions */}
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+            <Box sx={{ textAlign: { xs: 'left', md: 'right' } }}>
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 600 }}>
+                Trạng thái lượt khám
+              </Typography>
+              <Chip
+                label={workflowLabel(row.status, i18n.language)}
+                color={activeConsultation ? 'success' : row.status === 'DIAGNOSED' ? 'primary' : 'default'}
+                sx={{ fontWeight: 700, mt: 0.2 }}
+              />
+            </Box>
+
+            <Button
+              component={Link}
+              to="/doctor/queue"
+              variant="outlined"
+              size="small"
+              sx={{ borderRadius: 2, fontWeight: 600 }}
+            >
+              Về hàng đợi khám
+            </Button>
+          </Stack>
+        </Stack>
+
+        {errorMessage && (
+          <Alert severity="error" sx={{ mt: 2, borderRadius: 2 }}>
+            {errorMessage}
+          </Alert>
+        )}
+
+        {!activeConsultation && ['WAITING_CONSULTATION', 'WAITING_RECONSULTATION'].includes(row.status) && (
+          <Alert
+            severity="warning"
+            sx={{ mt: 2, borderRadius: 2 }}
+            action={
+              <Button component={Link} to="/doctor/queue" color="inherit" size="small" sx={{ fontWeight: 700 }}>
+                Về hàng đợi khám
+              </Button>
+            }
+          >
+            Ca này đang chờ {row.status === 'WAITING_RECONSULTATION' ? 'tái khám' : 'khám'}. Hãy chọn đúng phòng trong
+            Hàng đợi khám, bấm <b>Gọi bệnh nhân tiếp theo</b> rồi bấm <b>Bắt đầu</b> để có thể cập nhật thông tin lâm sàng.
+          </Alert>
+        )}
+      </Paper>
+
+      {/* Structured Clinical Tabs Navigation */}
+      <Paper
+        elevation={0}
+        sx={{
+          borderRadius: 3,
+          border: '1px solid',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
+          overflow: 'hidden',
+        }}
+      >
+        <Tabs
+          value={currentTab}
+          onChange={(_e, val) => setCurrentTab(val)}
+          variant="scrollable"
+          scrollButtons="auto"
+          sx={{
+            px: 2,
+            pt: 1,
+            borderBottom: '1px solid',
+            borderColor: 'divider',
+            '& .MuiTab-root': {
+              minHeight: 48,
+              fontWeight: 700,
+              fontSize: '0.88rem',
+              textTransform: 'none',
+              borderRadius: '8px 8px 0 0',
+              mr: 1,
+            },
+          }}
+        >
+          <Tab
+            icon={<IconUser sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="1. Tổng quan & Tiền sử"
+          />
+          <Tab
+            icon={<IconStethoscope sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                <span>2. Khám lâm sàng</span>
+                {clinicalDraft.initial_symptoms && <IconCheck sx={{ fontSize: 14, color: 'success.main' }} />}
+              </Box>
+            }
+          />
+          <Tab
+            icon={<IconFlask sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                <span>3. Chỉ định CLS</span>
+                {selectedServices.length > 0 && (
+                  <Chip
+                    size="small"
+                    label={selectedServices.length}
+                    color="primary"
+                    sx={{ height: 18, fontSize: '0.68rem', fontWeight: 800 }}
+                  />
+                )}
+              </Box>
+            }
+          />
+          <Tab
+            icon={<IconRadiology sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                <span>4. Kết quả CLS</span>
+                {diagnosticItems.length > 0 && (
+                  <Chip
+                    size="small"
+                    label={`${verifiedCount}/${diagnosticItems.length}`}
+                    color={verifiedCount === diagnosticItems.length ? 'success' : 'default'}
+                    sx={{ height: 18, fontSize: '0.68rem', fontWeight: 700 }}
+                  />
+                )}
+              </Box>
+            }
+          />
+          <Tab
+            icon={<IconBrain sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.6 }}>
+                <span>5. Chẩn đoán</span>
+                {row.status === 'DIAGNOSED' && <IconCheck sx={{ fontSize: 14, color: 'success.main' }} />}
+              </Box>
+            }
+          />
+          <Tab
+            icon={<IconPill sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="6. Kê đơn & Điều trị"
+          />
+          <Tab
+            icon={<IconBed sx={{ fontSize: 18 }} />}
+            iconPosition="start"
+            label="7. Nhập viện & Hoàn tất"
+          />
+        </Tabs>
+
+        {/* Tab 0: Overview & Context */}
+        {currentTab === 0 && (
+          <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, mb: 2, color: 'primary.dark' }}>
+              Bối cảnh bệnh nhân & Lịch sử tiếp nhận
+            </Typography>
+            <DoctorPatientContext encounter={row} />
+            <Box sx={{ mt: 3, display: 'flex', justifyContent: 'flex-end' }}>
+              <Button
+                variant="contained"
+                onClick={() => setCurrentTab(1)}
+                endIcon={<IconActivity sx={{ fontSize: 18 }} />}
+                sx={{ fontWeight: 700 }}
+              >
+                Tiếp tục: Khám lâm sàng
+              </Button>
+            </Box>
+          </Box>
+        )}
+
+        {/* Tab 1: Clinical Info Form */}
+        {currentTab === 1 && (
+          <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, mb: 1, color: 'primary.dark' }}>
+              Khám lâm sàng & Dấu hiệu sinh tồn
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+              Nhập các triệu chứng, thời gian khởi phát, khám thực thể và hệ cơ quan chính. Dữ liệu được lưu trữ an toàn trong ca khám.
+            </Typography>
+
+            <Box
+              component="form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                mutation.mutate({
+                  path: '/encounters/' + id + '/consultation',
+                  method: 'PUT',
+                  body: clinicalDraft,
+                })
+              }}
+            >
+              <Stack spacing={2.5}>
+                <TextField
+                  label="Triệu chứng chính"
+                  multiline
+                  minRows={2}
+                  value={clinicalDraft.initial_symptoms}
+                  onChange={(e) => setClinicalDraft({ ...clinicalDraft, initial_symptoms: e.target.value })}
+                  placeholder="Mô tả triệu chứng bệnh nhân phản ánh..."
+                  fullWidth
+                />
+
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <TextField
+                    label="Thời gian xuất hiện"
+                    value={clinicalDraft.symptom_duration}
+                    onChange={(e) => setClinicalDraft({ ...clinicalDraft, symptom_duration: e.target.value })}
+                    placeholder="Ví dụ: 3 ngày trước, 2 tuần..."
+                    sx={{ flex: 1 }}
+                  />
+
+                  <TextField
+                    select
+                    label="Hệ cơ quan"
+                    value={clinicalDraft.organ_system}
+                    onChange={(e) => setClinicalDraft({ ...clinicalDraft, organ_system: e.target.value })}
+                    sx={{ flex: 1 }}
+                  >
+                    {systems.data?.map((system) => (
+                      <MenuItem key={system.code} value={system.code}>
+                        {system.name_vi}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Stack>
+
+                <TextField
+                  label="Khám thực thể"
+                  multiline
+                  minRows={2}
+                  value={clinicalDraft.physical_examination}
+                  onChange={(e) => setClinicalDraft({ ...clinicalDraft, physical_examination: e.target.value })}
+                  placeholder="Khám tim phổi, ổ bụng, thần kinh, vận động..."
+                  fullWidth
+                />
+
+                <TextField
+                  label="Dấu hiệu sinh tồn"
+                  value={clinicalDraft.vital_signs}
+                  onChange={(e) => setClinicalDraft({ ...clinicalDraft, vital_signs: e.target.value })}
+                  placeholder="Mạch, Huyết áp, Nhiệt độ, SpO2 (Ví dụ: HA: 120/80 mmHg, Mạch: 76 l/p)..."
+                  fullWidth
+                />
+
+                <TextField
+                  label="Ghi chú lâm sàng bổ sung"
+                  multiline
+                  minRows={2}
+                  value={clinicalDraft.initial_notes}
+                  onChange={(e) => setClinicalDraft({ ...clinicalDraft, initial_notes: e.target.value })}
+                  placeholder="Lưu ý tiền sử dị ứng, diễn biến đặc biệt..."
+                  fullWidth
+                />
+
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 1 }}>
+                  <Button variant="text" onClick={() => setCurrentTab(0)}>
+                    ← Quay lại Tổng quan
+                  </Button>
+                  <Stack direction="row" spacing={1.5}>
+                    <Button
+                      type="submit"
+                      variant="contained"
+                      disabled={!activeConsultation || mutation.isPending}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      {mutation.isPending ? 'Đang lưu…' : 'Lưu thông tin khám'}
+                    </Button>
+                    <Button variant="outlined" onClick={() => setCurrentTab(2)} sx={{ fontWeight: 700 }}>
+                      Sang chỉ định CLS →
+                    </Button>
+                  </Stack>
+                </Box>
+              </Stack>
+            </Box>
+          </Box>
+        )}
+
+        {/* Tab 2: Diagnostic Orders & Decision Support */}
+        {currentTab === 2 && (
+          <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, mb: 1, color: 'primary.dark' }}>
+              Chỉ định cận lâm sàng & Hỗ trợ quyết định
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+              Chọn các dịch vụ xét nghiệm (LAB) và chẩn đoán hình ảnh (IMAGING). Xem gợi ý hỗ trợ từ hệ thống.
+            </Typography>
+
+            <Stack spacing={3}>
+              <DiagnosticOrderBuilder
+                services={services.data || []}
+                departments={departments.data || []}
+                selected={selectedServices}
+                drafts={orderDrafts}
+                disabled={!activeConsultation}
+                onToggle={(serviceId, checked) =>
+                  setSelectedServices(
+                    checked ? [...selectedServices, serviceId] : selectedServices.filter((v) => v !== serviceId)
+                  )
+                }
+                onDraft={(serviceId, draft) => setOrderDrafts({ ...orderDrafts, [serviceId]: draft })}
+                onSubmit={() =>
+                  mutation.mutate({
+                    path: '/encounters/' + id + '/orders',
+                    body: {
+                      reason: 'Chỉ định do bác sĩ duyệt trong buổi khám',
+                      items: selectedServices.map((service_id) => ({
+                        service_id,
+                        priority: orderDrafts[service_id]?.priority || 'ROUTINE',
+                        notes: orderDrafts[service_id]?.notes || '',
+                        destination_room_id:
+                          orderDrafts[service_id]?.destination_room_id ||
+                          services.data?.find((s) => s.id === service_id)?.default_room_id,
+                      })),
+                    },
+                  })
+                }
+              />
+
+              <DoctorDecisionSupportPanel
+                encounterId={id}
+                active={activeConsultation}
+                onAddSuggestedTests={(codes) =>
+                  setSelectedServices(
+                    Array.from(
+                      new Set([
+                        ...selectedServices,
+                        ...(services.data || []).filter((s) => codes.includes(s.code)).map((s) => s.id),
+                      ])
+                    )
+                  )
+                }
+              />
+
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 1 }}>
+                <Button variant="text" onClick={() => setCurrentTab(1)}>
+                  ← Quay lại Khám lâm sàng
+                </Button>
+                <Button variant="outlined" onClick={() => setCurrentTab(3)} sx={{ fontWeight: 700 }}>
+                  Xem kết quả CLS →
+                </Button>
+              </Box>
+            </Stack>
+          </Box>
+        )}
+
+        {/* Tab 3: Diagnostic Results */}
+        {currentTab === 3 && (
+          <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, mb: 1, color: 'primary.dark' }}>
+              Kết quả cận lâm sàng
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+              Theo dõi kết quả từ phòng xét nghiệm và chẩn đoán hình ảnh DICOM.
+            </Typography>
+
+            <Stack spacing={1.5}>
+              {diagnosticItems.length ? (
+                diagnosticItems.map((item) => (
+                  <Card key={item.id} variant="outlined" sx={{ borderRadius: 2.5 }}>
+                    <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
+                        <Box sx={{ flex: 1 }}>
+                          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                            {item.service.name_vi}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Trạng thái: <b>{workflowLabel(item.status, i18n.language)}</b>
+                          </Typography>
+                        </Box>
+                        {item.result ? (
+                          <Alert severity="success" sx={{ py: 0.5, px: 2, borderRadius: 2 }}>
+                            <b>Kết quả:</b> {item.result.value} {item.result.unit}
+                          </Alert>
+                        ) : (
+                          <Chip size="small" label="Đang chờ kết quả" color="info" variant="outlined" />
+                        )}
+                      </Stack>
+                    </CardContent>
+                  </Card>
+                ))
+              ) : (
+                <Alert severity="info" sx={{ borderRadius: 2 }}>
+                  Chưa có chỉ định cận lâm sàng nào cho ca khám này. Bác sĩ có thể chỉ định tại tab "3. Chỉ định CLS".
+                </Alert>
+              )}
+            </Stack>
+
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 3 }}>
+              <Button variant="text" onClick={() => setCurrentTab(2)}>
+                ← Quay lại Chỉ định CLS
+              </Button>
+              <Button variant="contained" onClick={() => setCurrentTab(4)} sx={{ fontWeight: 700 }}>
+                Tiếp tục: Chẩn đoán →
+              </Button>
+            </Box>
+          </Box>
+        )}
+
+        {/* Tab 4: Final Diagnosis */}
+        {currentTab === 4 && (
+          <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, mb: 1, color: 'primary.dark' }}>
+              Chẩn đoán xác định
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+              Nhập mã ICD-10 và kết luận chẩn đoán cuối cùng của bác sĩ điều trị.
+            </Typography>
+
+            <Box
+              component="form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                mutation.mutate({
+                  path: '/encounters/' + id + '/diagnosis',
+                  method: 'POST',
+                  body: diagnosisDraft,
+                })
+              }}
+            >
+              <Stack spacing={2.5}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <TextField
+                    label="Mã ICD-10 (nếu có)"
+                    value={diagnosisDraft.code}
+                    onChange={(e) => setDiagnosisDraft({ ...diagnosisDraft, code: e.target.value })}
+                    placeholder="Ví dụ: J00, I10, E11..."
+                    sx={{ width: { sm: 220 } }}
+                  />
+                  <TextField
+                    label="Chẩn đoán xác định"
+                    value={diagnosisDraft.name}
+                    onChange={(e) => setDiagnosisDraft({ ...diagnosisDraft, name: e.target.value })}
+                    required
+                    fullWidth
+                    placeholder="Nhập tên bệnh chẩn đoán..."
+                  />
+                </Stack>
+
+                <TextField
+                  label="Ghi chú lâm sàng & Diễn biến chẩn đoán"
+                  multiline
+                  minRows={2}
+                  value={diagnosisDraft.notes}
+                  onChange={(e) => setDiagnosisDraft({ ...diagnosisDraft, notes: e.target.value })}
+                  placeholder="Ghi chú thêm về phân độ bệnh, biến chứng hoặc tiên lượng..."
+                  fullWidth
+                />
+
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 1 }}>
+                  <Button variant="text" onClick={() => setCurrentTab(3)}>
+                    ← Quay lại Kết quả CLS
+                  </Button>
+                  <Stack direction="row" spacing={1.5}>
+                    <Button
+                      type="submit"
+                      variant="contained"
+                      disabled={!activeConsultation || mutation.isPending || !diagnosisDraft.name.trim()}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      {mutation.isPending ? 'Đang lưu…' : 'Xác nhận Chẩn đoán'}
+                    </Button>
+                    <Button variant="outlined" onClick={() => setCurrentTab(5)} sx={{ fontWeight: 700 }}>
+                      Kê đơn thuốc →
+                    </Button>
+                  </Stack>
+                </Box>
+              </Stack>
+            </Box>
+          </Box>
+        )}
+
+        {/* Tab 5: Prescription & Treatment */}
+        {currentTab === 5 && (
+          <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, mb: 1, color: 'primary.dark' }}>
+              Kê đơn thuốc & Phác đồ điều trị
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+              Kê đơn thuốc cho bệnh nhân sau khi có chẩn đoán xác định. Dữ liệu sẽ được gửi đến quầy dược nội viện.
+            </Typography>
+
+            <PrescriptionEditor encounterId={id} enabled={row.status === 'DIAGNOSED'} />
+
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 3 }}>
+              <Button variant="text" onClick={() => setCurrentTab(4)}>
+                ← Quay lại Chẩn đoán
+              </Button>
+              <Button variant="contained" onClick={() => setCurrentTab(6)} sx={{ fontWeight: 700 }}>
+                Nhập viện hoặc Hoàn tất →
+              </Button>
+            </Box>
+          </Box>
+        )}
+
+        {/* Tab 6: Admission / Finalization */}
+        {currentTab === 6 && (
+          <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, mb: 1, color: 'primary.dark' }}>
+              Chỉ định nhập viện nội trú / Hoàn tất ca khám
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+              Nếu bệnh nhân cần theo dõi hoặc điều trị nội trú, chuyển ca khám sang khoa nội trú tương ứng.
+            </Typography>
+
+            <Box
+              component="form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                mutation.mutate({
+                  path: '/encounters/' + id + '/admission',
+                  method: 'POST',
+                  body: admissionDraft,
+                })
+              }}
+            >
+              <Stack spacing={2.5} sx={{ maxWidth: 720 }}>
+                <TextField
+                  select
+                  label="Khoa nội trú tiếp nhận"
+                  value={admissionDraft.department_id}
+                  onChange={(e) => setAdmissionDraft({ ...admissionDraft, department_id: e.target.value })}
+                  required
+                  fullWidth
+                >
+                  {departments.data
+                    ?.filter((d) => d.code === 'INPATIENT' || d.code === 'GENERAL')
+                    .map((d) => (
+                      <MenuItem key={d.id} value={d.id}>
+                        {d.name_vi}
+                      </MenuItem>
+                    ))}
+                </TextField>
+
+                <TextField
+                  label="Lý do nhập viện"
+                  multiline
+                  minRows={3}
+                  value={admissionDraft.reason}
+                  onChange={(e) => setAdmissionDraft({ ...admissionDraft, reason: e.target.value })}
+                  required
+                  fullWidth
+                  placeholder="Ghi rõ tình trạng, chỉ định theo dõi, phác đồ điều trị nội trú..."
+                />
+
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 1 }}>
+                  <Button variant="text" onClick={() => setCurrentTab(5)}>
+                    ← Quay lại Kê đơn
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="contained"
+                    color="primary"
+                    disabled={
+                      !['IN_CONSULTATION', 'IN_RECONSULTATION', 'DIAGNOSED', 'TREATMENT_PLANNED'].includes(
+                        row.status
+                      ) ||
+                      mutation.isPending ||
+                      !admissionDraft.department_id ||
+                      !admissionDraft.reason.trim()
+                    }
+                    sx={{ fontWeight: 700 }}
+                  >
+                    {mutation.isPending ? 'Đang chuyển…' : 'Xác nhận Chuyển Nội Trú'}
+                  </Button>
+                </Box>
+              </Stack>
+            </Box>
+          </Box>
+        )}
+      </Paper>
+    </Stack>
+  )
 }

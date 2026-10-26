@@ -1,112 +1,1365 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Box, Button, Card, CardContent, Chip, Divider, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  Divider,
+  Grid,
+  MenuItem,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material'
 import { Link } from 'react-router-dom'
 import { api } from '../../services/api/client'
 import { Department, DiagnosticItem, Dispense, Encounter, Invoice, QueueTicket } from './types'
 import { LabAttachmentUploader } from './LabAttachmentUploader'
 import { workflowLabel } from './labels'
 import { useTranslation } from 'react-i18next'
+import {
+  IconBed,
+  IconCheck,
+  IconClock,
+  IconFlask,
+  IconHospital,
+  IconPill,
+  IconRadiology,
+  IconReceipt,
+  IconStethoscope,
+  IconUser,
+} from '../../components/common/MedicalIcons'
+import { PulseDot } from '../../components/common/LivingMotion'
 
-function State({ value }: { value: string }) {
+function StateBadge({ value }: { value: string }) {
   const { i18n } = useTranslation()
-  return <Chip size="small" label={workflowLabel(value, i18n.language)} color={['CALLED', 'READY', 'RESULTS_READY'].includes(value) ? 'success' : 'default'} />
+  const isSuccess = ['CALLED', 'READY', 'RESULTS_READY', 'VERIFIED', 'ADMITTED', 'DISPENSED'].includes(value)
+  const isWarning = ['WAITING', 'REQUESTED', 'WAITING_CONSULTATION', 'WAITING_RECONSULTATION'].includes(value)
+  const isPrimary = ['IN_SERVICE', 'IN_PROGRESS', 'IN_CONSULTATION', 'PREPARING'].includes(value)
+
+  return (
+    <Chip
+      size="small"
+      label={workflowLabel(value, i18n.language)}
+      color={isSuccess ? 'success' : isWarning ? 'warning' : isPrimary ? 'primary' : 'default'}
+      sx={{
+        fontWeight: 700,
+        fontSize: '0.75rem',
+        borderRadius: 1.5,
+      }}
+    />
+  )
 }
 
 function ErrorLine({ error }: { error: unknown }) {
-  return error instanceof Error ? <Alert severity="error">{error.message}</Alert> : null
+  return error instanceof Error ? (
+    <Alert severity="error" sx={{ borderRadius: 2 }}>
+      {error.message}
+    </Alert>
+  ) : null
 }
 
 export { ReceptionWizard as ReceptionPage } from './ReceptionWizard'
 
+/* =========================================================================
+   QUEUE COORDINATION & DOCTOR QUEUE
+   ========================================================================= */
 export function QueuePage({ doctor = false }: { doctor?: boolean }) {
   const cache = useQueryClient()
   const [roomId, setRoomId] = useState('')
   const [transferId, setTransferId] = useState('')
   const [destinationRoomId, setDestinationRoomId] = useState('')
   const [transferReason, setTransferReason] = useState('')
-  const departments = useQuery({ queryKey: ['hospital-departments'], queryFn: () => api<Department[]>('/hospital/departments') })
-  const rooms = useMemo(() => departments.data?.flatMap(d => d.rooms) || [], [departments.data])
-  const queue = useQuery({ queryKey: ['room-queue', roomId], queryFn: () => api<QueueTicket[]>('/queue/rooms/' + roomId), enabled: !!roomId, refetchInterval: 5000 })
-  const action = useMutation({
-    mutationFn: ({ path, body }: { path: string; body?: object }) => api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
-    onSuccess: () => { setTransferId(''); setDestinationRoomId(''); setTransferReason(''); void cache.invalidateQueries({ queryKey: ['room-queue', roomId] }) },
+
+  const departments = useQuery({
+    queryKey: ['hospital-departments'],
+    queryFn: () => api<Department[]>('/hospital/departments'),
   })
-  const waitingMinutes = (createdAt?: string) => createdAt ? Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000)) : null
-  return <Stack spacing={3}><Box><Typography variant="h4">{doctor ? 'Hàng đợi phòng khám' : 'Điều phối hàng đợi'}</Typography><Typography color="text.secondary">Ưu tiên cấp cứu, sau đó khẩn và thứ tự đăng ký.</Typography></Box>
-    <TextField select label="Chọn phòng" value={roomId} onChange={e => setRoomId(e.target.value)} sx={{ maxWidth: 360 }}>{rooms.filter(r => !doctor || r.room_type === 'CONSULTATION').map(r => <MenuItem key={r.id} value={r.id}>{r.code} · {r.name}</MenuItem>)}</TextField>
-    <Stack direction="row" spacing={2}><Button variant="contained" disabled={!roomId || action.isPending} onClick={() => action.mutate({ path: '/queue/rooms/' + roomId + '/call-next' })}>Gọi bệnh nhân tiếp theo</Button><Button onClick={() => queue.refetch()}>Làm mới</Button></Stack>
-    <ErrorLine error={action.error} />
-    {queue.data?.map(ticket => <Card key={ticket.id}><CardContent><Stack spacing={2}><Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}><Typography variant="h6">{ticket.ticket_number}</Typography><Box sx={{ flex: 1 }}><Typography>{ticket.patient_name} · {ticket.patient_age} tuổi</Typography><Typography color="text.secondary">{ticket.encounter_code} · {ticket.reason_for_visit}</Typography></Box>{ticket.priority && <Chip color={ticket.priority === 'EMERGENCY' ? 'error' : 'default'} label={workflowLabel(ticket.priority, 'vi')} />}{waitingMinutes(ticket.created_at) !== null && <Typography color="text.secondary">Chờ {waitingMinutes(ticket.created_at)} phút</Typography>}<State value={ticket.status} />
-      {ticket.status === 'CALLED' && <Button onClick={() => action.mutate({ path: '/queue/tickets/' + ticket.id + '/start' })}>Bắt đầu</Button>}{ticket.status === 'IN_SERVICE' && <Button onClick={() => action.mutate({ path: '/queue/tickets/' + ticket.id + '/complete' })}>Hoàn thành lượt</Button>}{['WAITING', 'CALLED'].includes(ticket.status) && <Button color="warning" onClick={() => window.confirm('Bỏ qua lượt này và đưa người bệnh về cuối hàng đợi?') && action.mutate({ path: '/queue/tickets/' + ticket.id + '/skip' })}>Bỏ qua</Button>}<Button onClick={() => setTransferId(transferId === ticket.id ? '' : ticket.id)}>Chuyển phòng</Button>{doctor && ticket.encounter_id && <Button component={Link} to={'/doctor/encounters/' + ticket.encounter_id}>Mở hồ sơ khám</Button>}</Stack>
-      {transferId === ticket.id && <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><TextField select required label="Phòng nhận" value={destinationRoomId} onChange={e => setDestinationRoomId(e.target.value)} sx={{ minWidth: 260 }}>{rooms.filter(room => room.id !== roomId).map(room => <MenuItem key={room.id} value={room.id}>{room.code} · {room.name}</MenuItem>)}</TextField><TextField required label="Lý do chuyển phòng" value={transferReason} onChange={e => setTransferReason(e.target.value)} fullWidth /><Button variant="contained" disabled={!destinationRoomId || !transferReason.trim()} onClick={() => action.mutate({ path: '/queue/tickets/' + ticket.id + '/transfer', body: { destination_room_id: destinationRoomId, reason: transferReason.trim() } })}>Xác nhận chuyển</Button></Stack>}
-    </Stack></CardContent></Card>)}
-  </Stack>
-}
-export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' }) {
-  const cache = useQueryClient(); const [values, setValues] = useState<Record<string, string>>({})
-  const query = useQuery({ queryKey: ['diagnostic-queue', category], queryFn: () => api<DiagnosticItem[]>('/diagnostic-orders/queue?category=' + category), refetchInterval: 7000 })
-  const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: object }) => api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }), onSuccess: () => cache.invalidateQueries({ queryKey: ['diagnostic-queue', category] }) })
-  return <Stack spacing={3}><Typography variant="h4">{category === 'LAB' ? 'Hàng đợi xét nghiệm' : 'Hàng đợi chẩn đoán hình ảnh'}</Typography><ErrorLine error={action.error} />
-    {query.data?.map(item => <Card key={item.id}><CardContent><Stack spacing={2}><Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}><Box sx={{ flex: 1 }}><Typography variant="h6">{item.service.name_vi}</Typography><Typography>{item.patient_name} · {item.encounter_code}</Typography></Box><State value={item.status} /></Stack>
-      {item.status === 'WAITING' && <Button onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/start' })}>Bắt đầu thực hiện</Button>}
-      {category === 'IMAGING' && <Stack direction="row" spacing={1}><Button onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/imaging-study' })}>Tạo ca ảnh DICOM</Button><Button component={Link} to="/staff/studies">Mở danh sách ảnh và AI</Button></Stack>}
-      {category === 'LAB' && item.status === 'IN_PROGRESS' && <LabAttachmentUploader itemId={item.id} />}
-      {item.status === 'IN_PROGRESS' && <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><TextField label={category === 'LAB' ? 'Giá trị kết quả' : 'Kết luận hình ảnh'} value={values[item.id] || ''} onChange={e => setValues({ ...values, [item.id]: e.target.value })} fullWidth /><Button variant="contained" disabled={!values[item.id]} onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/result', body: { value: values[item.id], notes: '' } })}>Xác nhận kết quả</Button></Stack>}
-    </Stack></CardContent></Card>)}
-  </Stack>
+  const rooms = useMemo(() => departments.data?.flatMap((d) => d.rooms) || [], [departments.data])
+  const queue = useQuery({
+    queryKey: ['room-queue', roomId],
+    queryFn: () => api<QueueTicket[]>('/queue/rooms/' + roomId),
+    enabled: !!roomId,
+    refetchInterval: 5000,
+  })
+
+  const action = useMutation({
+    mutationFn: ({ path, body }: { path: string; body?: object }) =>
+      api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+    onSuccess: () => {
+      setTransferId('')
+      setDestinationRoomId('')
+      setTransferReason('')
+      void cache.invalidateQueries({ queryKey: ['room-queue', roomId] })
+    },
+  })
+
+  const waitingMinutes = (createdAt?: string) =>
+    createdAt ? Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 60000)) : null
+
+  return (
+    <Stack spacing={3}>
+      {/* Header */}
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.8 }}>
+          <Box
+            sx={{
+              width: 44,
+              height: 44,
+              borderRadius: 3,
+              bgcolor: 'rgba(36, 120, 207, 0.1)',
+              color: 'primary.main',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {doctor ? <IconStethoscope sx={{ fontSize: 24 }} /> : <IconHospital sx={{ fontSize: 24 }} />}
+          </Box>
+          <Box>
+            <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+              {doctor ? 'Hàng đợi phòng khám' : 'Điều phối hàng đợi bệnh viện'}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Ưu tiên ca cấp cứu (Emergency), sau đó theo mức khẩn và thứ tự số đăng ký.
+            </Typography>
+          </Box>
+        </Box>
+
+        {roomId && (
+          <Chip
+            icon={<PulseDot color="#15B8C8" />}
+            label={`Đang trực tiếp: ${queue.data?.length || 0} bệnh nhân`}
+            sx={{ fontWeight: 700, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}
+          />
+        )}
+      </Box>
+
+      {/* Control bar */}
+      <Paper
+        elevation={0}
+        sx={{
+          p: 2.5,
+          borderRadius: 3,
+          border: '1px solid',
+          borderColor: 'divider',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 2,
+          flexWrap: 'wrap',
+          bgcolor: 'background.paper',
+        }}
+      >
+        <TextField
+          select
+          label="Chọn phòng làm việc"
+          value={roomId}
+          onChange={(e) => setRoomId(e.target.value)}
+          sx={{ minWidth: { xs: '100%', sm: 320 } }}
+        >
+          {rooms
+            .filter((r) => !doctor || r.room_type === 'CONSULTATION')
+            .map((r) => (
+              <MenuItem key={r.id} value={r.id}>
+                <b>{r.code}</b> · {r.name}
+              </MenuItem>
+            ))}
+        </TextField>
+
+        <Button
+          variant="contained"
+          disabled={!roomId || action.isPending}
+          onClick={() => action.mutate({ path: '/queue/rooms/' + roomId + '/call-next' })}
+          sx={{ fontWeight: 700, px: 2.5, py: 1.2 }}
+        >
+          Gọi bệnh nhân tiếp theo
+        </Button>
+
+        <Button
+          variant="outlined"
+          onClick={() => queue.refetch()}
+          sx={{ fontWeight: 600, py: 1.2 }}
+        >
+          Làm mới danh sách
+        </Button>
+      </Paper>
+
+      <ErrorLine error={action.error} />
+
+      {/* Queue items */}
+      <Stack spacing={2}>
+        {roomId && queue.data?.length === 0 && (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            Hiện tại không có bệnh nhân nào trong hàng đợi của phòng này.
+          </Alert>
+        )}
+
+        {queue.data?.map((ticket) => {
+          const waitMins = waitingMinutes(ticket.created_at)
+          return (
+            <Card
+              key={ticket.id}
+              sx={{
+                borderRadius: 3,
+                border: '1px solid',
+                borderColor: ticket.status === 'CALLED' ? 'primary.main' : 'divider',
+                boxShadow: ticket.status === 'CALLED' ? '0 8px 24px -4px rgba(36, 120, 207, 0.15)' : 'none',
+                transition: 'all 0.2s ease',
+              }}
+            >
+              <CardContent sx={{ p: 2.5 }}>
+                <Stack spacing={2}>
+                  <Stack
+                    direction={{ xs: 'column', md: 'row' }}
+                    spacing={2.5}
+                    sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                      <Box
+                        sx={{
+                          width: 50,
+                          height: 50,
+                          borderRadius: 2.5,
+                          background: ticket.priority === 'EMERGENCY'
+                            ? 'linear-gradient(135deg, #d32f2f, #f44336)'
+                            : 'linear-gradient(135deg, #2478CF, #15B8C8)',
+                          color: 'white',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 900,
+                          fontSize: '1.25rem',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                        }}
+                      >
+                        {ticket.ticket_number}
+                      </Box>
+                      <Box>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                          <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                            {ticket.patient_name}
+                          </Typography>
+                          <Typography variant="body2" color="text.secondary">
+                            ({ticket.patient_age} tuổi)
+                          </Typography>
+                          {ticket.priority && (
+                            <Chip
+                              size="small"
+                              color={ticket.priority === 'EMERGENCY' ? 'error' : 'default'}
+                              label={workflowLabel(ticket.priority, 'vi')}
+                              sx={{ fontWeight: 700, height: 20 }}
+                            />
+                          )}
+                        </Stack>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.3 }}>
+                          Mã ca: <b>{ticket.encounter_code}</b> · Lý do: {ticket.reason_for_visit}
+                        </Typography>
+                      </Box>
+                    </Box>
+
+                    {/* Right status and actions */}
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                      {waitMins !== null && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: 'text.secondary' }}>
+                          <IconClock sx={{ fontSize: 16 }} />
+                          <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                            Chờ {waitMins} ph
+                          </Typography>
+                        </Box>
+                      )}
+
+                      <StateBadge value={ticket.status} />
+
+                      {ticket.status === 'CALLED' && (
+                        <Button
+                          variant="contained"
+                          color="primary"
+                          size="small"
+                          onClick={() => action.mutate({ path: '/queue/tickets/' + ticket.id + '/start' })}
+                          sx={{ fontWeight: 700 }}
+                        >
+                          Bắt đầu khám
+                        </Button>
+                      )}
+
+                      {ticket.status === 'IN_SERVICE' && (
+                        <Button
+                          variant="contained"
+                          color="success"
+                          size="small"
+                          onClick={() => action.mutate({ path: '/queue/tickets/' + ticket.id + '/complete' })}
+                          sx={{ fontWeight: 700 }}
+                        >
+                          Hoàn thành lượt
+                        </Button>
+                      )}
+
+                      {['WAITING', 'CALLED'].includes(ticket.status) && (
+                        <Button
+                          color="warning"
+                          size="small"
+                          onClick={() =>
+                            window.confirm('Bỏ qua lượt này và đưa người bệnh về cuối hàng đợi?') &&
+                            action.mutate({ path: '/queue/tickets/' + ticket.id + '/skip' })
+                          }
+                        >
+                          Bỏ qua
+                        </Button>
+                      )}
+
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => setTransferId(transferId === ticket.id ? '' : ticket.id)}
+                      >
+                        Chuyển phòng
+                      </Button>
+
+                      {doctor && ticket.encounter_id && (
+                        <Button
+                          component={Link}
+                          to={'/doctor/encounters/' + ticket.encounter_id}
+                          variant="contained"
+                          size="small"
+                          sx={{ fontWeight: 700 }}
+                        >
+                          Mở hồ sơ khám
+                        </Button>
+                      )}
+                    </Stack>
+                  </Stack>
+
+                  {/* Transfer room panel */}
+                  {transferId === ticket.id && (
+                    <Box sx={{ pt: 2, borderTop: '1px dashed', borderColor: 'divider' }}>
+                      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: 'flex-start' }}>
+                        <TextField
+                          select
+                          required
+                          label="Phòng nhận điều phối"
+                          value={destinationRoomId}
+                          onChange={(e) => setDestinationRoomId(e.target.value)}
+                          sx={{ minWidth: 260 }}
+                          size="small"
+                        >
+                          {rooms
+                            .filter((room) => room.id !== roomId)
+                            .map((room) => (
+                              <MenuItem key={room.id} value={room.id}>
+                                <b>{room.code}</b> · {room.name}
+                              </MenuItem>
+                            ))}
+                        </TextField>
+
+                        <TextField
+                          required
+                          label="Lý do chuyển phòng"
+                          value={transferReason}
+                          onChange={(e) => setTransferReason(e.target.value)}
+                          fullWidth
+                          size="small"
+                          placeholder="Ví dụ: Chuyển khám chuyên sâu, chuyển cận lâm sàng..."
+                        />
+
+                        <Button
+                          variant="contained"
+                          disabled={!destinationRoomId || !transferReason.trim() || action.isPending}
+                          onClick={() =>
+                            action.mutate({
+                              path: '/queue/tickets/' + ticket.id + '/transfer',
+                              body: {
+                                destination_room_id: destinationRoomId,
+                                reason: transferReason.trim(),
+                              },
+                            })
+                          }
+                          sx={{ minWidth: 150, fontWeight: 700 }}
+                        >
+                          Xác nhận chuyển
+                        </Button>
+                      </Stack>
+                    </Box>
+                  )}
+                </Stack>
+              </CardContent>
+            </Card>
+          )
+        })}
+      </Stack>
+    </Stack>
+  )
 }
 
+/* =========================================================================
+   DIAGNOSTIC QUEUE (LABORATORY & IMAGING)
+   ========================================================================= */
+export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' }) {
+  const cache = useQueryClient()
+  const [values, setValues] = useState<Record<string, string>>({})
+
+  const query = useQuery({
+    queryKey: ['diagnostic-queue', category],
+    queryFn: () => api<DiagnosticItem[]>('/diagnostic-orders/queue?category=' + category),
+    refetchInterval: 7000,
+  })
+
+  const action = useMutation({
+    mutationFn: ({ path, body }: { path: string; body?: object }) =>
+      api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: ['diagnostic-queue', category] }),
+  })
+
+  return (
+    <Stack spacing={3}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Box
+          sx={{
+            width: 44,
+            height: 44,
+            borderRadius: 3,
+            bgcolor: category === 'LAB' ? 'rgba(21, 184, 200, 0.1)' : 'rgba(86, 207, 174, 0.12)',
+            color: category === 'LAB' ? '#15B8C8' : '#56CFAE',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          {category === 'LAB' ? <IconFlask sx={{ fontSize: 24 }} /> : <IconRadiology sx={{ fontSize: 24 }} />}
+        </Box>
+        <Box>
+          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+            {category === 'LAB' ? 'Hàng đợi Xét nghiệm y khoa' : 'Hàng đợi Chẩn đoán hình ảnh'}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {category === 'LAB'
+              ? 'Tiếp nhận mẫu bệnh phẩm, thực hiện phân tích và ghi nhận kết quả xét nghiệm.'
+              : 'Thực hiện chụp chiếu X-quang/CT/MRI, tích hợp lưu trữ DICOM và mô hình AI hỗ trợ.'}
+          </Typography>
+        </Box>
+      </Box>
+
+      <ErrorLine error={action.error} />
+
+      <Stack spacing={2}>
+        {query.data?.length === 0 && (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            Hiện tại không có chỉ định nào đang chờ thực hiện trong danh mục này.
+          </Alert>
+        )}
+
+        {query.data?.map((item) => (
+          <Card key={item.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+            <CardContent sx={{ p: 2.5 }}>
+              <Stack spacing={2}>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={2}
+                  sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+                >
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                      {item.service.name_vi}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Bệnh nhân: <b>{item.patient_name}</b> · Mã ca khám: <b>{item.encounter_code}</b>
+                    </Typography>
+                  </Box>
+                  <StateBadge value={item.status} />
+                </Stack>
+
+                {item.status === 'WAITING' && (
+                  <Button
+                    variant="contained"
+                    size="small"
+                    onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/start' })}
+                    sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
+                  >
+                    Bắt đầu thực hiện
+                  </Button>
+                )}
+
+                {category === 'IMAGING' && (
+                  <Stack direction="row" spacing={1.5} sx={{ pt: 1, flexWrap: 'wrap', gap: 1 }}>
+                    <Button
+                      variant="contained"
+                      size="small"
+                      onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/imaging-study' })}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      Tạo ca ảnh DICOM
+                    </Button>
+                    <Button
+                      component={Link}
+                      to="/staff/studies"
+                      variant="outlined"
+                      size="small"
+                      sx={{ fontWeight: 600 }}
+                    >
+                      Mở danh sách ảnh DICOM & AI
+                    </Button>
+                  </Stack>
+                )}
+
+                {category === 'LAB' && item.status === 'IN_PROGRESS' && (
+                  <Box sx={{ pt: 1 }}>
+                    <LabAttachmentUploader itemId={item.id} />
+                  </Box>
+                )}
+
+                {item.status === 'IN_PROGRESS' && (
+                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ pt: 1 }}>
+                    <TextField
+                      label={category === 'LAB' ? 'Giá trị kết quả xét nghiệm' : 'Kết luận hình ảnh chẩn đoán'}
+                      value={values[item.id] || ''}
+                      onChange={(e) => setValues({ ...values, [item.id]: e.target.value })}
+                      fullWidth
+                      size="small"
+                      placeholder={category === 'LAB' ? 'Ví dụ: 5.4 mmol/L, Âm tính...' : 'Ví dụ: Không phát hiện tổn thương nhu mô...'}
+                    />
+                    <Button
+                      variant="contained"
+                      disabled={!values[item.id] || action.isPending}
+                      onClick={() =>
+                        action.mutate({
+                          path: '/diagnostic-items/' + item.id + '/result',
+                          body: { value: values[item.id], notes: '' },
+                        })
+                      }
+                      sx={{ minWidth: 160, fontWeight: 700 }}
+                    >
+                      Xác nhận kết quả
+                    </Button>
+                  </Stack>
+                )}
+              </Stack>
+            </CardContent>
+          </Card>
+        ))}
+      </Stack>
+    </Stack>
+  )
+}
+
+/* =========================================================================
+   BILLING & CASHIER WORKSPACE
+   ========================================================================= */
 export function BillingPage() {
   const cache = useQueryClient()
   const [payment, setPayment] = useState<Record<string, { method: string; reference: string; note: string }>>({})
-  const query = useQuery({ queryKey: ['billing'], queryFn: () => api<Invoice[]>('/billing/queue'), refetchInterval: 5000 })
-  const action = useMutation({ mutationFn: ({ path, body }: { path: string; body?: object }) => api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }), onSuccess: () => cache.invalidateQueries({ queryKey: ['billing'] }) })
+
+  const query = useQuery({
+    queryKey: ['billing'],
+    queryFn: () => api<Invoice[]>('/billing/queue'),
+    refetchInterval: 5000,
+  })
+
+  const action = useMutation({
+    mutationFn: ({ path, body }: { path: string; body?: object }) =>
+      api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: ['billing'] }),
+  })
+
   const paymentFor = (id: string) => payment[id] || { method: 'CASH', reference: '', note: '' }
-  return <Stack spacing={2}><Typography variant="h4">Thanh toán viện phí</Typography><ErrorLine error={action.error} />{query.data?.map(invoice => { const location = invoice.location; const form = paymentFor(invoice.id); return <Card key={invoice.id}><CardContent><Stack spacing={2}><Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}><Box sx={{ flex: 1 }}><Typography variant="h6">{invoice.patient_name} · {invoice.encounter_code}</Typography><Typography variant="h5">{Number(invoice.total).toLocaleString('vi-VN')} ₫</Typography>{location && <Typography>{location.room} · số {location.ticket_number}</Typography>}</Box>{location && <State value={location.ticket_status} />}</Stack>
-    {invoice.items?.map(item => <Stack key={item.id} direction="row" spacing={2}><Typography sx={{ flex: 1 }}>{item.description} × {item.quantity}</Typography><Typography>{Number(item.amount).toLocaleString('vi-VN')} ₫</Typography></Stack>)}
-    {location?.ticket_status === 'WAITING' && <Button variant="contained" onClick={() => action.mutate({ path: '/queue/rooms/' + location.room_id + '/call-next' })}>Gọi bệnh nhân tiếp theo</Button>}
-    {location?.ticket_status === 'CALLED' && <Button variant="contained" onClick={() => action.mutate({ path: '/queue/tickets/' + location.ticket_id + '/start' })}>Bắt đầu tiếp nhận thanh toán</Button>}
-    {(!location || location.ticket_status === 'IN_SERVICE') && <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><TextField select label="Phương thức" value={form.method} onChange={e => setPayment({ ...payment, [invoice.id]: { ...form, method: e.target.value } })} sx={{ minWidth: 180 }}><MenuItem value="CASH">Tiền mặt</MenuItem><MenuItem value="CARD">Thẻ</MenuItem><MenuItem value="TRANSFER">Chuyển khoản</MenuItem></TextField><TextField label="Mã giao dịch / tham chiếu" value={form.reference} onChange={e => setPayment({ ...payment, [invoice.id]: { ...form, reference: e.target.value } })} fullWidth /><TextField label="Ghi chú" value={form.note} onChange={e => setPayment({ ...payment, [invoice.id]: { ...form, note: e.target.value } })} fullWidth /><Button variant="contained" disabled={action.isPending} onClick={() => action.mutate({ path: '/invoices/' + invoice.id + '/pay', body: { amount: invoice.total, payment_method: form.method, reference: form.reference, note: form.note } })}>Xác nhận thanh toán</Button></Stack>}
-  </Stack></CardContent></Card>})}</Stack>
-}
-export function PharmacyPage() {
-  const cache = useQueryClient(); const query = useQuery({ queryKey: ['pharmacy'], queryFn: () => api<Dispense[]>('/pharmacy/queue'), refetchInterval: 7000 })
-  const action = useMutation({ mutationFn: ({ path }: { path: string }) => api(path, { method: 'POST' }), onSuccess: () => cache.invalidateQueries({ queryKey: ['pharmacy'] }) })
-  const next: Record<string, [string, string]> = { WAITING: ['PREPARING', 'Bắt đầu soạn thuốc'], PREPARING: ['READY', 'Đánh dấu sẵn sàng'], READY: ['DISPENSED', 'Xác nhận đã cấp thuốc'] }
-  return <Stack spacing={2}><Typography variant="h4">Cấp phát thuốc</Typography><ErrorLine error={action.error} />{query.data?.map(d => <Card key={d.id}><CardContent><Stack spacing={2}><Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}><Box sx={{ flex: 1 }}><Typography variant="h6">{d.patient_name} · {d.encounter_code}</Typography><State value={d.status} /></Box>{next[d.status] && <Button variant="contained" disabled={d.status === 'PREPARING' && d.items.some(item => !item.dispensed)} onClick={() => action.mutate({ path: '/pharmacy/' + d.id + '/' + next[d.status][0] })}>{next[d.status][1]}</Button>}</Stack>
-    {d.items.map(item => <Stack key={item.id} direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' }, p: 1.5, bgcolor: 'background.default', borderRadius: 1 }}><Box sx={{ flex: 1 }}><Typography sx={{ fontWeight: 700 }}>{item.medication} {item.strength}</Typography><Typography>{item.dose} · {item.frequency} · {item.duration} · SL {item.quantity}</Typography></Box>{item.dispensed ? <Chip color="success" label="Đã xác nhận" /> : <Button disabled={!['PREPARING', 'READY'].includes(d.status)} onClick={() => action.mutate({ path: '/pharmacy/' + d.id + '/items/' + item.id + '/dispense' })}>Xác nhận thuốc</Button>}</Stack>)}
-  </Stack></CardContent></Card>)}</Stack>
+
+  return (
+    <Stack spacing={3}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Box
+          sx={{
+            width: 44,
+            height: 44,
+            borderRadius: 3,
+            bgcolor: 'rgba(36, 120, 207, 0.1)',
+            color: 'primary.main',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <IconReceipt sx={{ fontSize: 24 }} />
+        </Box>
+        <Box>
+          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+            Quầy thu viện phí & Quyết toán
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Xác nhận thanh toán hóa đơn khám bệnh, xét nghiệm và dịch vụ y tế.
+          </Typography>
+        </Box>
+      </Box>
+
+      <ErrorLine error={action.error} />
+
+      <Stack spacing={2.5}>
+        {query.data?.length === 0 && (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            Hiện tại không có hóa đơn nào đang chờ thanh toán.
+          </Alert>
+        )}
+
+        {query.data?.map((invoice) => {
+          const location = invoice.location
+          const form = paymentFor(invoice.id)
+          return (
+            <Card key={invoice.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+              <CardContent sx={{ p: 3 }}>
+                <Stack spacing={2.5}>
+                  <Stack
+                    direction={{ xs: 'column', md: 'row' }}
+                    spacing={2}
+                    sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
+                  >
+                    <Box>
+                      <Typography variant="h5" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                        {invoice.patient_name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Mã lượt khám: <b>{invoice.encounter_code}</b>
+                        {location && (
+                          <span>
+                            {' '}
+                            · {location.room} (Số phiếu: <b>{location.ticket_number}</b>)
+                          </span>
+                        )}
+                      </Typography>
+                    </Box>
+
+                    <Box sx={{ textAlign: { xs: 'left', md: 'right' } }}>
+                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                        Tổng số tiền cần thanh toán
+                      </Typography>
+                      <Typography variant="h4" sx={{ fontWeight: 900, color: 'primary.main' }}>
+                        {Number(invoice.total).toLocaleString('vi-VN')} ₫
+                      </Typography>
+                    </Box>
+                  </Stack>
+
+                  {/* Itemized table preview */}
+                  <Paper elevation={0} sx={{ p: 2, bgcolor: 'background.default', borderRadius: 2 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 800, color: 'text.secondary', textTransform: 'uppercase' }}>
+                      Chi tiết dịch vụ trong hóa đơn
+                    </Typography>
+                    <Stack spacing={1} sx={{ mt: 1 }}>
+                      {invoice.items?.map((item) => (
+                        <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
+                          <Typography variant="body2">
+                            {item.description} <span style={{ opacity: 0.6 }}>× {item.quantity}</span>
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                            {Number(item.amount).toLocaleString('vi-VN')} ₫
+                          </Typography>
+                        </Box>
+                      ))}
+                    </Stack>
+                  </Paper>
+
+                  {location?.ticket_status === 'WAITING' && (
+                    <Button
+                      variant="contained"
+                      onClick={() => action.mutate({ path: '/queue/rooms/' + location.room_id + '/call-next' })}
+                      sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
+                    >
+                      Gọi bệnh nhân tiếp theo
+                    </Button>
+                  )}
+
+                  {location?.ticket_status === 'CALLED' && (
+                    <Button
+                      variant="contained"
+                      onClick={() => action.mutate({ path: '/queue/tickets/' + location.ticket_id + '/start' })}
+                      sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
+                    >
+                      Bắt đầu tiếp nhận thanh toán
+                    </Button>
+                  )}
+
+                  {(!location || location.ticket_status === 'IN_SERVICE') && (
+                    <Box sx={{ pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
+                      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: 'flex-start' }}>
+                        <TextField
+                          select
+                          label="Phương thức"
+                          value={form.method}
+                          onChange={(e) =>
+                            setPayment({ ...payment, [invoice.id]: { ...form, method: e.target.value } })
+                          }
+                          sx={{ minWidth: 160 }}
+                          size="small"
+                        >
+                          <MenuItem value="CASH">Tiền mặt</MenuItem>
+                          <MenuItem value="CARD">Thẻ ngân hàng</MenuItem>
+                          <MenuItem value="TRANSFER">Chuyển khoản</MenuItem>
+                        </TextField>
+
+                        <TextField
+                          label="Mã giao dịch / Tham chiếu"
+                          value={form.reference}
+                          onChange={(e) =>
+                            setPayment({ ...payment, [invoice.id]: { ...form, reference: e.target.value } })
+                          }
+                          fullWidth
+                          size="small"
+                          placeholder="Mã POS / Ref..."
+                        />
+
+                        <TextField
+                          label="Ghi chú hóa đơn"
+                          value={form.note}
+                          onChange={(e) =>
+                            setPayment({ ...payment, [invoice.id]: { ...form, note: e.target.value } })
+                          }
+                          fullWidth
+                          size="small"
+                        />
+
+                        <Button
+                          variant="contained"
+                          disabled={action.isPending}
+                          onClick={() =>
+                            action.mutate({
+                              path: '/invoices/' + invoice.id + '/pay',
+                              body: {
+                                amount: invoice.total,
+                                payment_method: form.method,
+                                reference: form.reference,
+                                note: form.note,
+                              },
+                            })
+                          }
+                          sx={{ minWidth: 180, fontWeight: 700 }}
+                        >
+                          Xác nhận thanh toán
+                        </Button>
+                      </Stack>
+                    </Box>
+                  )}
+                </Stack>
+              </CardContent>
+            </Card>
+          )
+        })}
+      </Stack>
+    </Stack>
+  )
 }
 
-export function AdmissionPage() {
-  type AdmissionRow = { id: string; bed_id: string | null; patient_name: string; encounter_code: string; department_name: string; reason: string; status: string; available_beds: Array<{ id: string; code: string; room_name: string }> }
+/* =========================================================================
+   PHARMACY WORKSPACE
+   ========================================================================= */
+export function PharmacyPage() {
   const cache = useQueryClient()
-  const query = useQuery({ queryKey: ['admissions'], queryFn: () => api<AdmissionRow[]>('/admissions/queue'), refetchInterval: 7000 })
-  const action = useMutation({ mutationFn: ({ path, bedId }: { path: string; bedId?: string }) => api(path, { method: 'POST', body: bedId ? JSON.stringify({ bed_id: bedId }) : undefined }), onSuccess: () => cache.invalidateQueries({ queryKey: ['admissions'] }) })
-  return <Stack spacing={2}><Typography variant="h4">Tiếp nhận nội trú và quản lý giường</Typography><ErrorLine error={action.error} />{query.data?.map(row => <Card key={row.id}><CardContent><Stack spacing={2}><Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}><Box sx={{ flex: 1 }}><Typography variant="h6">{row.patient_name} · {row.encounter_code}</Typography><Typography>{row.department_name} · {row.reason}</Typography></Box><State value={row.status} /></Stack><Typography>{row.status === 'ADMITTED' ? 'Chọn giường trống để chuyển giường:' : 'Giường đầu tiên là gợi ý theo thứ tự phòng và mã giường. Nhân viên phải xác nhận:'}</Typography><Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>{row.available_beds.map((bed, index) => <Button key={bed.id} variant={index === 0 ? 'contained' : 'outlined'} onClick={() => action.mutate({ path: '/admissions/' + row.id + (row.status === 'ADMITTED' ? '/transfer-bed' : '/assign-bed'), bedId: bed.id })}>{bed.room_name} · giường {bed.code}</Button>)}</Stack>{!row.available_beds.length && <Alert severity="warning">Chưa có giường trống trong khoa.</Alert>}{row.status === 'ADMITTED' && <Button color="error" variant="outlined" onClick={() => action.mutate({ path: '/admissions/' + row.id + '/discharge' })}>Xác nhận xuất viện</Button>}</Stack></CardContent></Card>)}</Stack>
+  const query = useQuery({
+    queryKey: ['pharmacy'],
+    queryFn: () => api<Dispense[]>('/pharmacy/queue'),
+    refetchInterval: 7000,
+  })
+
+  const action = useMutation({
+    mutationFn: ({ path }: { path: string }) => api(path, { method: 'POST' }),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: ['pharmacy'] }),
+  })
+
+  const next: Record<string, [string, string]> = {
+    WAITING: ['PREPARING', 'Bắt đầu soạn thuốc'],
+    PREPARING: ['READY', 'Đánh dấu sẵn sàng'],
+    READY: ['DISPENSED', 'Xác nhận đã cấp thuốc'],
+  }
+
+  return (
+    <Stack spacing={3}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Box
+          sx={{
+            width: 44,
+            height: 44,
+            borderRadius: 3,
+            bgcolor: 'rgba(86, 207, 174, 0.12)',
+            color: '#56CFAE',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <IconPill sx={{ fontSize: 24 }} />
+        </Box>
+        <Box>
+          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+            Quầy Dược & Cấp phát thuốc
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Soạn thuốc theo đơn bác sĩ, kiểm tra đối chiếu từng hạng mục và cấp phát cho bệnh nhân.
+          </Typography>
+        </Box>
+      </Box>
+
+      <ErrorLine error={action.error} />
+
+      <Stack spacing={2.5}>
+        {query.data?.length === 0 && (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            Hiện tại không có đơn thuốc nào đang chờ cấp phát.
+          </Alert>
+        )}
+
+        {query.data?.map((d) => (
+          <Card key={d.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+            <CardContent sx={{ p: 3 }}>
+              <Stack spacing={2.5}>
+                <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                      {d.patient_name}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Mã ca khám: <b>{d.encounter_code}</b>
+                    </Typography>
+                  </Box>
+
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                    <StateBadge value={d.status} />
+                    {next[d.status] && (
+                      <Button
+                        variant="contained"
+                        disabled={d.status === 'PREPARING' && d.items.some((item) => !item.dispensed)}
+                        onClick={() => action.mutate({ path: '/pharmacy/' + d.id + '/' + next[d.status][0] })}
+                        sx={{ fontWeight: 700 }}
+                      >
+                        {next[d.status][1]}
+                      </Button>
+                    )}
+                  </Stack>
+                </Stack>
+
+                <Stack spacing={1.2}>
+                  {d.items.map((item) => (
+                    <Box
+                      key={item.id}
+                      sx={{
+                        display: 'flex',
+                        flexDirection: { xs: 'column', md: 'row' },
+                        alignItems: { md: 'center' },
+                        justifyContent: 'space-between',
+                        p: 1.8,
+                        bgcolor: 'background.default',
+                        borderRadius: 2.5,
+                        gap: 1.5,
+                      }}
+                    >
+                      <Box>
+                        <Typography sx={{ fontWeight: 700, color: 'text.primary' }}>
+                          {item.medication} {item.strength}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          Liều: {item.dose} · Tần suất: {item.frequency} · Thời gian: {item.duration} · <b>Số lượng: {item.quantity}</b>
+                        </Typography>
+                      </Box>
+
+                      {item.dispensed ? (
+                        <Chip
+                          icon={<IconCheck sx={{ fontSize: 16 }} />}
+                          color="success"
+                          label="Đã kiểm tra"
+                          size="small"
+                          sx={{ fontWeight: 700 }}
+                        />
+                      ) : (
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          disabled={!['PREPARING', 'READY'].includes(d.status)}
+                          onClick={() => action.mutate({ path: '/pharmacy/' + d.id + '/items/' + item.id + '/dispense' })}
+                          sx={{ fontWeight: 600 }}
+                        >
+                          Xác nhận thuốc
+                        </Button>
+                      )}
+                    </Box>
+                  ))}
+                </Stack>
+              </Stack>
+            </CardContent>
+          </Card>
+        ))}
+      </Stack>
+    </Stack>
+  )
 }
+
+/* =========================================================================
+   INPATIENT ADMISSION & BED MANAGEMENT
+   ========================================================================= */
+export function AdmissionPage() {
+  type AdmissionRow = {
+    id: string
+    bed_id: string | null
+    patient_name: string
+    encounter_code: string
+    department_name: string
+    reason: string
+    status: string
+    available_beds: Array<{ id: string; code: string; room_name: string }>
+  }
+
+  const cache = useQueryClient()
+  const query = useQuery({
+    queryKey: ['admissions'],
+    queryFn: () => api<AdmissionRow[]>('/admissions/queue'),
+    refetchInterval: 7000,
+  })
+
+  const action = useMutation({
+    mutationFn: ({ path, bedId }: { path: string; bedId?: string }) =>
+      api(path, { method: 'POST', body: bedId ? JSON.stringify({ bed_id: bedId }) : undefined }),
+    onSuccess: () => void cache.invalidateQueries({ queryKey: ['admissions'] }),
+  })
+
+  return (
+    <Stack spacing={3}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Box
+          sx={{
+            width: 44,
+            height: 44,
+            borderRadius: 3,
+            bgcolor: 'rgba(36, 120, 207, 0.1)',
+            color: 'primary.main',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <IconBed sx={{ fontSize: 24 }} />
+        </Box>
+        <Box>
+          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+            Tiếp nhận nội trú & Điều phối giường bệnh
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Xếp giường cho bệnh nhân nhập viện, hỗ trợ chuyển giường và quản lý xuất viện.
+          </Typography>
+        </Box>
+      </Box>
+
+      <ErrorLine error={action.error} />
+
+      <Stack spacing={2.5}>
+        {query.data?.length === 0 && (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            Hiện tại không có yêu cầu nhập viện nào đang chờ xử lý.
+          </Alert>
+        )}
+
+        {query.data?.map((row) => (
+          <Card key={row.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+            <CardContent sx={{ p: 3 }}>
+              <Stack spacing={2.5}>
+                <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                  <Box>
+                    <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                      {row.patient_name}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      Mã ca: <b>{row.encounter_code}</b> · Khoa tiếp nhận: <b>{row.department_name}</b>
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
+                      Lý do nhập viện: {row.reason}
+                    </Typography>
+                  </Box>
+                  <StateBadge value={row.status} />
+                </Stack>
+
+                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                  {row.status === 'ADMITTED'
+                    ? 'Chọn giường trống để chuyển giường:'
+                    : 'Giường đầu tiên là gợi ý theo phòng và mã giường. Nhân viên bấm để xác nhận:'}
+                </Typography>
+
+                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                  {row.available_beds.map((bed, index) => (
+                    <Button
+                      key={bed.id}
+                      variant={index === 0 ? 'contained' : 'outlined'}
+                      size="small"
+                      onClick={() =>
+                        action.mutate({
+                          path: '/admissions/' + row.id + (row.status === 'ADMITTED' ? '/transfer-bed' : '/assign-bed'),
+                          bedId: bed.id,
+                        })
+                      }
+                      sx={{ fontWeight: 700, borderRadius: 2 }}
+                    >
+                      {bed.room_name} · Giường {bed.code}
+                    </Button>
+                  ))}
+                </Stack>
+
+                {!row.available_beds.length && (
+                  <Alert severity="warning" sx={{ borderRadius: 2 }}>
+                    Chưa có giường trống nào trong khoa này.
+                  </Alert>
+                )}
+
+                {row.status === 'ADMITTED' && (
+                  <Box sx={{ pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
+                    <Button
+                      color="error"
+                      variant="outlined"
+                      size="small"
+                      onClick={() =>
+                        window.confirm('Xác nhận hoàn tất xuất viện cho bệnh nhân này?') &&
+                        action.mutate({ path: '/admissions/' + row.id + '/discharge' })
+                      }
+                      sx={{ fontWeight: 700 }}
+                    >
+                      Xác nhận xuất viện
+                    </Button>
+                  </Box>
+                )}
+              </Stack>
+            </CardContent>
+          </Card>
+        ))}
+      </Stack>
+    </Stack>
+  )
+}
+
+/* =========================================================================
+   PATIENT PORTAL: TODAY & VISITS
+   ========================================================================= */
 export function PatientVisitsPage() {
-  const query = useQuery({ queryKey: ['patient-visits'], queryFn: () => api<Encounter[]>('/patient/visits') })
-  return <Stack spacing={2}><Typography variant="h4">Các lần khám của tôi</Typography>{query.data?.map(visit => <Card key={visit.id}><CardContent><Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}><Box sx={{ flex: 1 }}><Typography variant="h6">{visit.code}</Typography><Typography>{visit.reason_for_visit}</Typography></Box><State value={visit.status} /></Stack></CardContent></Card>)}</Stack>
+  const query = useQuery({
+    queryKey: ['patient-visits'],
+    queryFn: () => api<Encounter[]>('/patient/visits'),
+  })
+
+  return (
+    <Stack spacing={3}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+        <Box
+          sx={{
+            width: 44,
+            height: 44,
+            borderRadius: 3,
+            bgcolor: 'rgba(36, 120, 207, 0.1)',
+            color: 'primary.main',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <IconUser sx={{ fontSize: 24 }} />
+        </Box>
+        <Box>
+          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+            Lịch sử các lần khám của tôi
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Danh sách tất cả các đợt khám bệnh ngoại trú và nội trú tại bệnh viện MedVision.
+          </Typography>
+        </Box>
+      </Box>
+
+      <Stack spacing={2}>
+        {query.data?.length === 0 && (
+          <Alert severity="info" sx={{ borderRadius: 2 }}>
+            Bạn chưa có lần khám nào được ghi nhận trên hệ thống.
+          </Alert>
+        )}
+
+        {query.data?.map((visit) => (
+          <Card key={visit.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+            <CardContent sx={{ p: 2.5 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
+                <Box>
+                  <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                    {visit.code}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Lý do khám: <b>{visit.reason_for_visit}</b>
+                  </Typography>
+                </Box>
+                <StateBadge value={visit.status} />
+              </Stack>
+            </CardContent>
+          </Card>
+        ))}
+      </Stack>
+    </Stack>
+  )
 }
 
 export function PatientTodayPage() {
-  const query = useQuery({ queryKey: ['patient-today'], queryFn: () => api<{ encounter: Encounter | null; next_step: { department: string; floor: string; room: string; queue_number: string; currently_serving: string | null; people_ahead: number | null; status: string; is_your_turn: boolean } | null; diagnostic_progress: { id: string; name: string; status: string }[]; notifications: { id: string; title: string; message: string; is_read: boolean; type?: string; created_at?: string }[]; inpatient: { status: string; department: string; floor?: string | null; room?: string | null; bed?: string | null; discharged_at?: string | null } | null }>('/patient/today'), refetchInterval: 5000 })
+  const query = useQuery({
+    queryKey: ['patient-today'],
+    queryFn: () =>
+      api<{
+        encounter: Encounter | null
+        next_step: {
+          department: string
+          floor: string
+          room: string
+          queue_number: string
+          currently_serving: string | null
+          people_ahead: number | null
+          status: string
+          is_your_turn: boolean
+        } | null
+        diagnostic_progress: { id: string; name: string; status: string }[]
+        notifications: {
+          id: string
+          title: string
+          message: string
+          is_read: boolean
+          type?: string
+          created_at?: string
+        }[]
+        inpatient: {
+          status: string
+          department: string
+          floor?: string | null
+          room?: string | null
+          bed?: string | null
+          discharged_at?: string | null
+        } | null
+      }>('/patient/today'),
+    refetchInterval: 5000,
+  })
+
   const step = query.data?.next_step
-  const markRead = useMutation({ mutationFn: (id: string) => api('/notifications/' + id + '/read', { method: 'POST' }), onSuccess: () => query.refetch() })
-  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem("medvision-queue-sound") === "on")
+  const markRead = useMutation({
+    mutationFn: (id: string) => api('/notifications/' + id + '/read', { method: 'POST' }),
+    onSuccess: () => void query.refetch(),
+  })
+
+  const [soundEnabled, setSoundEnabled] = useState(() => localStorage.getItem('medvision-queue-sound') === 'on')
+
   useEffect(() => {
     if (!soundEnabled || !step?.is_your_turn || !query.data?.encounter) return
-    const key = "medvision-called-" + query.data.encounter.id
+    const key = 'medvision-called-' + query.data.encounter.id
     if (sessionStorage.getItem(key)) return
-    sessionStorage.setItem(key, "played")
-    const context = new AudioContext(); const oscillator = context.createOscillator(); const gain = context.createGain()
-    oscillator.connect(gain); gain.connect(context.destination); oscillator.frequency.value = 660; gain.gain.value = 0.08
-    oscillator.start(); oscillator.stop(context.currentTime + 0.35); oscillator.addEventListener("ended", () => context.close())
+    sessionStorage.setItem(key, 'played')
+    const context = new AudioContext()
+    const oscillator = context.createOscillator()
+    const gain = context.createGain()
+    oscillator.connect(gain)
+    gain.connect(context.destination)
+    oscillator.frequency.value = 660
+    gain.gain.value = 0.08
+    oscillator.start()
+    oscillator.stop(context.currentTime + 0.35)
+    oscillator.addEventListener('ended', () => context.close())
   }, [query.data?.encounter, soundEnabled, step?.is_your_turn])
-  return <Stack spacing={3}><Stack direction="row" spacing={2} sx={{ alignItems: "center" }}><Typography variant="h4" sx={{ flex: 1 }}>Hôm nay tôi cần làm gì?</Typography><Button variant="outlined" onClick={() => { const enabled = !soundEnabled; setSoundEnabled(enabled); localStorage.setItem("medvision-queue-sound", enabled ? "on" : "off") }}>{soundEnabled ? "Đã bật âm báo" : "Bật âm báo"}</Button></Stack>{!query.data?.encounter && <Alert severity="info">Bạn không có lượt khám đang diễn ra.</Alert>}{step && <Card sx={{ border: step.is_your_turn ? '3px solid' : undefined, borderColor: 'success.main' }}><CardContent><Typography color="text.secondary">ĐIỂM ĐẾN TIẾP THEO</Typography><Typography variant="h3" sx={{ my: 1 }}>{step.room}</Typography><Typography variant="h5">{step.department} · {step.floor}</Typography><Divider sx={{ my: 2 }} /><Typography variant="h4">Số của bạn: {step.queue_number}</Typography><Typography variant="h6">Đang phục vụ: {step.currently_serving || 'Chưa gọi số'}</Typography><Typography variant="h6">Còn {step.people_ahead ?? 0} lượt phía trước</Typography>{step.is_your_turn && <Alert severity="success" sx={{ mt: 2 }}>Đã đến lượt của bạn. Vui lòng vào phòng.</Alert>}</CardContent></Card>}
-    {query.data?.inpatient && <Card sx={{ border: '2px solid', borderColor: query.data.inpatient.status === 'ADMITTED' ? 'primary.main' : 'divider' }}><CardContent><Typography color="text.secondary">NỘI TRÚ</Typography><Typography variant="h4">{query.data.inpatient.status === 'REQUESTED' ? 'Đang chờ xếp giường' : query.data.inpatient.status === 'ADMITTED' ? 'Đã xếp giường nội trú' : 'Đã xuất viện'}</Typography><Typography variant="h6" sx={{ mt: 1 }}>{query.data.inpatient.department}</Typography>{query.data.inpatient.room && <Typography variant="h5">{query.data.inpatient.floor} · {query.data.inpatient.room} · Giường {query.data.inpatient.bed}</Typography>}{query.data.inpatient.discharged_at && <Alert severity="success" sx={{ mt: 2 }}>Xuất viện lúc {new Date(query.data.inpatient.discharged_at).toLocaleString('vi-VN')}. Vui lòng làm theo hướng dẫn của bác sĩ.</Alert>}</CardContent></Card>}`r`n    {!!query.data?.diagnostic_progress?.length && <Card><CardContent><Typography variant="h6" gutterBottom>Tiến độ cận lâm sàng</Typography><Stack spacing={1}>{query.data.diagnostic_progress.map(item => <Typography key={item.id}>{item.status === "VERIFIED" ? "✓" : "○"} {item.name} · {workflowLabel(item.status, 'vi')}</Typography>)}</Stack></CardContent></Card>}
-    <Typography variant="h6">Thông báo</Typography>{query.data?.notifications.map(n => <Alert key={n.id} severity={n.is_read ? "info" : "success"} action={!n.is_read ? <Button onClick={() => markRead.mutate(n.id)}>Đã đọc</Button> : undefined}><Stack><b>{n.title}</b><span>{n.message}</span>{n.created_at && <small>{new Date(n.created_at).toLocaleString('vi-VN')}</small>}</Stack></Alert>)}
-  </Stack>
+
+  return (
+    <Stack spacing={3}>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
+        <Box>
+          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+            Hôm nay tôi cần làm gì?
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            Chỉ dẫn từng bước quy trình khám, vị trí phòng khám và gọi số thời gian thực.
+          </Typography>
+        </Box>
+
+        <Button
+          variant="outlined"
+          size="small"
+          onClick={() => {
+            const enabled = !soundEnabled
+            setSoundEnabled(enabled)
+            localStorage.setItem('medvision-queue-sound', enabled ? 'on' : 'off')
+          }}
+          sx={{ fontWeight: 700, borderRadius: 2 }}
+        >
+          {soundEnabled ? '🔔 Đã bật âm báo' : '🔕 Bật âm báo số'}
+        </Button>
+      </Box>
+
+      {!query.data?.encounter && (
+        <Alert severity="info" sx={{ borderRadius: 2.5 }}>
+          Bạn hiện không có lượt khám nào đang diễn ra hôm nay. Khi đăng ký tại quầy tiếp nhận, quy trình khám sẽ tự động xuất hiện tại đây.
+        </Alert>
+      )}
+
+      {/* Next Step Hero Destination Card */}
+      {step && (
+        <Card
+          sx={{
+            borderRadius: 4,
+            border: step.is_your_turn ? '3px solid' : '1px solid',
+            borderColor: step.is_your_turn ? 'success.main' : 'divider',
+            background: step.is_your_turn
+              ? 'linear-gradient(135deg, rgba(86, 207, 174, 0.12) 0%, rgba(255, 255, 255, 0.95) 100%)'
+              : 'linear-gradient(135deg, rgba(231, 245, 255, 0.7) 0%, rgba(255, 255, 255, 0.95) 100%)',
+            boxShadow: step.is_your_turn
+              ? '0 16px 40px -8px rgba(86, 207, 174, 0.3)'
+              : '0 8px 30px -4px rgba(18, 59, 93, 0.06)',
+            position: 'relative',
+            overflow: 'hidden',
+          }}
+        >
+          <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+              <PulseDot color={step.is_your_turn ? '#56CFAE' : '#2478CF'} />
+              <Typography variant="overline" sx={{ letterSpacing: 1.2, fontWeight: 800, color: 'primary.dark' }}>
+                ĐIỂM ĐẾN TIẾP THEO
+              </Typography>
+            </Box>
+
+            <Typography variant="h3" sx={{ fontWeight: 900, color: 'primary.dark', mb: 0.5 }}>
+              {step.room}
+            </Typography>
+            <Typography variant="h6" color="text.secondary" sx={{ fontWeight: 600 }}>
+              {step.department} · {step.floor}
+            </Typography>
+
+            <Divider sx={{ my: 2.5 }} />
+
+            <Grid container spacing={2}>
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <Paper elevation={0} sx={{ p: 2, borderRadius: 2.5, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                    SỐ CỦA BẠN
+                  </Typography>
+                  <Typography variant="h4" sx={{ fontWeight: 900, color: 'primary.main', mt: 0.5 }}>
+                    {step.queue_number}
+                  </Typography>
+                </Paper>
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <Paper elevation={0} sx={{ p: 2, borderRadius: 2.5, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                    ĐANG PHỤC VỤ
+                  </Typography>
+                  <Typography variant="h4" sx={{ fontWeight: 900, color: 'text.primary', mt: 0.5 }}>
+                    {step.currently_serving || 'Chưa gọi'}
+                  </Typography>
+                </Paper>
+              </Grid>
+
+              <Grid size={{ xs: 12, sm: 4 }}>
+                <Paper elevation={0} sx={{ p: 2, borderRadius: 2.5, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                    LƯỢT PHÍA TRƯỚC
+                  </Typography>
+                  <Typography variant="h4" sx={{ fontWeight: 900, color: 'warning.main', mt: 0.5 }}>
+                    {step.people_ahead ?? 0}
+                  </Typography>
+                </Paper>
+              </Grid>
+            </Grid>
+
+            {step.is_your_turn && (
+              <Alert severity="success" sx={{ mt: 3, borderRadius: 2, fontWeight: 700 }}>
+                Đã đến lượt của bạn! Vui lòng vào phòng {step.room} để được phục vụ.
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Inpatient Information */}
+      {query.data?.inpatient && (
+        <Card sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+          <CardContent sx={{ p: 3 }}>
+            <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 800 }}>
+              THÔNG TIN ĐIỀU TRỊ NỘI TRÚ
+            </Typography>
+            <Typography variant="h5" sx={{ fontWeight: 800, mt: 0.5 }}>
+              {query.data.inpatient.status === 'REQUESTED'
+                ? 'Đang chờ xếp giường nội trú'
+                : query.data.inpatient.status === 'ADMITTED'
+                  ? 'Đang điều trị nội trú'
+                  : 'Đã hoàn tất xuất viện'}
+            </Typography>
+            <Typography variant="body1" sx={{ mt: 1 }}>
+              Khoa: <b>{query.data.inpatient.department}</b>
+            </Typography>
+            {query.data.inpatient.room && (
+              <Typography variant="h6" color="primary.main" sx={{ mt: 0.5, fontWeight: 700 }}>
+                {query.data.inpatient.floor} · {query.data.inpatient.room} · Giường {query.data.inpatient.bed}
+              </Typography>
+            )}
+            {query.data.inpatient.discharged_at && (
+              <Alert severity="success" sx={{ mt: 2, borderRadius: 2 }}>
+                Xuất viện lúc {new Date(query.data.inpatient.discharged_at).toLocaleString('vi-VN')}. Vui lòng làm theo hướng dẫn tái khám của bác sĩ.
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Diagnostic Progress */}
+      {!!query.data?.diagnostic_progress?.length && (
+        <Card sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+          <CardContent sx={{ p: 3 }}>
+            <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark', mb: 2 }}>
+              Tiến độ chỉ định cận lâm sàng
+            </Typography>
+            <Stack spacing={1.5}>
+              {query.data.diagnostic_progress.map((item) => (
+                <Box
+                  key={item.id}
+                  sx={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    p: 1.5,
+                    bgcolor: 'background.default',
+                    borderRadius: 2,
+                  }}
+                >
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {item.status === 'VERIFIED' ? '✓ ' : '○ '} {item.name}
+                  </Typography>
+                  <StateBadge value={item.status} />
+                </Box>
+              ))}
+            </Stack>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Notifications */}
+      <Box>
+        <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark', mb: 1.5 }}>
+          Thông báo từ bệnh viện
+        </Typography>
+        <Stack spacing={1.5}>
+          {query.data?.notifications?.length === 0 && (
+            <Typography variant="body2" color="text.secondary">
+              Không có thông báo mới.
+            </Typography>
+          )}
+          {query.data?.notifications.map((n) => (
+            <Alert
+              key={n.id}
+              severity={n.is_read ? 'info' : 'success'}
+              action={
+                !n.is_read ? (
+                  <Button size="small" onClick={() => markRead.mutate(n.id)}>
+                    Đã đọc
+                  </Button>
+                ) : undefined
+              }
+              sx={{ borderRadius: 2 }}
+            >
+              <Stack>
+                <b>{n.title}</b>
+                <span>{n.message}</span>
+                {n.created_at && <small>{new Date(n.created_at).toLocaleString('vi-VN')}</small>}
+              </Stack>
+            </Alert>
+          ))}
+        </Stack>
+      </Box>
+    </Stack>
+  )
 }

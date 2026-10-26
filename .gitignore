@@ -47,3 +47,5 @@ database/backups/
 *.pem
 *.key
 secrets/
+.agents/
+skills-lock.json
