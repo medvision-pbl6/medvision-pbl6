@@ -142,6 +142,7 @@ export function LoginPage() {
           </Typography>
 
           <form
+            noValidate
             onSubmit={(event) => {
               event.preventDefault()
               login.mutate()
@@ -157,6 +158,7 @@ export function LoginPage() {
               <TextField
                 label={t('identity')}
                 placeholder="email@hospital.vn hoặc tên đăng nhập"
+                type="email"
                 autoComplete="username"
                 required
                 fullWidth

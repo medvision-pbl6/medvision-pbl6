@@ -170,7 +170,7 @@ export function ReceptionPatientLookupPage() {
           />
 
           {summary.data && (
-            <Paper sx={{ p: 3.5, borderRadius: 3, border: '1px solid rgba(56, 189, 248, 0.25)', boxShadow: '0 8px 30px rgba(0,0,0,0.25)' }}>
+            <Paper sx={{ p: 3.5, borderRadius: 3, border: '1px solid rgba(36, 120, 207, 0.18)', boxShadow: '0 8px 30px rgba(18, 59, 93, 0.08)', bgcolor: 'background.paper' }}>
               <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start', mb: 2 }}>
                 <Box>
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>

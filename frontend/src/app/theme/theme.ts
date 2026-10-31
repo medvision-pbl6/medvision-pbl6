@@ -6,17 +6,19 @@ export const MEDVISION_COLORS = {
   blue: '#2478CF',
   cyan: '#15B8C8',
   mint: '#56CFAE',
-  softSky: '#E7F5FF',
-  bgWhite: '#F8FBFF',
+  softSky: '#D6EBF8',
+  bgWhite: '#DEF0FA', // Distinct Soothing Hospital Blue background
+  hospitalSky: '#CEE5F5',
+  cardWhite: '#FFFFFF',
   lavender: '#9185DE',
   warmAccent: '#F4BA67',
   emerald: '#059669',
   amber: '#D97706',
   crimson: '#DC2626',
   slateDark: '#0E2439',
-  slateMuted: '#4B637B',
-  borderLight: 'rgba(36, 120, 207, 0.10)',
-  borderMuted: '#E2EAF1',
+  slateMuted: '#385570',
+  borderLight: 'rgba(36, 120, 207, 0.18)',
+  borderMuted: '#CCE3F5',
 }
 
 export const theme = createTheme({

@@ -584,7 +584,7 @@ export function BillingPage() {
         </Box>
         <Box>
           <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
-            Quầy thu viện phí & Quyết toán
+            Thanh toán viện phí & Quyết toán
           </Typography>
           <Typography variant="body2" color="text.secondary">
             Xác nhận thanh toán hóa đơn khám bệnh, xét nghiệm và dịch vụ y tế.

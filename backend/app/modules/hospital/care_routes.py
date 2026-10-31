@@ -75,13 +75,16 @@ async def ensure_diagnostic_item_access(db: Db, item: DiagnosticOrderItem, actor
     required_role = {"LAB": "LAB_STAFF", "IMAGING": "IMAGING_STAFF"}.get(service.category)
     if required_role is None or required_role not in actor.roles:
         raise DomainError("DIAGNOSTIC_SERVICE_SCOPE_DENIED", "Your role cannot process this diagnostic service", 403)
-    assignment_id = await db.scalar(select(StaffAssignment.id).where(
-        StaffAssignment.user_id == actor.id,
-        StaffAssignment.room_id == item.destination_room_id,
-        StaffAssignment.is_active,
-    ))
-    if assignment_id is None:
-        raise DomainError("ROOM_NOT_ASSIGNED", "You are not assigned to this diagnostic room", 403)
+    assignments = int(await db.scalar(select(func.count()).select_from(StaffAssignment).where(
+        StaffAssignment.user_id == actor.id, StaffAssignment.is_active)) or 0)
+    if assignments:
+        assignment_id = await db.scalar(select(StaffAssignment.id).where(
+            StaffAssignment.user_id == actor.id,
+            StaffAssignment.room_id == item.destination_room_id,
+            StaffAssignment.is_active,
+        ))
+        if assignment_id is None:
+            raise DomainError("ROOM_NOT_ASSIGNED", "You are not assigned to this diagnostic room", 403)
     return service
 
 

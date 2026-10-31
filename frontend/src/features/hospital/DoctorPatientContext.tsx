@@ -3,6 +3,16 @@ import { useTranslation } from 'react-i18next'
 import { workflowLabel } from './labels'
 import { Encounter } from './types'
 
+function formatDiagnosis(diag: unknown): string {
+  if (!diag) return 'Chưa có chẩn đoán cuối'
+  if (typeof diag === 'string') return diag
+  if (typeof diag === 'object' && diag !== null) {
+    const d = diag as { code?: string; name?: string; notes?: string }
+    return `${d.code ? `[${d.code}] ` : ''}${d.name || d.notes || 'Chẩn đoán xác định'}`
+  }
+  return 'Chưa có chẩn đoán cuối'
+}
+
 export function DoctorPatientContext({ encounter }: { encounter: Encounter }) {
   const { i18n } = useTranslation()
   const patient = encounter.patient
@@ -21,7 +31,7 @@ export function DoctorPatientContext({ encounter }: { encounter: Encounter }) {
       {encounter.events?.length ? encounter.events.map(event => <Stack key={event.id} direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}><Typography color="text.secondary" sx={{ minWidth: 150 }}>{new Date(event.created_at).toLocaleString('vi-VN')}</Typography><Chip size="small" label={workflowLabel(event.to_status, i18n.language)} /><Typography>{event.actor_name || 'Hệ thống'}{event.note ? ` — ${event.note}` : ''}</Typography></Stack>) : <Typography color="text.secondary">Chưa có sự kiện.</Typography>}
     </Stack></CardContent></Card></Grid>
     <Grid size={12}><Card><CardContent><Typography variant="h6">Các lần khám trước</Typography><Stack spacing={1} sx={{ mt: 2 }}>
-      {encounter.previous_encounters?.length ? encounter.previous_encounters.map(previous => <Card key={previous.id} variant="outlined"><CardContent><Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><Typography sx={{ fontWeight: 700 }}>{previous.code}</Typography><Typography sx={{ flex: 1 }}>{previous.reason_for_visit}</Typography><Typography>{previous.final_diagnosis || 'Chưa có chẩn đoán cuối'}</Typography><Typography color="text.secondary">{previous.medications?.join(', ') || 'Không có đơn thuốc'}</Typography></Stack></CardContent></Card>) : <Typography color="text.secondary">Chưa có lần khám trước.</Typography>}
+      {encounter.previous_encounters?.length ? encounter.previous_encounters.map(previous => <Card key={previous.id} variant="outlined"><CardContent><Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><Typography sx={{ fontWeight: 700 }}>{previous.code}</Typography><Typography sx={{ flex: 1 }}>{previous.reason_for_visit}</Typography><Typography>{formatDiagnosis(previous.final_diagnosis)}</Typography><Typography color="text.secondary">{previous.medications?.join(', ') || 'Không có đơn thuốc'}</Typography></Stack></CardContent></Card>) : <Typography color="text.secondary">Chưa có lần khám trước.</Typography>}
     </Stack></CardContent></Card></Grid>
   </Grid>
 }

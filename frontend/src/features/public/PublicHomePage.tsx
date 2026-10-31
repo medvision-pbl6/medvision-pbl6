@@ -5,21 +5,24 @@ import { QRCodeSVG } from 'qrcode.react'
 import { Link } from 'react-router-dom'
 import { motion, AnimatePresence, type Variants } from 'framer-motion'
 import {
-  Alert, AppBar, Box, Button, Card, CardActionArea, CardContent, Chip, Container,
-  Drawer, Grid, IconButton, Stack, TextField, Toolbar, Typography,
+  Alert, AppBar, Box, Button, Card, CardActionArea, Chip, Container,
+  Drawer, Grid, IconButton, Stack, Toolbar, Typography,
 } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
 import { api, currentUser } from '../../services/api/client'
 import type { PublicContent, PublicPost } from './types'
 import {
-  AmbientOrbs, FloatingBadge, PulseDot, StylizedEcgWave,
+  AmbientOrbs, FloatingBadge, PulseDot,
 } from '../../components/common/LivingMotion'
 import {
   IconActivity, IconBrain, IconClock, IconClose, IconFlask,
-  IconHospital, IconMapPin, IconMenu, IconPhone, IconRadiology,
+  IconHospital, IconMenu, IconPhone, IconRadiology,
   IconShield, IconSparkles, IconStethoscope, IconUser,
 } from '../../components/common/MedicalIcons'
+import {
+  DoctorCharacter, NurseCharacter, AiScannerIllustration, ReceptionistGuidingCharacter,
+} from '../../components/common/MedicalCharacters'
 
 // Multi-language copy strings
 const copy = {
@@ -95,9 +98,10 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'TS. BS. Trần Quốc Dũng — Trưởng khoa CĐHA',
     doctor_en: 'Dr. Tran Quoc Dung, MD, PhD — Head of Radiology',
     icon: <IconRadiology />,
-    color: '#38BDF8',
+    color: '#0284C7',
     badge_vi: 'Công nghệ mũi nhọn',
     badge_en: 'AI Flagship',
+    image: '/news-ai-xray.png',
   },
   {
     name_vi: 'Nội tổng quát',
@@ -110,6 +114,7 @@ const REALISTIC_DEPARTMENTS = [
     color: '#0D9488',
     badge_vi: 'Tiếp nhận thường trực',
     badge_en: 'Daily Outpatient',
+    image: '/hospital-hero.png',
   },
   {
     name_vi: 'Tim mạch & Can thiệp',
@@ -119,9 +124,10 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'ThS. BS. Lê Hoàng Nam — Chuyên gia Tim mạch',
     doctor_en: 'Dr. Le Hoang Nam, MSc, MD — Cardiologist',
     icon: <IconActivity />,
-    color: '#EC4899',
+    color: '#E11D48',
     badge_vi: 'Theo dõi liên tục',
     badge_en: 'Live Telemetry',
+    image: '/hero-hospital-atrium.jpg',
   },
   {
     name_vi: 'Hô hấp - Phổi',
@@ -131,9 +137,10 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'BS. CKII. Phạm Minh Tuấn — Chuyên gia Phổi',
     doctor_en: 'Dr. Pham Minh Tuan, MD — Pulmonologist',
     icon: <IconFlask />,
-    color: '#818CF8',
+    color: '#6366F1',
     badge_vi: 'Chuyên sâu lồng ngực',
     badge_en: 'Thoracic Center',
+    image: '/hospital-reception-v1.png',
   },
   {
     name_vi: 'Cấp cứu & Hồi sức tích cực',
@@ -143,9 +150,10 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'BS. CKI. Vũ Đình Trọng — Trưởng kíp Cấp cứu',
     doctor_en: 'Dr. Vu Dinh Trong, MD — Head of Emergency Care',
     icon: <IconHospital />,
-    color: '#EF4444',
+    color: '#DC2626',
     badge_vi: 'Ưu tiên cao nhất 24/7',
     badge_en: 'Immediate Priority',
+    image: '/hospital-exterior-v1.png',
   },
 ]
 
@@ -153,10 +161,10 @@ const REALISTIC_DEPARTMENTS = [
 const REALISTIC_NEWS = [
   {
     id: 1,
-    title_vi: 'Ứng dụng mô hình AI DenseNet121 & Grad-CAM trong sàng lọc sớm 14 bệnh lý lồng ngực qua X-quang',
-    title_en: 'Deploying DenseNet121 & Grad-CAM AI Model for Early Detection of 14 Chest X-Ray Pathologies',
-    summary_vi: 'MedVision chính thức vận hành giải thuật học sâu DenseNet121 kết hợp bản đồ nhiệt Grad-CAM, hỗ trợ bác sĩ chẩn đoán hình ảnh phát hiện xẹp phổi, tràn dịch màng phổi, viêm phổi và nốt mờ chỉ trong 3.2 giây với độ nhạy 98.5%.',
-    summary_en: 'MedVision deploys DenseNet121 deep neural networks with Grad-CAM heatmaps, assisting radiologists in detecting atelectasis, effusion, pneumonia, and nodules in 3.2 seconds at 98.5% sensitivity.',
+    title_vi: 'Ứng dụng mô hình AI DenseNet121 & Grad-CAM trong sàng lọc sớm 14 chỉ dấu bệnh lý lồng ngực qua X-quang',
+    title_en: 'Deploying DenseNet121 & Grad-CAM AI Model for Early Detection of 14 Chest X-Ray Finding Indications',
+    summary_vi: 'MedVision tích hợp giải thuật học sâu DenseNet121 kết hợp bản đồ nhiệt Grad-CAM, hỗ trợ bác sĩ chẩn đoán hình ảnh rà soát xẹp phổi, tràn dịch màng phổi, viêm phổi và nốt mờ nhanh chóng và trực quan.',
+    summary_en: 'MedVision integrates DenseNet121 deep neural networks with Grad-CAM heatmaps, assisting radiologists in screening atelectasis, effusion, pneumonia, and nodules with intuitive visual overlays.',
     category_vi: 'Công nghệ AI',
     category_en: 'AI Technology',
     image: '/news-ai-xray.png',
@@ -201,6 +209,8 @@ const CARE_STEPS = [
     badge: 'Kiosk / QR Token',
     tip_vi: 'Mẹo: Chuẩn bị sẵn CCCD hoặc ứng dụng VssID trên điện thoại để xác thực chỉ trong 30 giây.',
     tip_en: 'Tip: Have your digital ID or health card ready on your phone for 30-second verification.',
+    character: 'nurse',
+    image: '/hospital-reception-v1.png',
   },
   {
     step: '02',
@@ -212,6 +222,8 @@ const CARE_STEPS = [
     badge: 'EMR Tích hợp',
     tip_vi: 'Mẹo: Chia sẻ chi tiết các triệu chứng khởi phát và thuốc đang sử dụng tại nhà với bác sĩ.',
     tip_en: 'Tip: Detail your onset symptoms and any existing home medications with the physician.',
+    character: 'doctor',
+    image: '/hospital-hero.png',
   },
   {
     step: '03',
@@ -223,6 +235,8 @@ const CARE_STEPS = [
     badge: 'DenseNet121 & CAM',
     tip_vi: 'Mẹo: Bạn có thể ngồi nghỉ tại sảnh; kết quả sẽ tự động đồng bộ lên ứng dụng di động ngay khi có.',
     tip_en: 'Tip: Relax in the lounge; diagnostic results synchronize to your phone portal automatically.',
+    character: 'scanner',
+    image: '/news-ai-xray.png',
   },
   {
     step: '04',
@@ -234,6 +248,8 @@ const CARE_STEPS = [
     badge: 'Đơn thuốc điện tử',
     tip_vi: 'Mẹo: Toàn bộ đơn thuốc và lịch hẹn tái khám được lưu vĩnh viễn trên Cổng thông tin bệnh nhân.',
     tip_en: 'Tip: All e-prescriptions and follow-up reminders are permanently stored in your patient portal.',
+    character: 'doctor',
+    image: '/news-smart-queue.jpg',
   },
 ]
 
@@ -243,17 +259,17 @@ const staggerContainerVariants: Variants = {
   show: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.12,
+      staggerChildren: 0.1,
     },
   },
 }
 
 const staggerItemVariants: Variants = {
-  hidden: { opacity: 0, y: 40 },
+  hidden: { opacity: 0, y: 30 },
   show: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.55, ease: 'easeOut' as const },
+    transition: { duration: 0.5, ease: 'easeOut' as const },
   },
 }
 
@@ -340,7 +356,7 @@ export function PublicHomePage() {
   const { i18n } = useTranslation()
   const language = i18n.language.startsWith('en') ? 'en' : 'vi'
   const t = copy[language]
-  const patientLoginUrl = configuredPatientLoginUrl() || (typeof window !== 'undefined' ? `${window.location.origin}/login` : '/login')
+  const patientLoginUrl = configuredPatientLoginUrl()
   const [drawer, setDrawer] = useState(false)
   const [announcementPaused, setAnnouncementPaused] = useState(false)
   const [heroIndex, setHeroIndex] = useState(0)
@@ -393,7 +409,6 @@ export function PublicHomePage() {
     [t.news, '#news'],
     [t.guide, '#guide'],
     [t.contact, '#contact'],
-    [language === 'vi' ? 'Bảng điều khiển' : 'Dashboard', getDashboardUrl()],
   ]
 
   const activeAnnouncement = content.data?.posts.find(item => item.kind === 'ANNOUNCEMENT' && item.priority !== 'NORMAL')
@@ -411,8 +426,8 @@ export function PublicHomePage() {
       image: '/news-ai-xray.png',
       title_vi: 'Trung Tâm Chẩn Đoán AI DenseNet121 & Grad-CAM',
       title_en: 'AI DenseNet121 & Grad-CAM Radiology Center',
-      desc_vi: 'Hỗ trợ bác sĩ phát hiện 14 tổn thương X-quang phổi trong 3.2 giây',
-      desc_en: 'Detecting 14 chest pathologies in 3.2 seconds at 98.5% sensitivity',
+      desc_vi: 'Hỗ trợ bác sĩ phát hiện 14 chỉ dấu tổn thương X-quang phổi và trực quan hóa Grad-CAM',
+      desc_en: 'Assisting radiologists with 14 thoracic findings and Grad-CAM attention maps',
     },
     {
       image: '/news-qr-portal.png',
@@ -423,16 +438,16 @@ export function PublicHomePage() {
     },
   ]
 
-  // Auto-switch carousel every 4 seconds as requested
+  // Auto-switch carousel every 4.5 seconds
   useEffect(() => {
     if (heroPaused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
     const interval = window.setInterval(() => {
       setHeroIndex(current => (current + 1) % heroSlides.length)
-    }, 4000)
+    }, 4500)
     return () => window.clearInterval(interval)
   }, [heroPaused, heroSlides.length])
 
-  // Bento Grid Items (6 Cards)
+  // Quick Access 6 Cards with Real Hospital Image Banners
   const quickAccess = [
     {
       icon: <IconUser fontSize="small" />,
@@ -440,54 +455,60 @@ export function PublicHomePage() {
       body: t.patientPortalBody,
       href: '/login',
       internal: true,
-      color: '#38BDF8',
+      color: '#0284C7',
       badge: 'Portal 24/7',
       isEmergency: false,
+      image: '/news-qr-portal.png',
     },
     {
       icon: <IconActivity fontSize="small" />,
       title: t.patientJourney,
       body: t.patientJourneyBody,
       href: '#guide',
-      color: '#10B981',
+      color: '#059669',
       badge: 'Workflow AI',
       isEmergency: false,
+      image: '/hospital-reception-v1.png',
     },
     {
       icon: <IconHospital fontSize="small" />,
       title: t.departmentsTitle,
       body: language === 'vi' ? '5 chuyên khoa trọng điểm với bác sĩ chuyên môn và trang thiết bị cận lâm sàng hiện đại.' : '5 core clinical specialties with experienced physicians and AI diagnostics.',
       href: '#departments',
-      color: '#06B6D4',
+      color: '#0891B2',
       badge: '5 Chuyên khoa',
       isEmergency: false,
+      image: '/hero-hospital-atrium.jpg',
     },
     {
       icon: <IconSparkles fontSize="small" />,
       title: t.latestTitle,
       body: language === 'vi' ? 'Cập nhật nghiên cứu AI lâm sàng, bản tin y khoa và lịch khám chuyên gia mới nhất.' : 'Latest clinical AI research, hospital news, and visiting specialist schedules.',
       href: '#news',
-      color: '#818CF8',
+      color: '#6366F1',
       badge: 'Nghiên cứu & Tin tức',
       isEmergency: false,
+      image: '/news-ai-xray.png',
     },
     {
       icon: <IconPhone fontSize="small" />,
       title: t.emergencyHotline,
       body: t.emergencySubtitle,
       href: 'tel:19006868',
-      color: '#EF4444',
+      color: '#DC2626',
       badge: 'Hotline 1900 6868',
       isEmergency: true,
+      image: '/hospital-exterior-v1.png',
     },
     {
       icon: <IconClock fontSize="small" />,
       title: t.hospitalInfo,
       body: language === 'vi' ? 'Khám ngoại trú 07:00 - 18:00 (T2 - CN). Khu Y tế Kỹ thuật cao, TP. Đà Nẵng.' : 'Outpatient Clinic 07:00 - 18:00 (Mon - Sun). Da Nang High-Tech Medical Zone.',
       href: '#contact',
-      color: '#F59E0B',
+      color: '#D97706',
       badge: '07:00 - 18:00',
       isEmergency: false,
+      image: '/news-smart-queue.jpg',
     },
   ]
 
@@ -496,20 +517,21 @@ export function PublicHomePage() {
       id="top"
       sx={{
         minHeight: '100vh',
-        bgcolor: '#070B19',
-        color: '#FFFFFF',
+        bgcolor: '#DEF0FA',
+        background: 'linear-gradient(180deg, #DCEEFA 0%, #E6F3FB 20%, #D5EAF7 50%, #DFEFF9 80%, #D1E8F6 100%)',
+        color: '#0E2439',
         position: 'relative',
         overflowX: 'clip',
       }}
     >
-      {/* Background Ambient Living Motion with Deep Medical Tech Theme */}
-      <AmbientOrbs mode="dark" />
+      {/* Background Ambient Living Motion with Soft Medical Light Theme */}
+      <AmbientOrbs mode="light" />
 
-      {/* Fixed Navigation Header Bar: ALWAYS visible wherever the user scrolls */}
+      {/* Fixed Sticky Navigation Header Bar */}
       <Box
         component="header"
         sx={{
-          position: 'fixed',
+          position: 'sticky',
           top: 0,
           left: 0,
           right: 0,
@@ -521,15 +543,15 @@ export function PublicHomePage() {
         {activeAnnouncement && (
           <Box
             sx={{
-              bgcolor: activeAnnouncement.priority === 'URGENT' ? 'rgba(239, 68, 68, 0.95)' : 'rgba(15, 23, 42, 0.95)',
-              backdropFilter: 'blur(12px)',
-              color: 'white',
+              bgcolor: activeAnnouncement.priority === 'URGENT' ? '#FEE2E2' : '#E0F2FE',
+              color: activeAnnouncement.priority === 'URGENT' ? '#B91C1C' : '#0369A1',
               py: 0.85,
               px: 2,
               position: 'relative',
               zIndex: 1100,
-              borderBottom: '1px solid rgba(255,255,255,0.12)',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.4)',
+              borderBottom: '1px solid',
+              borderColor: activeAnnouncement.priority === 'URGENT' ? 'rgba(239, 68, 68, 0.25)' : 'rgba(2, 132, 199, 0.2)',
+              boxShadow: '0 2px 8px rgba(18, 59, 93, 0.04)',
             }}
           >
             <Container maxWidth="xl">
@@ -538,7 +560,7 @@ export function PublicHomePage() {
                   size="small"
                   label={activeAnnouncement.priority === 'URGENT' ? 'CẤP BÁO' : 'THÔNG BÁO'}
                   sx={{
-                    bgcolor: 'rgba(255,255,255,0.22)',
+                    bgcolor: activeAnnouncement.priority === 'URGENT' ? '#DC2626' : '#0284C7',
                     color: 'white',
                     fontWeight: 800,
                     fontSize: '0.72rem',
@@ -548,7 +570,7 @@ export function PublicHomePage() {
                   variant="body2"
                   sx={{
                     flex: 1,
-                    fontWeight: 600,
+                    fontWeight: 650,
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
@@ -560,17 +582,15 @@ export function PublicHomePage() {
                 <Button
                   component={Link}
                   to={`/news/${activeAnnouncement.slug}`}
-                  color="inherit"
                   size="small"
-                  sx={{ minHeight: 28, px: 1.5, fontSize: '0.8rem', bgcolor: 'rgba(255,255,255,0.15)' }}
+                  sx={{ minHeight: 28, px: 1.5, fontSize: '0.8rem', bgcolor: 'rgba(255,255,255,0.85)', color: 'inherit' }}
                 >
                   {t.read}
                 </Button>
                 <Button
                   onClick={() => setAnnouncementPaused(v => !v)}
-                  color="inherit"
                   size="small"
-                  sx={{ minHeight: 28, px: 1, opacity: 0.8 }}
+                  sx={{ minHeight: 28, px: 1, opacity: 0.8, color: 'inherit' }}
                 >
                   {announcementPaused ? t.resume : t.pause}
                 </Button>
@@ -579,55 +599,55 @@ export function PublicHomePage() {
           </Box>
         )}
 
-        {/* Top Glassmorphic Navigation Header with Animated Underline */}
+        {/* Top Glassmorphic Navigation Header */}
         <AppBar
           position="static"
           elevation={0}
           sx={{
-            bgcolor: scrolled ? 'rgba(7, 11, 25, 0.96)' : 'rgba(7, 11, 25, 0.85)',
+            bgcolor: scrolled ? 'rgba(238, 247, 253, 0.96)' : 'rgba(238, 247, 253, 0.90)',
             backdropFilter: 'blur(20px)',
-            borderBottom: scrolled ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid rgba(56, 189, 248, 0.15)',
+            borderBottom: '1px solid',
+            borderColor: scrolled ? 'rgba(36, 120, 207, 0.22)' : 'rgba(36, 120, 207, 0.14)',
             boxShadow: scrolled
-              ? '0 12px 36px rgba(0, 0, 0, 0.8), 0 0 20px rgba(56, 189, 248, 0.25)'
-              : '0 4px 20px rgba(0, 0, 0, 0.4)',
-            color: '#FFFFFF',
+              ? '0 10px 30px -5px rgba(18, 59, 93, 0.08)'
+              : '0 4px 16px -2px rgba(18, 59, 93, 0.03)',
+            color: '#0E2439',
             transition: 'all 240ms ease',
           }}
         >
           <Container maxWidth="xl">
-            <Toolbar disableGutters sx={{ minHeight: { xs: 68, md: 76 }, gap: 2 }}>
+            <Toolbar disableGutters sx={{ minHeight: { xs: 66, md: 74 }, gap: 2 }}>
               {/* MedVision Brand Logo Mark */}
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', textDecoration: 'none', color: 'inherit' }} component="a" href="#top">
                 <Box
                   sx={{
-                    width: 44,
-                    height: 44,
+                    width: 42,
+                    height: 42,
                     borderRadius: 3,
-                    background: 'linear-gradient(135deg, #0284C7 0%, #0D9488 100%)',
+                    background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 60%, #15B8C8 100%)',
                     display: 'grid',
                     placeItems: 'center',
                     color: '#FFFFFF',
-                    boxShadow: '0 0 20px rgba(56, 189, 248, 0.45)',
-                    border: '1px solid rgba(255,255,255,0.2)',
+                    boxShadow: '0 4px 14px rgba(36, 120, 207, 0.35)',
                   }}
                 >
-                  <IconActivity fontSize="small" />
+                  <IconHospital sx={{ fontSize: 22 }} />
                 </Box>
                 <Box>
-                  <Typography sx={{ fontWeight: 850, fontSize: '1.25rem', letterSpacing: '-0.02em', color: '#FFFFFF', lineHeight: 1.1 }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: '1.25rem', letterSpacing: '-0.02em', color: '#123B5D', lineHeight: 1.1 }}>
                     MEDVISION
                   </Typography>
-                  <Typography variant="caption" sx={{ fontSize: '0.68rem', fontWeight: 750, color: '#38BDF8', letterSpacing: '0.1em', display: 'block' }}>
-                    DIGITAL HOSPITAL
+                  <Typography variant="caption" sx={{ fontSize: '0.68rem', fontWeight: 750, color: '#2478CF', letterSpacing: '0.08em', display: 'block' }}>
+                    {hospitalName.toUpperCase()}
                   </Typography>
                 </Box>
               </Stack>
 
-              {/* Desktop Navigation Links with Animated Underline */}
+              {/* Desktop Navigation Links */}
               <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5, flexGrow: 1, ml: 4 }}>
                 {navLinks.map(([label, href]) => {
                   const isAnchor = href.startsWith('#')
-                  const isDashboardTab = href.includes('dashboard') || href.includes('today')
+                  const isWorkspaceTab = href.includes('dashboard') || href.includes('today')
                   return (
                     <Button
                       key={href}
@@ -635,35 +655,16 @@ export function PublicHomePage() {
                       href={isAnchor ? href : undefined}
                       to={isAnchor ? undefined : href}
                       sx={{
-                        color: isDashboardTab ? '#38BDF8' : '#E2E8F0',
-                        fontWeight: isDashboardTab ? 800 : 650,
+                        color: isWorkspaceTab ? 'primary.main' : 'text.primary',
+                        fontWeight: isWorkspaceTab ? 800 : 650,
                         fontSize: '0.92rem',
-                        px: 1.75,
-                        py: 1,
-                        borderRadius: 2,
-                        position: 'relative',
-                        overflow: 'hidden',
-                        bgcolor: isDashboardTab ? 'rgba(56, 189, 248, 0.1)' : 'transparent',
-                        border: isDashboardTab ? '1px solid rgba(56, 189, 248, 0.25)' : 'none',
-                        '&::after': {
-                          content: '""',
-                          position: 'absolute',
-                          bottom: 4,
-                          left: '12%',
-                          width: '76%',
-                          height: '2px',
-                          bgcolor: '#38BDF8',
-                          borderRadius: 2,
-                          transform: isDashboardTab ? 'scaleX(1)' : 'scaleX(0)',
-                          transformOrigin: 'center',
-                          transition: 'transform 260ms cubic-bezier(0.4, 0, 0.2, 1)',
-                        },
+                        px: 1.8,
+                        py: 0.9,
+                        borderRadius: 2.5,
+                        bgcolor: isWorkspaceTab ? 'rgba(36, 120, 207, 0.08)' : 'transparent',
                         '&:hover': {
-                          color: '#38BDF8',
-                          bgcolor: 'rgba(56, 189, 248, 0.12)',
-                          '&::after': {
-                            transform: 'scaleX(1)',
-                          },
+                          bgcolor: 'rgba(36, 120, 207, 0.08)',
+                          color: 'primary.dark',
                         },
                       }}
                     >
@@ -673,42 +674,61 @@ export function PublicHomePage() {
                 })}
               </Box>
 
-              {/* Right Action Controls */}
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', ml: 'auto' }}>
-                <LanguageSwitcher />
+              {/* Right Controls: Emergency Hotline, Language, Auth Button */}
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                {/* Emergency Call Pill */}
                 <Button
-                  component={Link}
-                  to={getDashboardUrl()}
-                  variant="contained"
-                  startIcon={user ? <IconHospital fontSize="small" /> : <IconUser fontSize="small" />}
+                  component="a"
+                  href="tel:19006868"
+                  variant="outlined"
+                  size="small"
+                  startIcon={<IconPhone sx={{ fontSize: 16, color: '#DC2626' }} />}
                   sx={{
-                    px: { xs: 2, sm: 2.75 },
-                    py: 1.1,
-                    background: 'linear-gradient(135deg, #0284C7 0%, #0D9488 100%)',
-                    boxShadow: '0 0 20px rgba(56, 189, 248, 0.35)',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    color: '#FFFFFF',
-                    fontWeight: 750,
-                    whiteSpace: 'nowrap',
+                    display: { xs: 'none', lg: 'inline-flex' },
+                    borderColor: 'rgba(220, 38, 38, 0.3)',
+                    color: '#DC2626',
+                    bgcolor: 'rgba(220, 38, 38, 0.04)',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    borderRadius: 2.5,
+                    px: 1.8,
                     '&:hover': {
-                      background: 'linear-gradient(135deg, #0369A1 0%, #0F766E 100%)',
-                      boxShadow: '0 0 28px rgba(56, 189, 248, 0.55)',
+                      borderColor: '#DC2626',
+                      bgcolor: 'rgba(220, 38, 38, 0.08)',
                     },
                   }}
                 >
-                  {user
-                    ? (language === 'vi' ? 'Bảng điều khiển' : 'Dashboard')
-                    : (language === 'vi' ? 'Bảng điều khiển' : 'Dashboard')}
+                  1900 6868
                 </Button>
+
+                <LanguageSwitcher />
+
+                {/* Primary Action Button */}
+                <Button
+                  component={Link}
+                  to={user ? getDashboardUrl() : '/login'}
+                  variant="contained"
+                  color="primary"
+                  size="medium"
+                  startIcon={user ? <IconUser sx={{ fontSize: 18 }} /> : <IconActivity sx={{ fontSize: 18 }} />}
+                  sx={{
+                    minHeight: 40,
+                    px: 2.4,
+                    borderRadius: 2.5,
+                    fontWeight: 750,
+                    fontSize: '0.88rem',
+                    background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 100%)',
+                    boxShadow: '0 4px 14px rgba(36, 120, 207, 0.3)',
+                  }}
+                >
+                  {user ? (language === 'vi' ? 'Bàn làm việc' : 'Workspace') : t.login}
+                </Button>
+
+                {/* Mobile Hamburger Menu Toggle */}
                 <IconButton
                   aria-label={t.menu}
                   onClick={() => setDrawer(true)}
-                  sx={{
-                    display: { md: 'none' },
-                    color: '#FFFFFF',
-                    bgcolor: 'rgba(56, 189, 248, 0.12)',
-                    border: '1px solid rgba(56, 189, 248, 0.25)',
-                  }}
+                  sx={{ display: { md: 'none' }, color: '#123B5D' }}
                 >
                   <IconMenu />
                 </IconButton>
@@ -718,7 +738,7 @@ export function PublicHomePage() {
         </AppBar>
       </Box>
 
-      {/* Mobile Drawer Navigation */}
+      {/* Mobile Slide-out Drawer */}
       <Drawer
         anchor="right"
         open={drawer}
@@ -726,421 +746,357 @@ export function PublicHomePage() {
         slotProps={{
           paper: {
             sx: {
-              width: 310,
+              width: 300,
+              bgcolor: '#FFFFFF',
+              color: '#0E2439',
               p: 3,
-              bgcolor: '#0B1120',
-              color: '#FFFFFF',
-              borderLeft: '1px solid rgba(56, 189, 248, 0.2)',
-              borderRadius: '24px 0 0 24px',
             },
           },
         }}
       >
-        <Stack spacing={3}>
-          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <Box>
-              <Typography variant="h6" sx={{ color: '#FFFFFF', fontWeight: 800 }}>
-                {hospitalName}
-              </Typography>
-              <Typography variant="caption" sx={{ color: '#38BDF8', fontWeight: 700 }}>
-                DIGITAL HOSPITAL
-              </Typography>
+        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+            <Box
+              sx={{
+                width: 34,
+                height: 34,
+                borderRadius: 2,
+                background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 100%)',
+                display: 'grid',
+                placeItems: 'center',
+                color: 'white',
+              }}
+            >
+              <IconHospital sx={{ fontSize: 18 }} />
             </Box>
-            <IconButton onClick={() => setDrawer(false)} aria-label="Close menu" sx={{ color: '#FFFFFF' }}>
-              <IconClose />
-            </IconButton>
+            <Typography variant="h6" sx={{ fontWeight: 850, color: '#123B5D' }}>
+              MEDVISION
+            </Typography>
           </Stack>
-          <Stack spacing={1}>
-            {navLinks.map(([label, href]) => {
-              const isAnchor = href.startsWith('#')
-              return (
-                <Button
-                  key={href}
-                  component={isAnchor ? 'a' : Link}
-                  href={isAnchor ? href : undefined}
-                  to={isAnchor ? undefined : href}
-                  onClick={() => setDrawer(false)}
-                  sx={{
-                    justifyContent: 'flex-start',
-                    py: 1.4,
-                    px: 2,
-                    borderRadius: 2,
-                    color: '#E2E8F0',
-                    fontWeight: 650,
-                    fontSize: '1rem',
-                    '&:hover': { bgcolor: 'rgba(56, 189, 248, 0.12)', color: '#38BDF8' },
-                  }}
-                >
-                  {label}
-                </Button>
-              )
-            })}
-          </Stack>
+          <IconButton onClick={() => setDrawer(false)}>
+            <IconClose />
+          </IconButton>
+        </Stack>
+
+        <Stack spacing={1}>
+          {navLinks.map(([label, href]) => (
+            <Button
+              key={href}
+              component={href.startsWith('#') ? 'a' : Link}
+              href={href.startsWith('#') ? href : undefined}
+              to={href.startsWith('#') ? undefined : href}
+              onClick={() => setDrawer(false)}
+              sx={{
+                justifyContent: 'flex-start',
+                py: 1.2,
+                px: 2,
+                borderRadius: 2,
+                color: '#123B5D',
+                fontWeight: 650,
+                '&:hover': { bgcolor: 'rgba(36, 120, 207, 0.08)' },
+              }}
+            >
+              {label}
+            </Button>
+          ))}
           <Button
-            component={Link}
-            to={getDashboardUrl()}
-            variant="contained"
-            size="large"
-            fullWidth
-            onClick={() => setDrawer(false)}
+            component="a"
+            href="tel:19006868"
+            startIcon={<IconPhone sx={{ color: '#DC2626' }} />}
             sx={{
-              background: 'linear-gradient(135deg, #0284C7 0%, #0D9488 100%)',
-              color: '#FFFFFF',
+              justifyContent: 'flex-start',
+              py: 1.2,
+              px: 2,
+              borderRadius: 2,
+              color: '#DC2626',
               fontWeight: 750,
             }}
           >
-            {user ? (language === 'vi' ? 'Vào Bảng Điều Khiển' : 'Go to Dashboard') : (language === 'vi' ? 'Bảng điều khiển' : 'Dashboard')}
+            Cấp cứu 24/7: 1900 6868
           </Button>
         </Stack>
       </Drawer>
 
-      {/* Error Banner if API Fails */}
-      {content.isError && (
-        <Container maxWidth="lg" sx={{ pt: 12 }}>
-          <Alert severity="warning" sx={{ bgcolor: 'rgba(245, 158, 11, 0.15)', color: '#FDE68A', border: '1px solid rgba(245, 158, 11, 0.3)' }} action={<Button color="inherit" onClick={() => content.refetch()}>{language === 'vi' ? 'Thử lại' : 'Retry'}</Button>}>
+      {/* Main Content Sections */}
+      <Container maxWidth="xl" sx={{ pt: { xs: 4, md: 6 }, pb: 8, position: 'relative', zIndex: 1 }}>
+        {/* Error notice if public API fails */}
+        {content.isError && (
+          <Alert severity="warning" sx={{ mb: 4, borderRadius: 3 }}>
             {t.unavailable}
           </Alert>
-        </Container>
-      )}
+        )}
 
-      {/* Hero Section — Deep Medical Tech Living Presentation */}
-      <Box
-        component="section"
-        aria-label="MedVision Hero"
-        sx={{
-          position: 'relative',
-          minHeight: { xs: 680, md: 740 },
-          display: 'flex',
-          alignItems: 'center',
-          overflow: 'hidden',
-          pt: { xs: 13, md: 16 },
-          pb: { xs: 8, md: 10 },
-        }}
-      >
-        <Container maxWidth="xl" sx={{ position: 'relative', zIndex: 1 }}>
-          <Grid container spacing={{ xs: 5, md: 6 }} sx={{ alignItems: 'center' }}>
-            {/* Left Content Column */}
-            <Grid size={{ xs: 12, md: 6, lg: 6.5 }}>
-              <Stack spacing={3.5}>
-                {/* Official Healthcare Trust Badge with Ping Dot & Running ECG Wave */}
-                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 2, alignSelf: 'flex-start', flexWrap: 'wrap' }}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 1.5,
-                      px: 2.2,
-                      py: 0.9,
-                      borderRadius: 4,
-                      bgcolor: 'rgba(15, 23, 42, 0.75)',
-                      backdropFilter: 'blur(16px)',
-                      border: '1px solid rgba(16, 185, 129, 0.45)',
-                      boxShadow: '0 0 20px rgba(16, 185, 129, 0.2)',
-                    }}
-                  >
-                    <PulseDot color="#10B981" size={10} ping />
-                    <Typography sx={{ fontSize: '0.84rem', fontWeight: 800, color: '#FFFFFF', letterSpacing: '0.02em' }}>
-                      {t.trusted}
+        {/* SECTION 1: HERO SECTION — One Medical / Cleveland Clinic Inspired */}
+        <Box
+          component={motion.section}
+          initial={{ opacity: 0, y: 30 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.7, ease: 'easeOut' }}
+          sx={{
+            mb: { xs: 8, md: 12 },
+            p: { xs: 2.5, sm: 4, md: 5 },
+            borderRadius: { xs: 4, md: 6 },
+            bgcolor: 'rgba(255, 255, 255, 0.92)',
+            background: 'linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(228, 243, 253, 0.96) 100%)',
+            backdropFilter: 'blur(16px)',
+            border: '1.5px solid rgba(36, 120, 207, 0.22)',
+            boxShadow: '0 20px 50px -10px rgba(18, 59, 93, 0.10)',
+            position: 'relative',
+          }}
+        >
+          <Grid container spacing={{ xs: 4, lg: 6 }} sx={{ alignItems: 'center' }}>
+            {/* Left Hero Content */}
+            <Grid size={{ xs: 12, lg: 6 }}>
+              {/* Trust Badge */}
+              <Box
+                component={motion.div}
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.5, delay: 0.1 }}
+                sx={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 1.2,
+                  px: 2,
+                  py: 0.8,
+                  borderRadius: 10,
+                  bgcolor: '#E7F5FF',
+                  border: '1px solid rgba(36, 120, 207, 0.25)',
+                  color: '#123B5D',
+                  mb: 3,
+                }}
+              >
+                <PulseDot color="#059669" size={8} ping />
+                <Typography sx={{ fontSize: '0.82rem', fontWeight: 750, letterSpacing: '0.02em' }}>
+                  {language === 'vi' ? 'TIÊN PHONG BỆNH VIỆN SỐ AI TẠI VIỆT NAM' : 'PIONEERING AI DIGITAL HOSPITAL IN VIETNAM'}
+                </Typography>
+              </Box>
+
+              {/* Main Headline */}
+              <Typography
+                variant="h1"
+                sx={{
+                  fontSize: { xs: '2.4rem', sm: '3.2rem', md: '3.8rem' },
+                  fontWeight: 900,
+                  lineHeight: 1.12,
+                  letterSpacing: '-0.035em',
+                  color: '#123B5D',
+                  mb: 2.5,
+                }}
+              >
+                {language === 'vi' ? (
+                  <>
+                    Chăm sóc tận tâm —{' '}
+                    <Box
+                      component="span"
+                      sx={{
+                        background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 50%, #15B8C8 100%)',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                        display: 'inline',
+                      }}
+                    >
+                      Đột phá công nghệ y tế số
+                    </Box>
+                  </>
+                ) : (
+                  <>
+                    Compassionate Care —{' '}
+                    <Box
+                      component="span"
+                      sx={{
+                        background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 50%, #15B8C8 100%)',
+                        WebkitBackgroundClip: 'text',
+                        WebkitTextFillColor: 'transparent',
+                        display: 'inline',
+                      }}
+                    >
+                      AI Health Platform
+                    </Box>
+                  </>
+                )}
+              </Typography>
+
+              {/* Subtitle */}
+              <Typography
+                variant="body1"
+                sx={{
+                  fontSize: { xs: '1rem', md: '1.125rem' },
+                  lineHeight: 1.65,
+                  color: '#4B637B',
+                  mb: 4,
+                  maxWidth: 620,
+                }}
+              >
+                {t.heroSubtitle}
+              </Typography>
+
+              {/* Call-to-actions */}
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 4.5 }}>
+                <Button
+                  component={Link}
+                  to={patientLoginUrl || '/login'}
+                  variant="contained"
+                  size="large"
+                  startIcon={<IconUser sx={{ fontSize: 20 }} />}
+                  sx={{
+                    minHeight: 52,
+                    px: 3.5,
+                    borderRadius: 3,
+                    fontSize: '1rem',
+                    fontWeight: 750,
+                    background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 100%)',
+                    boxShadow: '0 8px 24px rgba(36, 120, 207, 0.35)',
+                    '&:hover': {
+                      boxShadow: '0 12px 30px rgba(36, 120, 207, 0.45)',
+                      transform: 'translateY(-2px)',
+                    },
+                  }}
+                >
+                  {t.loginPatient}
+                </Button>
+                <Button
+                  component="a"
+                  href="#guide"
+                  variant="outlined"
+                  size="large"
+                  startIcon={<IconActivity sx={{ fontSize: 20 }} />}
+                  sx={{
+                    minHeight: 52,
+                    px: 3,
+                    borderRadius: 3,
+                    fontSize: '0.98rem',
+                    fontWeight: 700,
+                    borderColor: 'rgba(36, 120, 207, 0.3)',
+                    color: '#123B5D',
+                    bgcolor: 'rgba(255, 255, 255, 0.8)',
+                    '&:hover': {
+                      borderColor: '#2478CF',
+                      bgcolor: '#FFFFFF',
+                    },
+                  }}
+                >
+                  {t.guideAction}
+                </Button>
+              </Stack>
+
+              {/* Key Trust Counters — Functional Research & System Metrics */}
+              <Grid container spacing={2.5}>
+                <Grid size={{ xs: 4 }}>
+                  <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(36, 120, 207, 0.1)', boxShadow: '0 4px 16px rgba(18, 59, 93, 0.04)' }}>
+                    <Typography variant="h4" sx={{ fontWeight: 900, color: '#2478CF', lineHeight: 1.1 }}>
+                      <StatCounter target={14} suffix="" />
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#4B637B', fontWeight: 600, fontSize: '0.75rem', display: 'block', mt: 0.5 }}>
+                      {language === 'vi' ? 'Chỉ dấu lồng ngực' : 'Thoracic Findings'}
                     </Typography>
                   </Box>
-                  <StylizedEcgWave
-                    color="#38BDF8"
-                    height={26}
-                    strokeWidth={2.4}
-                    sx={{ display: { xs: 'none', sm: 'block' }, maxWidth: 150 }}
-                  />
-                </Box>
-
-                {/* Primary Hero Headline */}
-                <Typography
-                  variant="h1"
-                  sx={{
-                    fontSize: { xs: '2.4rem', sm: '3.4rem', lg: '4.2rem' },
-                    fontWeight: 900,
-                    lineHeight: 1.15,
-                    letterSpacing: '-0.035em',
-                    m: 0,
-                  }}
-                >
-                  <Box
-                    component="span"
-                    sx={{
-                      color: '#FFFFFF',
-                      display: { xs: 'block', lg: 'inline' },
-                      mr: { lg: 1.5 },
-                      textShadow: '0 2px 20px rgba(255, 255, 255, 0.2)',
-                    }}
-                  >
-                    {language === 'vi' ? 'Chăm sóc tận tâm —' : 'Compassionate Care —'}
+                </Grid>
+                <Grid size={{ xs: 4 }}>
+                  <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(36, 120, 207, 0.1)', boxShadow: '0 4px 16px rgba(18, 59, 93, 0.04)' }}>
+                    <Typography variant="h4" sx={{ fontWeight: 900, color: '#059669', lineHeight: 1.1 }}>
+                      <StatCounter target={4} suffix={language === 'vi' ? ' BƯỚC' : ' STEPS'} />
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#4B637B', fontWeight: 600, fontSize: '0.75rem', display: 'block', mt: 0.5 }}>
+                      {language === 'vi' ? 'Luồng khám khép kín' : 'Integrated Workflow'}
+                    </Typography>
                   </Box>
-                  <Box
-                    component="span"
-                    sx={{
-                      background: 'linear-gradient(90deg, #22D3EE 0%, #7DD3FC 45%, #3B82F6 100%)',
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                      display: { xs: 'block', lg: 'inline' },
-                      filter: 'drop-shadow(0 0 35px rgba(34, 211, 238, 0.35))',
-                    }}
-                  >
-                    {language === 'vi' ? 'Đột phá công nghệ y tế số' : 'Advanced Digital Health Platform'}
+                </Grid>
+                <Grid size={{ xs: 4 }}>
+                  <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(36, 120, 207, 0.1)', boxShadow: '0 4px 16px rgba(18, 59, 93, 0.04)' }}>
+                    <Typography variant="h4" sx={{ fontWeight: 900, color: '#0284C7', lineHeight: 1.1, fontSize: { xs: '1.4rem', sm: '1.75rem' } }}>
+                      Grad-CAM
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: '#4B637B', fontWeight: 600, fontSize: '0.75rem', display: 'block', mt: 0.5 }}>
+                      {language === 'vi' ? 'Bản đồ chú ý thị giác' : 'Visual Saliency Map'}
+                    </Typography>
                   </Box>
-                </Typography>
-
-                {/* Hero Subtitle */}
-                <Typography
-                  variant="body1"
-                  sx={{
-                    fontSize: { xs: '1.05rem', md: '1.18rem' },
-                    color: '#94A3B8',
-                    lineHeight: 1.7,
-                    maxWidth: 580,
-                  }}
-                >
-                  {t.heroSubtitle}
-                </Typography>
-
-                {/* Action CTA Buttons */}
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ pt: 1 }}>
-                  <Button
-                    component={Link}
-                    to="/login"
-                    variant="contained"
-                    size="large"
-                    endIcon={<IconUser />}
-                    sx={{
-                      py: 1.6,
-                      px: 3.5,
-                      fontSize: '1.02rem',
-                      fontWeight: 800,
-                      background: 'linear-gradient(135deg, #0284C7 0%, #0D9488 100%)',
-                      boxShadow: '0 0 25px rgba(56, 189, 248, 0.45)',
-                      border: '1px solid rgba(255,255,255,0.25)',
-                      color: '#FFFFFF',
-                      '&:hover': {
-                        background: 'linear-gradient(135deg, #0369A1 0%, #0F766E 100%)',
-                        boxShadow: '0 0 35px rgba(56, 189, 248, 0.65)',
-                        transform: 'translateY(-2px)',
-                      },
-                    }}
-                  >
-                    {t.portal}
-                  </Button>
-                  <Button
-                    component="a"
-                    href="#departments"
-                    variant="outlined"
-                    size="large"
-                    sx={{
-                      py: 1.6,
-                      px: 3.2,
-                      fontSize: '1.02rem',
-                      fontWeight: 750,
-                      color: '#38BDF8',
-                      borderColor: 'rgba(56, 189, 248, 0.35)',
-                      bgcolor: 'rgba(15, 23, 42, 0.55)',
-                      backdropFilter: 'blur(12px)',
-                      '&:hover': {
-                        borderColor: '#38BDF8',
-                        bgcolor: 'rgba(56, 189, 248, 0.12)',
-                        transform: 'translateY(-2px)',
-                      },
-                    }}
-                  >
-                    {t.exploreDepts}
-                  </Button>
-                </Stack>
-
-                {/* Operational Details (Hours, Emergency Hotline) */}
-                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} sx={{ pt: 2, borderTop: '1px solid rgba(56, 189, 248, 0.15)' }}>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Box
-                      sx={{
-                        width: 42,
-                        height: 42,
-                        borderRadius: 2.5,
-                        bgcolor: 'rgba(56, 189, 248, 0.15)',
-                        color: '#38BDF8',
-                        display: 'grid',
-                        placeItems: 'center',
-                        border: '1px solid rgba(56, 189, 248, 0.25)',
-                      }}
-                    >
-                      <IconClock fontSize="small" />
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" sx={{ color: '#94A3B8', fontWeight: 700 }}>GIỜ LÀM VIỆC</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 750, color: '#FFFFFF' }}>
-                        {(language === 'en' && profile?.opening_hours_en) || profile?.opening_hours_vi || '07:00 - 18:00 (T2 - CN)'}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Box
-                      sx={{
-                        width: 42,
-                        height: 42,
-                        borderRadius: 2.5,
-                        bgcolor: 'rgba(239, 68, 68, 0.18)',
-                        color: '#EF4444',
-                        display: 'grid',
-                        placeItems: 'center',
-                        border: '1px solid rgba(239, 68, 68, 0.35)',
-                        animation: 'mv-emergency-pulse 2.2s infinite ease-in-out',
-                      }}
-                    >
-                      <IconPhone fontSize="small" />
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" sx={{ color: '#FCA5A5', fontWeight: 700 }}>CẤP CỨU 24/7</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 850, color: '#F87171' }}>
-                        {profile?.phone || '1900 6868'}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                </Stack>
-              </Stack>
+                </Grid>
+              </Grid>
             </Grid>
 
-            {/* Right Presentation Visual Column — Interactive Carousel & 3D Floating Badges */}
-            <Grid size={{ xs: 12, md: 6, lg: 5.5 }}>
-              <Box sx={{ position: 'relative', width: '100%', minHeight: { xs: 380, sm: 480, md: 540 }, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {/* Main Visual Frame with Glassmorphism Border & Carousel */}
+            {/* Right Hero Carousel & Floating Badges */}
+            <Grid size={{ xs: 12, lg: 6 }}>
+              <Box
+                sx={{
+                  position: 'relative',
+                  borderRadius: 5,
+                  overflow: 'visible',
+                  p: { xs: 1, sm: 2 },
+                }}
+                onMouseEnter={() => setHeroPaused(true)}
+                onMouseLeave={() => setHeroPaused(false)}
+              >
+                {/* Hero Image Container */}
                 <Box
                   sx={{
                     position: 'relative',
-                    width: '100%',
-                    height: { xs: 340, sm: 440, md: 490 },
-                    borderRadius: 6,
+                    borderRadius: 4,
                     overflow: 'hidden',
-                    background: 'rgba(15, 23, 42, 0.65)',
-                    backdropFilter: 'blur(16px)',
-                    border: '1px solid rgba(56, 189, 248, 0.3)',
-                    boxShadow: '0 25px 60px -10px rgba(0, 0, 0, 0.8), 0 0 30px rgba(56, 189, 248, 0.25)',
+                    aspectRatio: '16/10',
+                    boxShadow: '0 20px 50px -10px rgba(18, 59, 93, 0.22)',
+                    border: '1px solid rgba(255, 255, 255, 0.8)',
+                    bgcolor: '#FFFFFF',
                   }}
                 >
-                  {/* Rotating Image Slides with Smooth AnimatePresence */}
                   <AnimatePresence mode="wait">
-                    <motion.div
+                    <motion.img
                       key={heroIndex}
-                      initial={{ opacity: 0, scale: 0.95 }}
+                      src={heroSlides[heroIndex].image}
+                      alt={language === 'vi' ? heroSlides[heroIndex].title_vi : heroSlides[heroIndex].title_en}
+                      initial={{ opacity: 0, scale: 0.96 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.95 }}
-                      transition={{ duration: 0.65, ease: 'easeInOut' }}
+                      exit={{ opacity: 0, scale: 1.02 }}
+                      transition={{ duration: 0.7, ease: 'easeOut' }}
                       style={{
-                        position: 'absolute',
-                        inset: 0,
-                        backgroundImage: `url(${heroSlides[heroIndex].image})`,
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center',
-                        filter: 'brightness(0.92) contrast(1.06)',
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        display: 'block',
                       }}
                     />
                   </AnimatePresence>
 
-                  {/* High-Tech Gradient Overlay */}
-                  <Box
-                    sx={{
-                      position: 'absolute',
-                      inset: 0,
-                      background: 'linear-gradient(180deg, rgba(7, 11, 25, 0.15) 0%, rgba(7, 11, 25, 0.65) 100%)',
-                      pointerEvents: 'none',
-                    }}
-                  />
-
-                  {/* Pinned Frosted Glass Bar at Bottom of Carousel Image */}
+                  {/* Frosted Glass Bottom Caption Bar */}
                   <Box
                     sx={{
                       position: 'absolute',
                       bottom: 0,
                       left: 0,
                       right: 0,
-                      zIndex: 2,
-                      bgcolor: 'rgba(7, 11, 25, 0.84)',
-                      backdropFilter: 'blur(16px)',
-                      borderTop: '1px solid rgba(56, 189, 248, 0.25)',
-                      px: { xs: 2, sm: 3 },
-                      py: 1.5,
+                      p: 2,
+                      bgcolor: 'rgba(18, 59, 93, 0.85)',
+                      backdropFilter: 'blur(12px)',
+                      color: '#FFFFFF',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      gap: 1.5,
+                      borderTop: '1px solid rgba(255, 255, 255, 0.15)',
                     }}
                   >
-                    {/* Active Slide Caption inside Bottom Frosted Glass Bar */}
-                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.25 }}>
-                        <Chip
-                          size="small"
-                          label={`0${heroIndex + 1} / 0${heroSlides.length}`}
-                          sx={{
-                            bgcolor: 'rgba(56, 189, 248, 0.25)',
-                            color: '#38BDF8',
-                            fontWeight: 800,
-                            fontSize: '0.7rem',
-                            height: 20,
-                          }}
-                        />
-                        <Typography
-                          sx={{
-                            color: '#FFFFFF',
-                            fontWeight: 800,
-                            fontSize: { xs: '0.88rem', sm: '1.02rem' },
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          {language === 'vi' ? heroSlides[heroIndex].title_vi : heroSlides[heroIndex].title_en}
-                        </Typography>
-                      </Stack>
-                      <Typography
-                        variant="caption"
-                        sx={{
-                          color: '#94A3B8',
-                          fontWeight: 600,
-                          display: { xs: 'none', sm: 'block' },
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
+                    <Box sx={{ pr: 2 }}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2 }}>
+                        {`0${heroIndex + 1}/03 `}
+                        {language === 'vi' ? heroSlides[heroIndex].title_vi : heroSlides[heroIndex].title_en}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: '#E0F2FE', fontSize: '0.75rem' }}>
                         {language === 'vi' ? heroSlides[heroIndex].desc_vi : heroSlides[heroIndex].desc_en}
                       </Typography>
                     </Box>
 
-                    {/* Carousel Controls (Play/Pause + Dot Indicators) */}
-                    <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexShrink: 0 }}>
-                      <Button
-                        onClick={() => setHeroPaused(v => !v)}
-                        size="small"
-                        aria-label={heroPaused ? 'Resume hero rotation' : 'Pause hero rotation'}
-                        sx={{
-                          minWidth: 26,
-                          height: 22,
-                          p: 0,
-                          color: '#FFFFFF',
-                          fontSize: '0.72rem',
-                          bgcolor: 'rgba(15, 23, 42, 0.85)',
-                          border: '1px solid rgba(56, 189, 248, 0.35)',
-                          borderRadius: 1.5,
-                          mr: 0.25,
-                        }}
-                      >
-                        {heroPaused ? '▶' : '⏸'}
-                      </Button>
-                      {heroSlides.map((slide, idx) => (
+                    {/* Slide Dots Indicator */}
+                    <Stack direction="row" spacing={0.8}>
+                      {heroSlides.map((_, idx) => (
                         <Box
-                          key={slide.image}
+                          key={idx}
                           onClick={() => setHeroIndex(idx)}
                           sx={{
-                            width: idx === heroIndex ? 20 : 7,
-                            height: 7,
+                            width: idx === heroIndex ? 22 : 8,
+                            height: 8,
                             borderRadius: 4,
-                            bgcolor: idx === heroIndex ? '#38BDF8' : 'rgba(255,255,255,0.4)',
+                            bgcolor: idx === heroIndex ? '#38BDF8' : 'rgba(255, 255, 255, 0.4)',
                             cursor: 'pointer',
                             transition: 'all 240ms ease',
-                            boxShadow: idx === heroIndex ? '0 0 10px #38BDF8' : 'none',
                           }}
                         />
                       ))}
@@ -1148,1305 +1104,1062 @@ export function PublicHomePage() {
                   </Box>
                 </Box>
 
-                {/* 3 Floating Glass Badges — Continuous Floating via framer-motion */}
-                {/* Badge 1: AI DenseNet121 & CAM */}
+                {/* Floating Badge 1: AI DenseNet121 & CAM (Top-Left) */}
                 <motion.div
                   animate={{ y: [0, -10, 0] }}
-                  transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+                  transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut' }}
                   style={{
                     position: 'absolute',
-                    top: -14,
-                    left: -26,
-                    zIndex: 4,
+                    top: 10,
+                    left: -20,
+                    zIndex: 10,
                   }}
                 >
                   <FloatingBadge
-                    icon={<IconBrain fontSize="small" />}
+                    icon={<IconBrain sx={{ fontSize: 20 }} />}
                     title={t.badgeAi}
                     subtitle={t.badgeAiDesc}
-                    dark
-                    sx={{ animation: 'none' }}
+                    dark={false}
                   />
                 </motion.div>
 
-                {/* Badge 2: Hàng đợi thời gian thực */}
+                {/* Floating Badge 2: Real-time Smart Queue (Top-Right) */}
                 <motion.div
                   animate={{ y: [0, 12, 0] }}
-                  transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut', delay: 0.5 }}
+                  transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
                   style={{
                     position: 'absolute',
-                    top: '38%',
-                    right: -28,
-                    zIndex: 4,
+                    top: -15,
+                    right: 20,
+                    zIndex: 10,
                   }}
                 >
                   <FloatingBadge
-                    icon={<IconActivity fontSize="small" />}
+                    icon={<IconActivity sx={{ fontSize: 20 }} />}
                     title={t.badgeLive}
                     subtitle={t.badgeLiveDesc}
-                    dark
-                    sx={{ animation: 'none' }}
+                    dark={false}
                   />
                 </motion.div>
 
-                {/* Badge 3: Bảo mật Y tế Chuẩn mực — Moved cleanly outside bottom-left above bottom bar */}
+                {/* Floating Badge 3: Medical Security Standard (Bottom-Right) */}
                 <motion.div
                   animate={{ y: [0, -8, 0] }}
-                  transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut', delay: 1 }}
+                  transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut', delay: 1.2 }}
                   style={{
                     position: 'absolute',
-                    bottom: 95,
-                    left: -32,
-                    zIndex: 4,
+                    bottom: 75,
+                    right: -25,
+                    zIndex: 10,
                   }}
                 >
                   <FloatingBadge
-                    icon={<IconShield fontSize="small" />}
+                    icon={<IconShield sx={{ fontSize: 20 }} />}
                     title={t.badgeSecure}
                     subtitle={t.badgeSecureDesc}
-                    dark
-                    sx={{ animation: 'none' }}
+                    dark={false}
                   />
                 </motion.div>
               </Box>
             </Grid>
           </Grid>
-        </Container>
-      </Box>
+        </Box>
 
-      {/* Bento Grid — 6 Quick Access Cards with Framer Motion Scroll Reveal & Stagger */}
-      <motion.section
-        initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: false, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        style={{ marginBottom: '6rem' }}
-      >
-        <Container maxWidth="xl">
-          <Box sx={{ mb: 4 }}>
-            <Typography variant="overline" sx={{ color: '#38BDF8', fontWeight: 850, letterSpacing: '0.12em' }}>
+        {/* SECTION 2: QUICK ACCESS GRID (6 BENTO CARDS) — Cleveland Clinic Style */}
+        <Box
+          id="about"
+          component={motion.section}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true, amount: 0.15 }}
+          variants={staggerContainerVariants}
+          sx={{
+            mb: { xs: 8, md: 12 },
+            p: { xs: 2.5, sm: 4, md: 5 },
+            borderRadius: { xs: 4, md: 6 },
+            bgcolor: 'rgba(214, 235, 248, 0.45)',
+            border: '1.5px solid rgba(36, 120, 207, 0.18)',
+            boxShadow: '0 12px 36px rgba(18, 59, 93, 0.05)',
+            position: 'relative',
+          }}
+        >
+          {/* Animated Medical Staff Greeting Pill on Scroll */}
+          <Box
+            component={motion.div}
+            initial={{ opacity: 0, scale: 0.9, y: 20 }}
+            whileInView={{ opacity: 1, scale: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 0.5, ease: 'easeOut' }}
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              mb: 2.5,
+            }}
+          >
+            <Box
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 1.5,
+                px: 2.2,
+                py: 0.9,
+                borderRadius: 20,
+                bgcolor: '#FFFFFF',
+                border: '1px solid rgba(36, 120, 207, 0.2)',
+                boxShadow: '0 6px 20px rgba(18, 59, 93, 0.06)',
+              }}
+            >
+              <DoctorCharacter size={40} animate />
+              <Typography sx={{ fontSize: '0.84rem', fontWeight: 750, color: '#123B5D' }}>
+                {language === 'vi' ? 'Đội ngũ chuyên gia y tế & AI luôn thường trực 24/7' : 'Specialist Physicians & AI Telemetry On Duty 24/7'}
+              </Typography>
+              <PulseDot color="#059669" size={8} ping />
+            </Box>
+          </Box>
+
+          <Box sx={{ textAlign: 'center', mb: 5 }}>
+            <Typography variant="overline" sx={{ color: '#2478CF', fontWeight: 800 }}>
               {t.quickAccess}
             </Typography>
-            <Typography variant="h2" sx={{ fontWeight: 850, color: '#FFFFFF' }}>
+            <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mt: 0.5 }}>
+              {language === 'vi' ? 'Tiện ích định hướng khám & Dịch vụ y tế' : 'Direct Clinical Pathways & Navigation'}
+            </Typography>
+            <Typography variant="body1" sx={{ color: '#4B637B', mt: 1, maxWidth: 640, mx: 'auto' }}>
               {t.quickSubtitle}
             </Typography>
           </Box>
 
-          <motion.div
-            variants={staggerContainerVariants}
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: false, amount: 0.2 }}
-          >
-            <Grid container spacing={3}>
-              {quickAccess.map(item => (
-                <Grid key={item.title} size={{ xs: 12, sm: 6, md: 4 }}>
-                  <motion.div
-                    variants={staggerItemVariants}
-                    whileHover={{
-                      y: -10,
-                      scale: 1.02,
-                      boxShadow: '0 20px 40px -15px rgba(6, 182, 212, 0.3)',
-                      transition: { duration: 0.22, ease: 'easeOut' },
-                    }}
-                    style={{ height: '100%', borderRadius: 20 }}
-                  >
-                    <Card
-                      sx={{
-                        height: '100%',
-                        bgcolor: 'rgba(15, 23, 42, 0.65)',
-                        backdropFilter: 'blur(16px)',
-                        borderRadius: 5,
-                        border: item.isEmergency
-                          ? '1.5px solid rgba(239, 68, 68, 0.6)'
-                          : '1px solid rgba(56, 189, 248, 0.15)',
-                        boxShadow: item.isEmergency
-                          ? '0 0 24px rgba(239, 68, 68, 0.35)'
-                          : '0 8px 30px rgba(0, 0, 0, 0.3)',
-                        transition: 'border-color 240ms ease, box-shadow 240ms ease',
-                        animation: item.isEmergency ? 'mv-emergency-pulse 2.4s infinite ease-in-out' : 'none',
-                        '&:hover': {
-                          borderColor: item.isEmergency ? '#EF4444' : '#38BDF8',
-                          '& .arrow-icon': {
-                            opacity: 1,
-                            transform: 'translateX(0)',
-                          },
-                        },
-                      }}
-                    >
-                      <CardActionArea
-                        component={item.internal ? Link : 'a'}
-                        to={item.internal ? item.href : undefined}
-                        href={item.internal ? undefined : item.href}
-                        sx={{
-                          p: 3.5,
-                          height: '100%',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'flex-start',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <Stack spacing={2.5} sx={{ width: '100%' }}>
-                          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
-                            <Box
-                              sx={{
-                                width: 48,
-                                height: 48,
-                                borderRadius: 3,
-                                bgcolor: alpha(item.color, 0.16),
-                                color: item.color,
-                                display: 'grid',
-                                placeItems: 'center',
-                                boxShadow: `0 0 16px ${alpha(item.color, 0.3)}`,
-                                border: `1px solid ${alpha(item.color, 0.3)}`,
-                              }}
-                            >
-                              {item.icon}
-                            </Box>
-                            <Chip
-                              size="small"
-                              label={item.badge}
-                              sx={{
-                                bgcolor: alpha(item.color, 0.14),
-                                color: item.color,
-                                fontWeight: 800,
-                                fontSize: '0.74rem',
-                                border: `1px solid ${alpha(item.color, 0.25)}`,
-                              }}
-                            />
-                          </Stack>
-                          <Box>
-                            <Typography variant="h5" sx={{ fontWeight: 800, color: '#FFFFFF', mb: 1 }}>
-                              {item.title}
-                            </Typography>
-                            <Typography variant="body2" sx={{ color: '#94A3B8', lineHeight: 1.6 }}>
-                              {item.body}
-                            </Typography>
-                          </Box>
-                        </Stack>
-
-                        {/* Hover Arrow Indicator */}
-                        <Stack
-                          direction="row"
-                          spacing={1}
-                          sx={{
-                            alignItems: 'center',
-                            pt: 2,
-                            width: '100%',
-                            color: item.color,
-                            fontWeight: 750,
-                            fontSize: '0.88rem',
-                          }}
-                        >
-                          <span>{item.isEmergency ? t.callNow : t.read}</span>
-                          <Box
-                            className="arrow-icon"
-                            sx={{
-                              opacity: 0.6,
-                              transform: 'translateX(-4px)',
-                              transition: 'all 240ms ease',
-                            }}
-                          >
-                            →
-                          </Box>
-                        </Stack>
-                      </CardActionArea>
-                    </Card>
-                  </motion.div>
-                </Grid>
-              ))}
-            </Grid>
-          </motion.div>
-        </Container>
-      </motion.section>
-
-      {/* Patient Mobile Portal & QR Code Scanner Mockup Section with Framer Motion */}
-      <motion.section
-        initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: false, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        style={{
-          paddingTop: '5rem',
-          paddingBottom: '5rem',
-          backgroundColor: 'rgba(15, 23, 42, 0.45)',
-          position: 'relative',
-        }}
-      >
-        <Container maxWidth="xl">
-          <Card
-            sx={{
-              borderRadius: 6,
-              bgcolor: 'rgba(15, 23, 42, 0.75)',
-              backdropFilter: 'blur(16px)',
-              border: '1px solid rgba(56, 189, 248, 0.25)',
-              boxShadow: '0 25px 60px -10px rgba(0, 0, 0, 0.65), 0 0 25px rgba(56, 189, 248, 0.15)',
-              overflow: 'hidden',
-            }}
-          >
-            <Grid container sx={{ alignItems: 'center' }}>
-              {/* Left Instructions */}
-              <Grid size={{ xs: 12, md: 7 }}>
-                <CardContent sx={{ p: { xs: 4, sm: 6 } }}>
-                  <Stack spacing={3}>
-                    <Chip
-                      size="small"
-                      label={language === 'vi' ? 'CỔNG BỆNH NHÂN DI ĐỘNG' : 'PATIENT MOBILE PORTAL'}
-                      sx={{
-                        alignSelf: 'flex-start',
-                        bgcolor: 'rgba(56, 189, 248, 0.18)',
-                        color: '#38BDF8',
-                        fontWeight: 800,
-                        border: '1px solid rgba(56, 189, 248, 0.35)',
-                      }}
-                    />
-                    <Typography variant="h2" sx={{ fontSize: { xs: '2rem', md: '2.6rem' }, fontWeight: 850, color: '#FFFFFF' }}>
-                      {t.patientPortalTitle}
-                    </Typography>
-                    <Typography variant="body1" sx={{ color: '#94A3B8', fontSize: '1.08rem', lineHeight: 1.7 }}>
-                      {t.patientPortalBody}
-                    </Typography>
-                    <Typography variant="body2" sx={{ color: '#E2E8F0', fontWeight: 650 }}>
-                      {t.scanGuide}
-                    </Typography>
-
-                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ pt: 1 }}>
-                      <Button
-                        component={Link}
-                        to="/login"
-                        variant="contained"
-                        size="large"
-                        sx={{
-                          px: 3.5,
-                          py: 1.4,
-                          fontWeight: 800,
-                          background: 'linear-gradient(135deg, #0284C7 0%, #0D9488 100%)',
-                          boxShadow: '0 0 20px rgba(56, 189, 248, 0.35)',
-                          color: '#FFFFFF',
-                        }}
-                      >
-                        {t.loginPatient}
-                      </Button>
-                      <Button
-                        component="a"
-                        href="#guide"
-                        variant="outlined"
-                        size="large"
-                        sx={{
-                          px: 3,
-                          py: 1.4,
-                          fontWeight: 700,
-                          color: '#38BDF8',
-                          borderColor: 'rgba(56, 189, 248, 0.3)',
-                        }}
-                      >
-                        {t.guideAction}
-                      </Button>
-                    </Stack>
-
-                    {patientLoginUrl && (
-                      <Box sx={{ pt: 1 }}>
-                        <Typography variant="caption" sx={{ fontWeight: 700, color: '#94A3B8', display: 'block', mb: 0.5 }}>
-                          {t.address}
-                        </Typography>
-                        <TextField
-                          value={patientLoginUrl}
-                          slotProps={{ input: { readOnly: true } }}
-                          size="small"
-                          sx={{
-                            maxWidth: 520,
-                            '& .MuiInputBase-input': { color: '#E2E8F0', fontSize: '0.85rem' },
-                            '& .MuiOutlinedInput-root': {
-                              bgcolor: 'rgba(7, 11, 25, 0.65)',
-                              borderColor: 'rgba(56, 189, 248, 0.2)',
-                            },
-                          }}
-                        />
-                        <Typography variant="caption" sx={{ color: '#64748B', display: 'block', mt: 0.5 }}>
-                          {t.lanGuide}
-                        </Typography>
-                      </Box>
-                    )}
-                  </Stack>
-                </CardContent>
-              </Grid>
-
-              {/* Right Phone Mockup with Laser Scanner QR Code */}
-              <Grid
-                size={{ xs: 12, md: 5 }}
-                sx={{
-                  display: 'grid',
-                  placeItems: 'center',
-                  p: { xs: 4, sm: 6 },
-                  bgcolor: 'rgba(7, 11, 25, 0.65)',
-                  minHeight: 460,
-                  borderLeft: { md: '1px solid rgba(56, 189, 248, 0.15)' },
-                }}
-              >
-                {/* Smartphone Device Mockup Frame */}
-                <Box
-                  sx={{
-                    width: 290,
-                    height: 500,
-                    borderRadius: '42px',
-                    border: '5px solid #1E293B',
-                    boxShadow: '0 25px 60px -10px rgba(0,0,0,0.8), 0 0 35px rgba(56, 189, 248, 0.25)',
-                    bgcolor: '#0B1120',
-                    position: 'relative',
-                    overflow: 'hidden',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    p: 2.5,
-                  }}
-                >
-                  {/* Dynamic Island Speaker Notch */}
-                  <Box
-                    sx={{
-                      width: 96,
-                      height: 20,
-                      bgcolor: '#000000',
-                      borderRadius: '10px',
-                      mb: 2,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: 1,
-                    }}
-                  >
-                    <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#1E293B' }} />
-                    <Box sx={{ width: 4, height: 4, borderRadius: '50%', bgcolor: '#0284C7' }} />
-                  </Box>
-
-                  {/* App Header Inside Phone */}
-                  <Typography sx={{ fontSize: '0.75rem', fontWeight: 800, color: '#38BDF8', letterSpacing: '0.08em', mb: 0.5 }}>
-                    MEDVISION SMART APP
-                  </Typography>
-                  <Typography sx={{ fontSize: '0.92rem', fontWeight: 800, color: '#FFFFFF', mb: 2 }}>
-                    Cổng Tra Cứu Khám Bệnh
-                  </Typography>
-
-                  {/* QR Code Container with Continuous Cyan/Green Laser Scan Line */}
-                  <Box
-                    sx={{
-                      position: 'relative',
-                      p: 2,
-                      bgcolor: '#FFFFFF',
-                      borderRadius: 3.5,
-                      boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-                      lineHeight: 0,
-                      overflow: 'hidden',
-                      width: 200,
-                      height: 200,
-                      display: 'grid',
-                      placeItems: 'center',
-                    }}
-                  >
-                    <QRCodeSVG value={patientLoginUrl} size={170} level="M" />
-
-                    {/* Continuous Laser Scanner Line Animation via framer-motion */}
-                    <motion.div
-                      animate={{ top: ['5%', '95%', '5%'] }}
-                      transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
-                      style={{
-                        position: 'absolute',
-                        left: 0,
-                        right: 0,
-                        height: 4,
-                        background: '#22d3ee',
-                        boxShadow: '0 0 15px #22d3ee, 0 0 25px #06b6d4',
-                        borderRadius: 2,
-                        zIndex: 3,
-                        pointerEvents: 'none',
-                      }}
-                    />
-                  </Box>
-
-                  {/* Phone Bottom Indicators */}
-                  <Stack spacing={1} sx={{ mt: 2.5, width: '100%', alignItems: 'center' }}>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                      <PulseDot color="#10B981" size={8} ping />
-                      <Typography variant="caption" sx={{ color: '#10B981', fontWeight: 800, fontSize: '0.75rem' }}>
-                        ● Sẵn sàng quét kết nối
-                      </Typography>
-                    </Stack>
-                    <Typography variant="caption" sx={{ color: '#94A3B8', textAlign: 'center', fontSize: '0.72rem' }}>
-                      Tra cứu EMR • Ảnh DICOM • Số thứ tự Live
-                    </Typography>
-                  </Stack>
-                </Box>
-              </Grid>
-            </Grid>
-          </Card>
-        </Container>
-      </motion.section>
-
-      {/* Active Clinical Departments Section (5 Departments) with Framer Motion Scroll Reveal */}
-      <motion.section
-        id="departments"
-        initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: false, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        style={{ paddingTop: '6rem', paddingBottom: '6rem' }}
-      >
-        <Container maxWidth="xl">
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ justifyContent: 'space-between', alignItems: { md: 'flex-end' }, mb: 6 }}>
-            <Box>
-              <Typography variant="overline" sx={{ color: '#38BDF8', fontWeight: 850, letterSpacing: '0.12em' }}>
-                CLINICAL EXCELLENCE
-              </Typography>
-              <Typography variant="h2" sx={{ fontWeight: 850, color: '#FFFFFF' }}>
-                {t.departmentsTitle}
-              </Typography>
-              <Typography variant="body1" sx={{ color: '#94A3B8', mt: 1, maxWidth: 600 }}>
-                {t.departmentsSubtitle}
-              </Typography>
-            </Box>
-            <Chip
-              size="medium"
-              label="5 Chuyên khoa trọng điểm"
-              sx={{
-                bgcolor: 'rgba(56, 189, 248, 0.15)',
-                color: '#38BDF8',
-                fontWeight: 800,
-                border: '1px solid rgba(56, 189, 248, 0.3)',
-                alignSelf: { xs: 'flex-start', md: 'auto' },
-              }}
-            />
-          </Stack>
-
-          <motion.div
-            variants={staggerContainerVariants}
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: false, amount: 0.2 }}
-          >
-            <Grid container spacing={3}>
-              {REALISTIC_DEPARTMENTS.map(dept => (
-                <Grid key={dept.name_vi} size={{ xs: 12, sm: 6, md: 4 }}>
-                  <motion.div
-                    variants={staggerItemVariants}
-                    whileHover={{
-                      y: -8,
-                      scale: 1.02,
-                      boxShadow: '0 20px 40px -15px rgba(56, 189, 248, 0.25)',
-                      transition: { duration: 0.22, ease: 'easeOut' },
-                    }}
-                    style={{ height: '100%', borderRadius: 20 }}
-                  >
-                    <Card
-                      sx={{
-                        height: '100%',
-                        p: 3.5,
-                        borderRadius: 5,
-                        bgcolor: 'rgba(15, 23, 42, 0.65)',
-                        backdropFilter: 'blur(16px)',
-                        border: '1px solid rgba(56, 189, 248, 0.15)',
-                        boxShadow: '0 8px 30px rgba(0, 0, 0, 0.35)',
-                        transition: 'border-color 240ms ease, box-shadow 240ms ease',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        '&:hover': {
-                          borderColor: '#38BDF8',
-                        },
-                      }}
-                    >
-                      <Box>
-                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2.5 }}>
-                          <Box
-                            sx={{
-                              width: 50,
-                              height: 50,
-                              borderRadius: 3,
-                              bgcolor: alpha(dept.color, 0.16),
-                              color: dept.color,
-                              display: 'grid',
-                              placeItems: 'center',
-                              boxShadow: `0 0 16px ${alpha(dept.color, 0.3)}`,
-                              border: `1px solid ${alpha(dept.color, 0.3)}`,
-                            }}
-                          >
-                            {dept.icon}
-                          </Box>
-                          <Chip
-                            size="small"
-                            label={language === 'vi' ? dept.badge_vi : dept.badge_en}
-                            sx={{
-                              bgcolor: alpha(dept.color, 0.12),
-                              color: dept.color,
-                              fontWeight: 800,
-                              fontSize: '0.72rem',
-                              border: `1px solid ${alpha(dept.color, 0.25)}`,
-                            }}
-                          />
-                        </Stack>
-
-                        <Typography variant="h5" sx={{ fontWeight: 800, color: '#FFFFFF', mb: 1 }}>
-                          {language === 'vi' ? dept.name_vi : dept.name_en}
-                        </Typography>
-                        <Typography variant="body2" sx={{ color: '#94A3B8', lineHeight: 1.65, mb: 2 }}>
-                          {language === 'vi' ? dept.desc_vi : dept.desc_en}
-                        </Typography>
-                      </Box>
-
-                      <Box sx={{ pt: 2, borderTop: '1px solid rgba(56, 189, 248, 0.12)' }}>
-                        <Typography variant="caption" sx={{ color: '#CBD5E1', fontWeight: 650, display: 'block', mb: 0.5 }}>
-                          {language === 'vi' ? dept.doctor_vi : dept.doctor_en}
-                        </Typography>
-                        <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                          <PulseDot color="#10B981" size={7} />
-                          <Typography variant="caption" sx={{ color: '#10B981', fontWeight: 750 }}>
-                            {language === 'vi' ? 'Đang tiếp nhận khám' : 'Active for Consultation'}
-                          </Typography>
-                        </Stack>
-                      </Box>
-                    </Card>
-                  </motion.div>
-                </Grid>
-              ))}
-            </Grid>
-          </motion.div>
-        </Container>
-      </motion.section>
-
-      {/* Hospital Updates & Medical News Section (3 Articles with Thumbnails) with Framer Motion */}
-      <motion.section
-        id="news"
-        initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: false, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        style={{
-          paddingTop: '6rem',
-          paddingBottom: '6rem',
-          backgroundColor: 'rgba(15, 23, 42, 0.55)',
-          position: 'relative',
-        }}
-      >
-        <Container maxWidth="xl">
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ justifyContent: 'space-between', alignItems: { md: 'flex-end' }, mb: 6 }}>
-            <Box>
-              <Typography variant="overline" sx={{ color: '#38BDF8', fontWeight: 850, letterSpacing: '0.12em' }}>
-                HOSPITAL UPDATES & AI INSIGHTS
-              </Typography>
-              <Typography variant="h2" sx={{ fontWeight: 850, color: '#FFFFFF' }}>
-                {t.latestTitle}
-              </Typography>
-              <Typography variant="body1" sx={{ color: '#94A3B8', mt: 0.5 }}>
-                {t.latestSubtitle}
-              </Typography>
-            </Box>
-            <Button
-              onClick={() => content.refetch()}
-              variant="outlined"
-              disabled={content.isFetching}
-              sx={{
-                alignSelf: { xs: 'flex-start', md: 'auto' },
-                color: '#38BDF8',
-                borderColor: 'rgba(56, 189, 248, 0.3)',
-              }}
-            >
-              {content.isFetching ? '…' : t.refreshed}
-            </Button>
-          </Stack>
-
-          {/* 3 Realistic Articles Grid with Stagger */}
-          <motion.div
-            variants={staggerContainerVariants}
-            initial="hidden"
-            whileInView="show"
-            viewport={{ once: false, amount: 0.2 }}
-          >
-            <Grid container spacing={3.5}>
-              {/* Featured Article (Article 1 — Large Left Card) */}
-              <Grid size={{ xs: 12, lg: 7 }}>
+          <Grid container spacing={3}>
+            {quickAccess.map((item, idx) => (
+              <Grid key={idx} size={{ xs: 12, sm: 6, md: 4 }}>
                 <motion.div
                   variants={staggerItemVariants}
-                  whileHover={{
-                    y: -8,
-                    scale: 1.015,
-                    boxShadow: '0 25px 60px -8px rgba(56, 189, 248, 0.3)',
-                    transition: { duration: 0.22, ease: 'easeOut' },
-                  }}
-                  style={{ height: '100%', borderRadius: 24 }}
+                  whileHover={{ y: -8, scale: 1.02 }}
+                  transition={{ duration: 0.25 }}
                 >
                   <Card
                     sx={{
                       height: '100%',
-                      borderRadius: 6,
-                      bgcolor: 'rgba(15, 23, 42, 0.75)',
-                      backdropFilter: 'blur(16px)',
-                      border: '1px solid rgba(56, 189, 248, 0.25)',
-                      boxShadow: '0 20px 50px rgba(0, 0, 0, 0.65)',
+                      borderRadius: 3.5,
+                      bgcolor: '#FFFFFF',
+                      border: '1.5px solid rgba(36, 120, 207, 0.16)',
+                      boxShadow: '0 8px 24px rgba(18, 59, 93, 0.07)',
+                      transition: 'all 240ms ease',
                       overflow: 'hidden',
                       display: 'flex',
                       flexDirection: 'column',
-                      transition: 'border-color 240ms ease, box-shadow 240ms ease',
                       '&:hover': {
-                        borderColor: '#38BDF8',
+                        transform: 'translateY(-6px)',
+                        boxShadow: `0 18px 40px -4px ${alpha(item.color, 0.22)}`,
+                        borderColor: alpha(item.color, 0.45),
                       },
                     }}
                   >
-                    {/* Article Image Thumbnail */}
-                    <Box
+                    <CardActionArea
+                      component={item.internal ? Link : 'a'}
+                      to={item.internal ? item.href : undefined}
+                      href={!item.internal ? item.href : undefined}
                       sx={{
-                        height: { xs: 240, sm: 300 },
-                        backgroundImage: `url(${REALISTIC_NEWS[0].image})`,
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center',
-                        position: 'relative',
+                        height: '100%',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'stretch',
+                        justifyContent: 'flex-start',
                       }}
                     >
-                      <Box sx={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 40%, rgba(15,23,42,0.95) 100%)' }} />
-                      <Chip
-                        size="small"
-                        label={language === 'vi' ? REALISTIC_NEWS[0].category_vi : REALISTIC_NEWS[0].category_en}
+                      {/* Top Visual Hospital Photo Banner */}
+                      <Box
                         sx={{
-                          position: 'absolute',
-                          top: 18,
-                          left: 20,
-                          bgcolor: 'rgba(56, 189, 248, 0.9)',
-                          color: '#070B19',
-                          fontWeight: 850,
-                          fontSize: '0.75rem',
+                          position: 'relative',
+                          height: 140,
+                          width: '100%',
+                          overflow: 'hidden',
+                          bgcolor: '#E0F2FE',
                         }}
-                      />
-                    </Box>
-
-                    <CardContent sx={{ p: { xs: 3.5, sm: 4.5 }, flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                      <Box>
-                        <Typography variant="caption" sx={{ color: '#94A3B8', fontWeight: 600, display: 'block', mb: 1 }}>
-                          {t.published}: {formatPublished(REALISTIC_NEWS[0].published_at, language)}
-                        </Typography>
-                        <Typography variant="h4" sx={{ color: '#FFFFFF', fontWeight: 850, mb: 2, lineHeight: 1.3 }}>
-                          {language === 'vi' ? REALISTIC_NEWS[0].title_vi : REALISTIC_NEWS[0].title_en}
-                        </Typography>
-                        <Typography sx={{ color: '#94A3B8', fontSize: '1.02rem', lineHeight: 1.7 }}>
-                          {language === 'vi' ? REALISTIC_NEWS[0].summary_vi : REALISTIC_NEWS[0].summary_en}
-                        </Typography>
-                      </Box>
-
-                      <Box sx={{ pt: 3 }}>
-                        <Button
-                          component={Link}
-                          to={`/news/${REALISTIC_NEWS[0].slug}`}
-                          variant="contained"
+                      >
+                        <Box
+                          component="img"
+                          src={item.image}
+                          alt={item.title}
                           sx={{
-                            background: 'linear-gradient(135deg, #0284C7 0%, #0D9488 100%)',
-                            color: '#FFFFFF',
-                            fontWeight: 750,
-                            px: 3,
-                            boxShadow: '0 0 16px rgba(56, 189, 248, 0.3)',
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                            transition: 'transform 400ms ease',
+                            '&:hover': { transform: 'scale(1.06)' },
+                          }}
+                        />
+                        {/* Gradient overlay for contrast & rich hospital feel */}
+                        <Box
+                          sx={{
+                            position: 'absolute',
+                            inset: 0,
+                            background: 'linear-gradient(180deg, rgba(18, 59, 93, 0.15) 0%, rgba(18, 59, 93, 0.6) 100%)',
+                          }}
+                        />
+                        {/* Floating Icon Box */}
+                        <Box
+                          sx={{
+                            position: 'absolute',
+                            top: 12,
+                            left: 14,
+                            width: 38,
+                            height: 38,
+                            borderRadius: 2,
+                            display: 'grid',
+                            placeItems: 'center',
+                            bgcolor: 'rgba(255, 255, 255, 0.95)',
+                            color: item.color,
+                            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.15)',
                           }}
                         >
-                          {t.read} →
-                        </Button>
+                          {item.icon}
+                        </Box>
+                        {/* Floating Badge */}
+                        <Chip
+                          label={item.badge}
+                          size="small"
+                          sx={{
+                            position: 'absolute',
+                            top: 14,
+                            right: 14,
+                            bgcolor: 'rgba(255, 255, 255, 0.94)',
+                            color: item.color,
+                            fontWeight: 800,
+                            fontSize: '0.72rem',
+                            boxShadow: '0 2px 8px rgba(0, 0, 0, 0.15)',
+                          }}
+                        />
                       </Box>
-                    </CardContent>
+
+                      {/* Content Section with High Legibility */}
+                      <Box sx={{ p: 2.5, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                        <Box>
+                          <Typography variant="h6" sx={{ fontWeight: 800, color: '#123B5D', mb: 1, lineHeight: 1.3 }}>
+                            {item.title}
+                          </Typography>
+
+                          <Typography variant="body2" sx={{ color: '#385570', lineHeight: 1.6, fontSize: '0.88rem' }}>
+                            {item.body}
+                          </Typography>
+                        </Box>
+
+                        <Box sx={{ mt: 2.5, pt: 1.5, borderTop: '1px solid rgba(36, 120, 207, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <Typography sx={{ fontWeight: 750, fontSize: '0.85rem', color: item.color }}>
+                            {language === 'vi' ? 'Truy cập ngay →' : 'Access service →'}
+                          </Typography>
+                          {item.isEmergency && (
+                            <PulseDot color="#DC2626" size={8} ping />
+                          )}
+                        </Box>
+                      </Box>
+                    </CardActionArea>
                   </Card>
                 </motion.div>
               </Grid>
+            ))}
+          </Grid>
+        </Box>
 
-              {/* 2 Secondary Articles Stack (Right Column) */}
-              <Grid size={{ xs: 12, lg: 5 }}>
-                <Stack spacing={3.5} sx={{ height: '100%' }}>
-                  {REALISTIC_NEWS.slice(1, 3).map(post => (
-                    <motion.div
-                      key={post.id}
-                      variants={staggerItemVariants}
-                      whileHover={{
-                        y: -6,
-                        scale: 1.015,
-                        boxShadow: '0 20px 40px -15px rgba(6, 182, 212, 0.3)',
-                        transition: { duration: 0.22, ease: 'easeOut' },
-                      }}
-                      style={{ flex: 1, borderRadius: 20 }}
-                    >
-                      <Card
-                        sx={{
-                          height: '100%',
-                          borderRadius: 5,
-                          bgcolor: 'rgba(15, 23, 42, 0.75)',
-                          backdropFilter: 'blur(16px)',
-                          border: '1px solid rgba(56, 189, 248, 0.15)',
-                          boxShadow: '0 8px 30px rgba(0, 0, 0, 0.35)',
-                          overflow: 'hidden',
-                          display: 'flex',
-                          flexDirection: { xs: 'column', sm: 'row' },
-                          transition: 'border-color 240ms ease',
-                          '&:hover': {
-                            borderColor: '#38BDF8',
-                          },
-                        }}
-                      >
-                        {/* Thumbnail Image */}
-                        <Box
-                          sx={{
-                            width: { xs: '100%', sm: 160 },
-                            minHeight: { xs: 160, sm: 'auto' },
-                            backgroundImage: `url(${post.image})`,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center',
-                            flexShrink: 0,
-                          }}
-                        />
-
-                        <CardContent sx={{ p: 3, flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                          <Box>
-                            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
-                              <Chip
-                                size="small"
-                                label={language === 'vi' ? post.category_vi : post.category_en}
-                                sx={{
-                                  bgcolor: 'rgba(56, 189, 248, 0.16)',
-                                  color: '#38BDF8',
-                                  fontWeight: 800,
-                                  fontSize: '0.72rem',
-                                }}
-                              />
-                              <Typography variant="caption" sx={{ color: '#94A3B8' }}>
-                                {formatPublished(post.published_at, language)}
-                              </Typography>
-                            </Stack>
-                            <Typography variant="h6" sx={{ fontWeight: 800, color: '#FFFFFF', mb: 1, lineHeight: 1.35 }}>
-                              {language === 'vi' ? post.title_vi : post.title_en}
-                            </Typography>
-                            <Typography
-                              variant="body2"
-                              sx={{
-                                color: '#94A3B8',
-                                lineHeight: 1.6,
-                                display: '-webkit-box',
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: 'vertical',
-                                overflow: 'hidden',
-                              }}
-                            >
-                              {language === 'vi' ? post.summary_vi : post.summary_en}
-                            </Typography>
-                          </Box>
-
-                          <Button
-                            component={Link}
-                            to={`/news/${post.slug}`}
-                            sx={{ alignSelf: 'flex-start', px: 0, minHeight: 28, fontWeight: 750, color: '#38BDF8', mt: 1.5 }}
-                          >
-                            {t.read} →
-                          </Button>
-                        </CardContent>
-                      </Card>
-                    </motion.div>
-                  ))}
-                </Stack>
-              </Grid>
-            </Grid>
-          </motion.div>
-        </Container>
-      </motion.section>
-
-      {/* Care Workflow Section — Interactive Stepper & Timeline with Framer Motion */}
-      <motion.section
-        id="guide"
-        initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: false, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        style={{
-          paddingTop: '6rem',
-          paddingBottom: '6rem',
-          backgroundColor: '#070B19',
-          position: 'relative',
-        }}
-      >
-        <Container maxWidth="xl">
-          <Box sx={{ textAlign: 'center', maxWidth: 760, mx: 'auto', mb: 8 }}>
-            <Typography variant="overline" sx={{ color: '#38BDF8', fontWeight: 850, letterSpacing: '0.12em' }}>
-              SEAMLESS PATIENT JOURNEY
+        {/* SECTION 3: 4-STEP CARE JOURNEY WITH ANIMATED DOCTOR & NURSE CHARACTERS */}
+        <Box
+          id="guide"
+          component={motion.section}
+          initial={{ opacity: 0, y: 40 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.7 }}
+          sx={{
+            mb: { xs: 8, md: 12 },
+            p: { xs: 2.5, sm: 4, md: 5 },
+            borderRadius: { xs: 4, md: 6 },
+            bgcolor: 'rgba(214, 235, 248, 0.45)',
+            border: '1.5px solid rgba(36, 120, 207, 0.18)',
+            boxShadow: '0 12px 36px rgba(18, 59, 93, 0.05)',
+            position: 'relative',
+          }}
+        >
+          <Box sx={{ textAlign: 'center', mb: 6 }}>
+            <Typography variant="overline" sx={{ color: '#059669', fontWeight: 800 }}>
+              {language === 'vi' ? 'HÀNH TRÌNH KHÁM BỆNH THÔNG MINH' : 'SMART OUTPATIENT PATHWAY'}
             </Typography>
-            <Typography variant="h2" sx={{ fontWeight: 850, color: '#FFFFFF', mb: 2 }}>
+            <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mt: 0.5 }}>
               {t.guideTitle}
             </Typography>
-            <Typography variant="body1" sx={{ color: '#94A3B8', fontSize: '1.1rem', lineHeight: 1.7 }}>
+            <Typography variant="body1" sx={{ color: '#4B637B', mt: 1, maxWidth: 660, mx: 'auto' }}>
               {t.guideBody}
             </Typography>
           </Box>
 
-          {/* Stepper Steps Bar with Staggered Illumination 1 -> 2 -> 3 -> 4 */}
-          <Box sx={{ position: 'relative', mb: 5 }}>
-            {/* Connecting Horizontal Line (desktop) */}
-            <Box
-              sx={{
-                display: { xs: 'none', md: 'block' },
-                position: 'absolute',
-                top: 28,
-                left: '12%',
-                right: '12%',
-                height: 3,
-                bgcolor: 'rgba(56, 189, 248, 0.2)',
-                zIndex: 0,
-              }}
-            >
-              <Box
-                sx={{
-                  height: '100%',
-                  width: `${(activeStepIndex / (CARE_STEPS.length - 1)) * 100}%`,
-                  background: 'linear-gradient(90deg, #0284C7 0%, #10B981 100%)',
-                  boxShadow: '0 0 12px #38BDF8',
-                  transition: 'width 360ms cubic-bezier(0.4, 0, 0.2, 1)',
-                }}
-              />
-            </Box>
-
-            <motion.div
-              variants={staggerContainerVariants}
-              initial="hidden"
-              whileInView="show"
-              viewport={{ once: false, amount: 0.2 }}
-            >
-              <Grid container spacing={2} sx={{ position: 'relative', zIndex: 1 }}>
+          <Grid container spacing={4} sx={{ alignItems: 'center' }}>
+            {/* Left: Interactive 4-step Cards */}
+            <Grid size={{ xs: 12, md: 7 }}>
+              <Stack spacing={2.5}>
                 {CARE_STEPS.map((step, idx) => {
                   const isActive = idx === activeStepIndex
                   return (
-                    <Grid key={step.step} size={{ xs: 12, sm: 6, md: 3 }}>
-                      <motion.div
-                        variants={staggerItemVariants}
-                        whileHover={{
-                          y: -6,
-                          scale: 1.02,
-                          boxShadow: '0 20px 40px -15px rgba(56, 189, 248, 0.35)',
-                          transition: { duration: 0.22, ease: 'easeOut' },
-                        }}
-                        style={{ height: '100%', borderRadius: 20 }}
-                      >
-                        <Card
-                          onClick={() => setActiveStepIndex(idx)}
+                    <Box
+                      key={step.step}
+                      onClick={() => setActiveStepIndex(idx)}
+                      component={motion.div}
+                      whileHover={{ scale: 1.01 }}
+                      sx={{
+                        p: 3,
+                        borderRadius: 3.5,
+                        cursor: 'pointer',
+                        bgcolor: isActive ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
+                        border: '2px solid',
+                        borderColor: isActive ? '#2478CF' : 'rgba(36, 120, 207, 0.1)',
+                        boxShadow: isActive
+                          ? '0 12px 32px -4px rgba(36, 120, 207, 0.16)'
+                          : '0 4px 12px rgba(18, 59, 93, 0.03)',
+                        transition: 'all 240ms ease',
+                      }}
+                    >
+                      <Stack direction="row" spacing={2.5} sx={{ alignItems: 'flex-start' }}>
+                        <Box
                           sx={{
-                            cursor: 'pointer',
-                            p: 3,
-                            height: '100%',
-                            borderRadius: 5,
-                            bgcolor: isActive ? 'rgba(15, 23, 42, 0.95)' : 'rgba(15, 23, 42, 0.65)',
-                            backdropFilter: 'blur(16px)',
-                            border: isActive ? '2px solid #38BDF8' : '1px solid rgba(56, 189, 248, 0.15)',
-                            boxShadow: isActive
-                              ? '0 0 30px rgba(56, 189, 248, 0.35)'
-                              : '0 4px 20px rgba(0, 0, 0, 0.25)',
-                            transition: 'border-color 240ms ease, box-shadow 240ms ease, background-color 240ms ease',
-                            '&:hover': {
-                              borderColor: '#38BDF8',
-                            },
+                            width: 44,
+                            height: 44,
+                            borderRadius: 2.5,
+                            bgcolor: isActive ? '#2478CF' : '#E7F5FF',
+                            color: isActive ? '#FFFFFF' : '#123B5D',
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontWeight: 900,
+                            fontSize: '1.1rem',
+                            flexShrink: 0,
+                            boxShadow: isActive ? '0 4px 12px rgba(36, 120, 207, 0.35)' : 'none',
                           }}
                         >
-                          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 2 }}>
-                            <Box
-                              sx={{
-                                width: 36,
-                                height: 36,
-                                borderRadius: '50%',
-                                display: 'grid',
-                                placeItems: 'center',
-                                fontWeight: 900,
-                                fontSize: '0.9rem',
-                                bgcolor: isActive ? '#38BDF8' : 'rgba(56, 189, 248, 0.15)',
-                                color: isActive ? '#070B19' : '#38BDF8',
-                                boxShadow: isActive ? '0 0 14px #38BDF8' : 'none',
-                              }}
-                            >
-                              {step.step}
-                            </Box>
-                            <Chip
-                              size="small"
-                              label={step.time}
-                              sx={{
-                                bgcolor: 'rgba(56, 189, 248, 0.12)',
-                                color: '#38BDF8',
-                                fontWeight: 750,
-                                fontSize: '0.72rem',
-                              }}
-                            />
+                          {step.step}
+                        </Box>
+                        <Box sx={{ flex: 1 }}>
+                          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 0.5, flexWrap: 'wrap', gap: 1 }}>
+                            <Typography variant="h6" sx={{ fontWeight: 800, color: '#123B5D' }}>
+                              {language === 'vi' ? step.title_vi : step.title_en}
+                            </Typography>
+                            <Chip label={step.time} size="small" sx={{ bgcolor: '#E7F5FF', color: '#123B5D', fontWeight: 700, fontSize: '0.72rem' }} />
+                            <Chip label={step.badge} size="small" variant="outlined" sx={{ borderColor: 'rgba(36, 120, 207, 0.3)', color: '#2478CF', fontWeight: 700, fontSize: '0.72rem' }} />
                           </Stack>
-                          <Typography variant="h6" sx={{ fontWeight: 800, color: '#FFFFFF', mb: 0.5 }}>
-                            {language === 'vi' ? step.title_vi : step.title_en}
+                          <Typography variant="body2" sx={{ color: '#4B637B', lineHeight: 1.6, mb: 1 }}>
+                            {language === 'vi' ? step.summary_vi : step.summary_en}
                           </Typography>
-                          <Typography variant="caption" sx={{ color: isActive ? '#38BDF8' : '#94A3B8', fontWeight: 650 }}>
-                            {step.badge}
-                          </Typography>
-                        </Card>
-                      </motion.div>
-                    </Grid>
+                          {isActive && (
+                            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F0FDF4', border: '1px solid rgba(5, 150, 105, 0.2)' }}>
+                              <Typography variant="caption" sx={{ color: '#047857', fontWeight: 650, display: 'block' }}>
+                                💡 {language === 'vi' ? step.tip_vi : step.tip_en}
+                              </Typography>
+                            </Box>
+                          )}
+                        </Box>
+                      </Stack>
+                    </Box>
                   )
                 })}
-              </Grid>
-            </motion.div>
+              </Stack>
+            </Grid>
+
+            {/* Right: Hospital Photo & Character Illustration that reacts to Active Step */}
+            <Grid size={{ xs: 12, md: 5 }}>
+              <Box
+                sx={{
+                  bgcolor: '#FFFFFF',
+                  borderRadius: 4,
+                  p: 3,
+                  border: '1.5px solid rgba(36, 120, 207, 0.16)',
+                  boxShadow: '0 16px 40px -10px rgba(18, 59, 93, 0.08)',
+                  textAlign: 'center',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minHeight: 480,
+                }}
+              >
+                {/* Active Step Hospital Scene Photo */}
+                <Box
+                  sx={{
+                    width: '100%',
+                    height: 180,
+                    borderRadius: 3,
+                    overflow: 'hidden',
+                    mb: 2.5,
+                    position: 'relative',
+                    boxShadow: '0 8px 24px rgba(18, 59, 93, 0.12)',
+                    border: '1px solid rgba(36, 120, 207, 0.15)',
+                    bgcolor: '#E0F2FE',
+                  }}
+                >
+                  <AnimatePresence mode="wait">
+                    <motion.img
+                      key={CARE_STEPS[activeStepIndex].step}
+                      src={CARE_STEPS[activeStepIndex].image}
+                      alt={CARE_STEPS[activeStepIndex].title_vi}
+                      initial={{ opacity: 0, scale: 1.05 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.35 }}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  </AnimatePresence>
+                  <Box
+                    sx={{
+                      position: 'absolute',
+                      bottom: 0,
+                      left: 0,
+                      right: 0,
+                      p: 1.2,
+                      background: 'linear-gradient(180deg, transparent 0%, rgba(18, 59, 93, 0.8) 100%)',
+                      color: 'white',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.8rem' }}>
+                      {`Bước ${CARE_STEPS[activeStepIndex].step}: ${language === 'vi' ? CARE_STEPS[activeStepIndex].title_vi : CARE_STEPS[activeStepIndex].title_en}`}
+                    </Typography>
+                    <Chip
+                      label={CARE_STEPS[activeStepIndex].time}
+                      size="small"
+                      sx={{ bgcolor: 'rgba(255, 255, 255, 0.95)', color: '#123B5D', fontWeight: 750, height: 22, fontSize: '0.7rem' }}
+                    />
+                  </Box>
+                </Box>
+
+                <AnimatePresence mode="wait">
+                  {CARE_STEPS[activeStepIndex].character === 'nurse' && (
+                    <motion.div
+                      key="nurse"
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.9 }}
+                      transition={{ duration: 0.4 }}
+                    >
+                      <NurseCharacter size={240} animate />
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#123B5D', mt: 2 }}>
+                        {language === 'vi' ? 'Điều dưỡng Hướng dẫn & Tiếp nhận' : 'Intake & Care Nurse'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ color: '#4B637B', mt: 0.5, maxWidth: 300, mx: 'auto' }}>
+                        {language === 'vi' ? 'Đón tiếp ân cần, hướng dẫn đo sinh hiệu và phát số thứ tự phòng khám.' : 'Warm welcome, vitals assessment, and automated room queue routing.'}
+                      </Typography>
+                    </motion.div>
+                  )}
+
+                  {CARE_STEPS[activeStepIndex].character === 'doctor' && (
+                    <motion.div
+                      key="doctor"
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.9 }}
+                      transition={{ duration: 0.4 }}
+                    >
+                      <DoctorCharacter size={240} animate />
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#123B5D', mt: 2 }}>
+                        {language === 'vi' ? 'Bác sĩ Chuyên khoa Thăm khám' : 'Consulting Specialist'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ color: '#4B637B', mt: 0.5, maxWidth: 300, mx: 'auto' }}>
+                        {language === 'vi' ? 'Thăm khám tận tâm, chỉ định cận lâm sàng và phác đồ điều trị an toàn.' : 'Dedicated specialist exam, evidence-based diagnosis, and personalized regimen.'}
+                      </Typography>
+                    </motion.div>
+                  )}
+
+                  {CARE_STEPS[activeStepIndex].character === 'scanner' && (
+                    <motion.div
+                      key="scanner"
+                      initial={{ opacity: 0, scale: 0.9 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.9 }}
+                      transition={{ duration: 0.4 }}
+                    >
+                      <AiScannerIllustration size={300} animate />
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: '#123B5D', mt: 2 }}>
+                        {language === 'vi' ? 'AI DenseNet121 & Grad-CAM' : 'AI DenseNet121 & Heatmap'}
+                      </Typography>
+                      <Typography variant="body2" sx={{ color: '#4B637B', mt: 0.5, maxWidth: 320, mx: 'auto' }}>
+                        {language === 'vi' ? 'Phân tích tự động 14 bệnh lý phổi song song với bác sĩ chẩn đoán hình ảnh.' : 'Parallel AI inference detecting 14 chest pathologies in 3.2 seconds.'}
+                      </Typography>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </Box>
+            </Grid>
+          </Grid>
+        </Box>
+
+        {/* SECTION 4: CLINICAL DEPARTMENTS SHOWCASE — Vinmec / Cleveland Clinic */}
+        <Box
+          id="departments"
+          component={motion.section}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true, amount: 0.15 }}
+          variants={staggerContainerVariants}
+          sx={{
+            mb: { xs: 8, md: 12 },
+            p: { xs: 2.5, sm: 4, md: 5 },
+            borderRadius: { xs: 4, md: 6 },
+            bgcolor: 'rgba(214, 235, 248, 0.45)',
+            border: '1.5px solid rgba(36, 120, 207, 0.18)',
+            boxShadow: '0 12px 36px rgba(18, 59, 93, 0.05)',
+            position: 'relative',
+          }}
+        >
+          <Box sx={{ textAlign: 'center', mb: 5 }}>
+            <Box
+              component={motion.div}
+              initial={{ opacity: 0, scale: 0.9 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.5 }}
+              sx={{ display: 'inline-flex', alignItems: 'center', gap: 1.5, px: 2.2, py: 0.8, borderRadius: 20, bgcolor: '#FFFFFF', border: '1px solid rgba(21, 184, 200, 0.25)', boxShadow: '0 4px 16px rgba(18, 59, 93, 0.04)', mb: 2 }}
+            >
+              <NurseCharacter size={36} animate />
+              <Typography variant="caption" sx={{ color: '#123B5D', fontWeight: 750, fontSize: '0.82rem' }}>
+                {language === 'vi' ? 'Hơn 50 Bác sĩ Chuyên khoa & Cận lâm sàng kỹ thuật cao' : 'Over 50 Specialists & High-Precision Diagnostics'}
+              </Typography>
+            </Box>
+            <Typography variant="overline" sx={{ color: '#15B8C8', fontWeight: 800, display: 'block' }}>
+              {language === 'vi' ? 'CHUYÊN KHOA TRỌNG ĐIỂM' : 'CORE CLINICAL DEPARTMENTS'}
+            </Typography>
+            <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mt: 0.5 }}>
+              {t.departmentsTitle}
+            </Typography>
+            <Typography variant="body1" sx={{ color: '#4B637B', mt: 1, maxWidth: 640, mx: 'auto' }}>
+              {t.departmentsSubtitle}
+            </Typography>
           </Box>
 
-          {/* Active Step Detailed Showcase Box */}
+          <Grid container spacing={3}>
+            {REALISTIC_DEPARTMENTS.map((dept, idx) => (
+              <Grid key={idx} size={{ xs: 12, sm: 6, md: 4 }}>
+                <motion.div
+                  variants={staggerItemVariants}
+                  whileHover={{ y: -6 }}
+                  transition={{ duration: 0.25 }}
+                >
+                  <Card
+                    sx={{
+                      height: '100%',
+                      borderRadius: 3.5,
+                      bgcolor: '#FFFFFF',
+                      border: '1.5px solid rgba(36, 120, 207, 0.16)',
+                      boxShadow: '0 8px 24px rgba(18, 59, 93, 0.07)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      overflow: 'hidden',
+                      transition: 'all 240ms ease',
+                      '&:hover': {
+                        transform: 'translateY(-6px)',
+                        boxShadow: `0 18px 40px -4px ${alpha(dept.color, 0.22)}`,
+                        borderColor: alpha(dept.color, 0.45),
+                      },
+                    }}
+                  >
+                    {/* Department Hospital Facility Photo */}
+                    <Box sx={{ position: 'relative', height: 135, width: '100%', overflow: 'hidden', bgcolor: '#E0F2FE' }}>
+                      <Box
+                        component="img"
+                        src={dept.image}
+                        alt={dept.name_vi}
+                        sx={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover',
+                          transition: 'transform 400ms ease',
+                          '&:hover': { transform: 'scale(1.06)' },
+                        }}
+                      />
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          inset: 0,
+                          background: 'linear-gradient(180deg, rgba(18, 59, 93, 0.15) 0%, rgba(18, 59, 93, 0.7) 100%)',
+                        }}
+                      />
+                      <Box
+                        sx={{
+                          position: 'absolute',
+                          top: 12,
+                          left: 14,
+                          width: 36,
+                          height: 36,
+                          borderRadius: 2,
+                          bgcolor: 'rgba(255, 255, 255, 0.95)',
+                          color: dept.color,
+                          display: 'grid',
+                          placeItems: 'center',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+                        }}
+                      >
+                        {dept.icon}
+                      </Box>
+                      <Chip
+                        label={language === 'vi' ? dept.badge_vi : dept.badge_en}
+                        size="small"
+                        sx={{
+                          position: 'absolute',
+                          top: 12,
+                          right: 12,
+                          bgcolor: 'rgba(255, 255, 255, 0.94)',
+                          color: dept.color,
+                          fontWeight: 800,
+                          fontSize: '0.7rem',
+                          boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+                        }}
+                      />
+                      <Typography
+                        sx={{
+                          position: 'absolute',
+                          bottom: 10,
+                          left: 14,
+                          right: 14,
+                          color: '#FFFFFF',
+                          fontWeight: 850,
+                          fontSize: '1.05rem',
+                          textShadow: '0 2px 6px rgba(0,0,0,0.6)',
+                        }}
+                      >
+                        {language === 'vi' ? dept.name_vi : dept.name_en}
+                      </Typography>
+                    </Box>
+
+                    {/* Department Body Information */}
+                    <Box sx={{ p: 2.5, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                      <Typography variant="body2" sx={{ color: '#385570', lineHeight: 1.6, mb: 2, fontSize: '0.88rem' }}>
+                        {language === 'vi' ? dept.desc_vi : dept.desc_en}
+                      </Typography>
+
+                      <Box sx={{ pt: 1.5, borderTop: '1px solid rgba(36, 120, 207, 0.12)' }}>
+                        <Typography variant="caption" sx={{ color: '#2478CF', fontWeight: 750, display: 'block', fontSize: '0.78rem' }}>
+                          👨‍⚕️ {language === 'vi' ? dept.doctor_vi : dept.doctor_en}
+                        </Typography>
+                      </Box>
+                    </Box>
+                  </Card>
+                </motion.div>
+              </Grid>
+            ))}
+          </Grid>
+        </Box>
+
+        {/* SECTION 5: PATIENT PORTAL & SMART QR CODE (100% REGRESSION-FREE) */}
+        <Box
+          component={motion.section}
+          initial={{ opacity: 0, y: 40 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.7 }}
+          sx={{ mb: { xs: 8, md: 12 } }}
+        >
           <Card
             sx={{
-              p: { xs: 4, md: 5 },
-              borderRadius: 6,
-              bgcolor: 'rgba(15, 23, 42, 0.75)',
-              backdropFilter: 'blur(16px)',
-              border: '1px solid rgba(56, 189, 248, 0.3)',
-              boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
+              borderRadius: 4.5,
+              border: '1px solid rgba(36, 120, 207, 0.18)',
+              boxShadow: '0 20px 50px -10px rgba(18, 59, 93, 0.12)',
+              bgcolor: '#FFFFFF',
+              overflow: 'hidden',
             }}
           >
-            <Grid container spacing={4} sx={{ alignItems: 'center' }}>
-              <Grid size={{ xs: 12, md: 8 }}>
-                <Chip
-                  size="small"
-                  label={`BƯỚC ${CARE_STEPS[activeStepIndex].step} TRÊN 04`}
-                  sx={{ bgcolor: 'rgba(56, 189, 248, 0.2)', color: '#38BDF8', fontWeight: 800, mb: 2 }}
-                />
-                <Typography variant="h3" sx={{ fontWeight: 850, color: '#FFFFFF', mb: 2 }}>
-                  {language === 'vi' ? CARE_STEPS[activeStepIndex].title_vi : CARE_STEPS[activeStepIndex].title_en}
-                </Typography>
-                <Typography sx={{ color: '#CBD5E1', fontSize: '1.08rem', lineHeight: 1.75, mb: 3 }}>
-                  {language === 'vi' ? CARE_STEPS[activeStepIndex].summary_vi : CARE_STEPS[activeStepIndex].summary_en}
-                </Typography>
-                <Box sx={{ p: 2, borderRadius: 3, bgcolor: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.2)' }}>
-                  <Typography variant="body2" sx={{ color: '#38BDF8', fontWeight: 700 }}>
-                    💡 {language === 'vi' ? CARE_STEPS[activeStepIndex].tip_vi : CARE_STEPS[activeStepIndex].tip_en}
-                  </Typography>
+            <Grid container spacing={0} sx={{ alignItems: 'center' }}>
+              {/* Left QR Info & Instructions */}
+              <Grid size={{ xs: 12, md: 7 }} sx={{ p: { xs: 4, md: 6 } }}>
+                <Box
+                  sx={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 1,
+                    px: 1.8,
+                    py: 0.6,
+                    borderRadius: 10,
+                    bgcolor: '#E0F2FE',
+                    color: '#0284C7',
+                    fontWeight: 750,
+                    fontSize: '0.8rem',
+                    mb: 2.5,
+                  }}
+                >
+                  <PulseDot color="#0284C7" size={8} />
+                  CỔNG THÔNG TIN BỆNH NHÂN DI ĐỘNG
                 </Box>
-              </Grid>
 
-              <Grid size={{ xs: 12, md: 4 }}>
-                <Stack spacing={2}>
+                <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mb: 2 }}>
+                  {t.patientPortalTitle}
+                </Typography>
+
+                <Typography variant="body1" sx={{ color: '#4B637B', lineHeight: 1.65, mb: 3 }}>
+                  {t.patientPortalBody}
+                </Typography>
+
+                {/* Scan Steps */}
+                <Stack spacing={1.5} sx={{ mb: 4 }}>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#2478CF', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>1</Box>
+                    <Typography variant="body2" sx={{ color: '#123B5D', fontWeight: 650 }}>{t.scanGuide}</Typography>
+                  </Stack>
+                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#2478CF', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>2</Box>
+                    <Typography variant="body2" sx={{ color: '#123B5D', fontWeight: 650 }}>{t.lanGuide}</Typography>
+                  </Stack>
+                </Stack>
+
+                {/* Direct Action */}
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                   <Button
                     component={Link}
-                    to="/login"
+                    to={patientLoginUrl || '/login'}
                     variant="contained"
                     size="large"
                     sx={{
-                      py: 1.5,
-                      fontWeight: 800,
-                      background: 'linear-gradient(135deg, #0284C7 0%, #0D9488 100%)',
-                      color: '#FFFFFF',
-                      boxShadow: '0 0 20px rgba(56, 189, 248, 0.35)',
+                      borderRadius: 3,
+                      fontWeight: 750,
+                      px: 3.5,
+                      background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 100%)',
                     }}
                   >
-                    {t.portal}
+                    {language === 'vi' ? 'Đăng nhập ngay trên trình duyệt' : 'Sign In On This Browser'}
                   </Button>
-                  <Button
-                    onClick={() => setActiveStepIndex((activeStepIndex + 1) % CARE_STEPS.length)}
-                    variant="outlined"
-                    sx={{
-                      py: 1.4,
-                      color: '#38BDF8',
-                      borderColor: 'rgba(56, 189, 248, 0.3)',
-                    }}
+                </Stack>
+              </Grid>
+
+              {/* Right QR Display Container with Guiding Receptionist & Quiet Zone QR */}
+              <Grid
+                size={{ xs: 12, md: 5 }}
+                sx={{
+                  bgcolor: '#F3FAFF',
+                  p: { xs: 3, md: 4 },
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderLeft: { md: '1px solid rgba(36, 120, 207, 0.12)' },
+                  position: 'relative',
+                }}
+              >
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2.5} sx={{ alignItems: 'center', justifyContent: 'center' }}>
+                  {/* Receptionist Guiding Character */}
+                  <Box
+                    component={motion.div}
+                    initial={{ opacity: 0, scale: 0.85, x: -20 }}
+                    whileInView={{ opacity: 1, scale: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.6, ease: 'easeOut' }}
+                    sx={{ display: { xs: 'none', lg: 'block' }, textAlign: 'center' }}
                   >
-                    {language === 'vi' ? 'Chuyển bước kế tiếp →' : 'Next Step →'}
-                  </Button>
+                    <ReceptionistGuidingCharacter size={165} animate />
+                    <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: '#2478CF', mt: 0.5 }}>
+                      {language === 'vi' ? 'Tiếp đón hướng dẫn' : 'Guided Intake'}
+                    </Typography>
+                  </Box>
+
+                  {patientLoginUrl ? (
+                    /* QR Frame Card */
+                    <Box
+                      sx={{
+                        bgcolor: '#FFFFFF',
+                        p: 2.5,
+                        borderRadius: 4,
+                        boxShadow: '0 12px 36px rgba(18, 59, 93, 0.14)',
+                        border: '1px solid rgba(36, 120, 207, 0.15)',
+                        position: 'relative',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {/* Quiet Zone Padding around QR Code */}
+                      <Box
+                        sx={{
+                          position: 'relative',
+                          width: 190,
+                          height: 190,
+                          display: 'grid',
+                          placeItems: 'center',
+                          bgcolor: '#FFFFFF',
+                          p: 1.5,
+                        }}
+                      >
+                        <QRCodeSVG
+                          value={patientLoginUrl}
+                          size={168}
+                          level="M"
+                          bgColor="#FFFFFF"
+                          fgColor="#0E2439"
+                        />
+
+                        {/* Animated Laser Scanning Line */}
+                        <motion.div
+                          animate={{ top: ['6%', '92%', '6%'] }}
+                          transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
+                          style={{
+                            position: 'absolute',
+                            left: 10,
+                            right: 10,
+                            height: 3,
+                            background: 'linear-gradient(90deg, transparent 0%, #0284C7 50%, transparent 100%)',
+                            boxShadow: '0 0 12px #0284C7, 0 0 20px #38BDF8',
+                            borderRadius: 2,
+                            zIndex: 5,
+                            pointerEvents: 'none',
+                          }}
+                        />
+                      </Box>
+
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          display: 'block',
+                          textAlign: 'center',
+                          mt: 1.5,
+                          color: '#4B637B',
+                          fontWeight: 650,
+                          wordBreak: 'break-all',
+                          fontSize: '0.72rem',
+                        }}
+                      >
+                        {patientLoginUrl}
+                      </Typography>
+                    </Box>
+                  ) : (
+                    /* Local-Only Mode Informational Card (per docs/LAN-QR-PATIENT-LOGIN.md) */
+                    <Box
+                      sx={{
+                        bgcolor: '#FFFFFF',
+                        p: 2.5,
+                        borderRadius: 4,
+                        boxShadow: '0 8px 24px rgba(18, 59, 93, 0.08)',
+                        border: '1px dashed rgba(36, 120, 207, 0.3)',
+                        maxWidth: 240,
+                        textAlign: 'center',
+                      }}
+                    >
+                      <Box
+                        sx={{
+                          width: 44,
+                          height: 44,
+                          borderRadius: '50%',
+                          bgcolor: '#E0F2FE',
+                          color: '#0284C7',
+                          display: 'grid',
+                          placeItems: 'center',
+                          mx: 'auto',
+                          mb: 1.5,
+                        }}
+                      >
+                        <IconShield sx={{ fontSize: 24 }} />
+                      </Box>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#123B5D', mb: 0.8, fontSize: '0.85rem' }}>
+                        {language === 'vi' ? 'Chế độ Cục bộ (Local-Only)' : 'Local-Only Mode'}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: '#4B637B', display: 'block', mb: 2, lineHeight: 1.45, fontSize: '0.72rem' }}>
+                        {t.qrUnavailable}
+                      </Typography>
+                      <Button
+                        component={Link}
+                        to="/login"
+                        variant="outlined"
+                        size="small"
+                        sx={{
+                          borderRadius: 2,
+                          fontWeight: 700,
+                          textTransform: 'none',
+                          borderColor: '#2478CF',
+                          color: '#2478CF',
+                          fontSize: '0.78rem',
+                        }}
+                      >
+                        {language === 'vi' ? 'Mở Cổng Đăng Nhập' : 'Open Login Portal'}
+                      </Button>
+                    </Box>
+                  )}
                 </Stack>
               </Grid>
             </Grid>
           </Card>
-        </Container>
-      </motion.section>
+        </Box>
 
-      {/* About MEDVISION HOSPITAL & Animated Statistics Section with Framer Motion */}
-      <motion.section
-        id="about"
-        initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: false, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        style={{
-          paddingTop: '6rem',
-          paddingBottom: '6rem',
-          backgroundColor: 'rgba(15, 23, 42, 0.45)',
-          position: 'relative',
-        }}
-      >
-        <Container maxWidth="xl">
-          <Grid container spacing={6} sx={{ alignItems: 'center' }}>
-            {/* Left Narrative Column */}
-            <Grid size={{ xs: 12, lg: 6.5 }}>
-              <Typography variant="overline" sx={{ color: '#38BDF8', fontWeight: 850, letterSpacing: '0.12em' }}>
-                {t.about}
-              </Typography>
-              <Typography variant="h2" sx={{ fontWeight: 850, color: '#FFFFFF', mb: 3 }}>
-                MEDVISION DIGITAL HOSPITAL
-              </Typography>
-              <Typography sx={{ color: '#CBD5E1', fontSize: '1.08rem', lineHeight: 1.8, mb: 3 }}>
-                {language === 'vi'
-                  ? 'Tọa lạc tại Khu Y tế Kỹ thuật cao, Thành phố Đà Nẵng, Bệnh viện Số MedVision là đơn vị tiên phong kết hợp y đức truyền thống với nền tảng trí tuệ nhân tạo y khoa chuẩn quốc tế. Hệ thống quản lý bệnh viện thông minh (HIS/PACS) khép kín giúp tối ưu hóa toàn diện trải nghiệm khám chữa bệnh, bảo mật tuyệt đối dữ liệu y tế theo chuẩn RBAC & Audit Log, đồng thời hỗ trợ đội ngũ y bác sĩ chẩn đoán chính xác và kịp thời nhất.'
-                  : 'Located in the High-Tech Medical Zone of Da Nang City, MedVision Digital Hospital pioneers the fusion of traditional medical ethics and international-standard clinical AI. Our paperless hospital architecture optimizes the end-to-end outpatient journey, guarantees strict RBAC & Audit Log confidentiality, and empowers medical professionals with precision AI diagnostic intelligence.'}
-              </Typography>
-              <Typography sx={{ color: '#94A3B8', fontSize: '0.98rem', lineHeight: 1.7 }}>
-                {language === 'vi'
-                  ? 'MedVision hướng tới mô hình bệnh viện không giấy tờ, nơi người bệnh được tôn trọng thời gian và quyền riêng tư, còn bác sĩ được hỗ trợ bởi các thuật toán học sâu hàng đầu thế giới.'
-                  : 'We strive for a truly digital hospital ecosystem where patient dignity and privacy come first, augmented by state-of-the-art clinical deep learning.'}
-              </Typography>
-            </Grid>
-
-            {/* Right Column: 3 Count-up / Animated Statistics Cards with Stagger */}
-            <Grid size={{ xs: 12, lg: 5.5 }}>
-              <motion.div
-                variants={staggerContainerVariants}
-                initial="hidden"
-                whileInView="show"
-                viewport={{ once: false, amount: 0.2 }}
-              >
-                <Stack spacing={2.5}>
-                  {/* Stat Card 1: 98.5% */}
-                  <motion.div
-                    variants={staggerItemVariants}
-                    whileHover={{ x: 6, transition: { duration: 0.2 } }}
-                  >
-                    <Card
-                      sx={{
-                        p: 3.5,
-                        borderRadius: 5,
-                        bgcolor: 'rgba(15, 23, 42, 0.75)',
-                        backdropFilter: 'blur(16px)',
-                        border: '1px solid rgba(56, 189, 248, 0.25)',
-                        boxShadow: '0 8px 30px rgba(0,0,0,0.4)',
-                        transition: 'border-color 240ms ease, box-shadow 240ms ease',
-                        '&:hover': {
-                          borderColor: '#38BDF8',
-                          boxShadow: '0 12px 35px rgba(56, 189, 248, 0.22)',
-                        },
-                      }}
-                    >
-                      <Stack direction="row" spacing={3} sx={{ alignItems: 'center' }}>
-                        <Typography
-                          sx={{
-                            fontSize: { xs: '2.5rem', sm: '3.2rem' },
-                            fontWeight: 900,
-                            color: '#38BDF8',
-                            lineHeight: 1,
-                            textShadow: '0 0 20px rgba(56, 189, 248, 0.5)',
-                            minWidth: 140,
-                          }}
-                        >
-                          <StatCounter target={98.5} suffix="%" decimals={1} />
-                        </Typography>
-                        <Box>
-                          <Typography variant="h6" sx={{ fontWeight: 800, color: '#FFFFFF' }}>
-                            {language === 'vi' ? 'Độ chính xác AI hỗ trợ' : 'AI Diagnostic Accuracy'}
-                          </Typography>
-                          <Typography variant="body2" sx={{ color: '#94A3B8', mt: 0.5 }}>
-                            {language === 'vi' ? 'Mô hình DenseNet121 & Grad-CAM trên 14 bệnh lý lồng ngực' : 'DenseNet121 & Grad-CAM across 14 thoracic findings'}
-                          </Typography>
-                        </Box>
-                      </Stack>
-                    </Card>
-                  </motion.div>
-
-                  {/* Stat Card 2: < 15 Phút */}
-                  <motion.div
-                    variants={staggerItemVariants}
-                    whileHover={{ x: 6, transition: { duration: 0.2 } }}
-                  >
-                    <Card
-                      sx={{
-                        p: 3.5,
-                        borderRadius: 5,
-                        bgcolor: 'rgba(15, 23, 42, 0.75)',
-                        backdropFilter: 'blur(16px)',
-                        border: '1px solid rgba(16, 185, 129, 0.25)',
-                        boxShadow: '0 8px 30px rgba(0,0,0,0.4)',
-                        transition: 'border-color 240ms ease, box-shadow 240ms ease',
-                        '&:hover': {
-                          borderColor: '#10B981',
-                          boxShadow: '0 12px 35px rgba(16, 185, 129, 0.22)',
-                        },
-                      }}
-                    >
-                      <Stack direction="row" spacing={3} sx={{ alignItems: 'center' }}>
-                        <Typography
-                          sx={{
-                            fontSize: { xs: '2.3rem', sm: '2.8rem' },
-                            fontWeight: 900,
-                            color: '#10B981',
-                            lineHeight: 1,
-                            textShadow: '0 0 20px rgba(16, 185, 129, 0.45)',
-                            minWidth: 140,
-                          }}
-                        >
-                          &lt; <StatCounter target={15} suffix=" Phút" />
-                        </Typography>
-                        <Box>
-                          <Typography variant="h6" sx={{ fontWeight: 800, color: '#FFFFFF' }}>
-                            {language === 'vi' ? 'Thời gian chờ trung bình' : 'Average Waiting Time'}
-                          </Typography>
-                          <Typography variant="body2" sx={{ color: '#94A3B8', mt: 0.5 }}>
-                            {language === 'vi' ? 'Giảm 40% thời gian nhờ phân luồng hàng đợi thông minh' : 'Reduced by 40% via real-time intelligent queue routing'}
-                          </Typography>
-                        </Box>
-                      </Stack>
-                    </Card>
-                  </motion.div>
-
-                  {/* Stat Card 3: 24/7 */}
-                  <motion.div
-                    variants={staggerItemVariants}
-                    whileHover={{ x: 6, transition: { duration: 0.2 } }}
-                  >
-                    <Card
-                      sx={{
-                        p: 3.5,
-                        borderRadius: 5,
-                        bgcolor: 'rgba(15, 23, 42, 0.75)',
-                        backdropFilter: 'blur(16px)',
-                        border: '1px solid rgba(239, 68, 68, 0.3)',
-                        boxShadow: '0 8px 30px rgba(0,0,0,0.4)',
-                        transition: 'border-color 240ms ease, box-shadow 240ms ease',
-                        '&:hover': {
-                          borderColor: '#EF4444',
-                          boxShadow: '0 12px 35px rgba(239, 68, 68, 0.3)',
-                        },
-                      }}
-                    >
-                      <Stack direction="row" spacing={3} sx={{ alignItems: 'center' }}>
-                        <Typography
-                          sx={{
-                            fontSize: { xs: '2.5rem', sm: '3.2rem' },
-                            fontWeight: 900,
-                            color: '#F87171',
-                            lineHeight: 1,
-                            textShadow: '0 0 20px rgba(239, 68, 68, 0.5)',
-                            minWidth: 140,
-                          }}
-                        >
-                          24/7
-                        </Typography>
-                        <Box>
-                          <Typography variant="h6" sx={{ fontWeight: 800, color: '#FFFFFF' }}>
-                            {language === 'vi' ? 'Cấp cứu & Hội chẩn khẩn cấp' : 'Emergency & Tele-radiology'}
-                          </Typography>
-                          <Typography variant="body2" sx={{ color: '#94A3B8', mt: 0.5 }}>
-                            {language === 'vi' ? 'Đội ngũ bác sĩ thường trực & kết nối chẩn đoán từ xa' : 'Continuous on-duty clinical team & remote consultation'}
-                          </Typography>
-                        </Box>
-                      </Stack>
-                    </Card>
-                  </motion.div>
-                </Stack>
-              </motion.div>
-            </Grid>
-          </Grid>
-        </Container>
-      </motion.section>
-
-      {/* Hospital Contact Section with Framer Motion */}
-      <motion.section
-        id="contact"
-        initial={{ opacity: 0, y: 50 }}
-        whileInView={{ opacity: 1, y: 0 }}
-        viewport={{ once: false, amount: 0.2 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        style={{
-          paddingTop: '5rem',
-          paddingBottom: '5rem',
-          borderTop: '1px solid rgba(56, 189, 248, 0.15)',
-        }}
-      >
-        <Container maxWidth="xl">
-          <Grid container spacing={5}>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <Typography variant="overline" sx={{ color: '#38BDF8', fontWeight: 850 }}>
-                {t.hospitalInfo}
-              </Typography>
-              <Typography variant="h4" sx={{ fontWeight: 850, mb: 1.5, color: '#FFFFFF' }}>
-                {hospitalName}
-              </Typography>
-              <Typography sx={{ color: '#94A3B8', lineHeight: 1.7, maxWidth: 540 }}>
-                {language === 'vi'
-                  ? 'Bệnh viện Số MedVision cam kết mang lại dịch vụ y tế chuẩn mực, minh bạch và an toàn tuyệt đối cho người dân.'
-                  : 'MedVision Digital Hospital is committed to transparent, secure, and world-class healthcare delivery for every patient.'}
-              </Typography>
-            </Grid>
-            <Grid size={{ xs: 12, md: 6 }}>
-              <Card sx={{ p: 3.5, borderRadius: 5, bgcolor: 'rgba(15, 23, 42, 0.75)', backdropFilter: 'blur(16px)', border: '1px solid rgba(56, 189, 248, 0.2)' }}>
-                <Typography variant="h6" sx={{ fontWeight: 800, color: '#FFFFFF', mb: 2.5 }}>
-                  {t.hospitalInfo}
-                </Typography>
-                <Stack spacing={2.5}>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Box sx={{ width: 40, height: 40, borderRadius: 2.5, bgcolor: 'rgba(56, 189, 248, 0.15)', color: '#38BDF8', display: 'grid', placeItems: 'center' }}>
-                      <IconPhone fontSize="small" />
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" sx={{ color: '#94A3B8', fontWeight: 700 }}>ĐIỆN THOẠI / HOTLINE</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 750, color: '#FFFFFF' }}>
-                        {profile?.phone || '1900 6868 — contact@medvision.health'}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                  <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Box sx={{ width: 40, height: 40, borderRadius: 2.5, bgcolor: 'rgba(16, 185, 129, 0.15)', color: '#10B981', display: 'grid', placeItems: 'center' }}>
-                      <IconMapPin fontSize="small" />
-                    </Box>
-                    <Box>
-                      <Typography variant="caption" sx={{ color: '#94A3B8', fontWeight: 700 }}>ĐỊA CHỈ TRỤ SỞ</Typography>
-                      <Typography variant="body2" sx={{ fontWeight: 750, color: '#FFFFFF' }}>
-                        {profile?.address || 'Khu Y tế Kỹ thuật cao, Thành phố Đà Nẵng, Việt Nam'}
-                      </Typography>
-                    </Box>
-                  </Stack>
-                </Stack>
-              </Card>
-            </Grid>
-          </Grid>
-        </Container>
-      </motion.section>
-
-      {/* Global Hospital Footer */}
-      <Box component="footer" sx={{ py: 4, bgcolor: '#040711', borderTop: '1px solid rgba(56, 189, 248, 0.1)', color: '#94A3B8' }}>
-        <Container maxWidth="xl">
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { md: 'center' } }}>
-            <Box>
-              <Typography sx={{ fontWeight: 800, color: '#FFFFFF', fontSize: '1rem' }}>
-                {hospitalName}
-              </Typography>
-              <Typography variant="caption" sx={{ color: '#64748B' }}>
-                {t.privacy}
-              </Typography>
-            </Box>
-            <Typography variant="caption" sx={{ color: '#64748B' }}>
-              {t.refreshed}: {content.data ? new Date(content.data.refreshed_at).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US') : new Date().toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US')}
-            </Typography>
-          </Stack>
-        </Container>
-      </Box>
-
-      {/* Floating Back to Top Button */}
-      {scrolled && (
-        <IconButton
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          aria-label="Lên đầu trang"
+        {/* SECTION 6: HOSPITAL NEWS & CLINICAL INSIGHTS — FV / Tâm Anh Inspired */}
+        <Box
+          id="news"
+          component={motion.section}
+          initial="hidden"
+          whileInView="show"
+          viewport={{ once: true, amount: 0.15 }}
+          variants={staggerContainerVariants}
           sx={{
-            position: 'fixed',
-            bottom: { xs: 24, md: 32 },
-            right: { xs: 20, md: 32 },
-            zIndex: 1100,
-            width: 48,
-            height: 48,
-            borderRadius: 3,
-            bgcolor: 'rgba(15, 23, 42, 0.88)',
-            backdropFilter: 'blur(16px)',
-            border: '1.5px solid rgba(56, 189, 248, 0.45)',
-            boxShadow: '0 8px 30px rgba(0, 0, 0, 0.6), 0 0 20px rgba(56, 189, 248, 0.35)',
-            color: '#38BDF8',
-            transition: 'all 240ms cubic-bezier(0.4, 0, 0.2, 1)',
-            '&:hover': {
-              bgcolor: '#0284C7',
-              color: '#FFFFFF',
-              transform: 'translateY(-4px)',
-              boxShadow: '0 12px 35px rgba(56, 189, 248, 0.6)',
-            },
+            mb: { xs: 8, md: 12 },
+            p: { xs: 2.5, sm: 4, md: 5 },
+            borderRadius: { xs: 4, md: 6 },
+            bgcolor: 'rgba(214, 235, 248, 0.45)',
+            border: '1.5px solid rgba(36, 120, 207, 0.18)',
+            boxShadow: '0 12px 36px rgba(18, 59, 93, 0.05)',
+            position: 'relative',
           }}
         >
-          <Typography sx={{ fontWeight: 900, fontSize: '1.3rem', lineHeight: 1 }}>↑</Typography>
-        </IconButton>
-      )}
+          <Box sx={{ textAlign: 'center', mb: 5 }}>
+            <Typography variant="overline" sx={{ color: '#2478CF', fontWeight: 800 }}>
+              {t.latest}
+            </Typography>
+            <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mt: 0.5 }}>
+              {t.latestTitle}
+            </Typography>
+            <Typography variant="body1" sx={{ color: '#4B637B', mt: 1, maxWidth: 640, mx: 'auto' }}>
+              {t.latestSubtitle}
+            </Typography>
+          </Box>
+
+          <Grid container spacing={3}>
+            {REALISTIC_NEWS.map(post => (
+              <Grid key={post.id} size={{ xs: 12, md: 4 }}>
+                <motion.div
+                  variants={staggerItemVariants}
+                  whileHover={{ y: -6 }}
+                  transition={{ duration: 0.25 }}
+                >
+                  <Card
+                    sx={{
+                      height: '100%',
+                      borderRadius: 3.5,
+                      border: '1px solid rgba(36, 120, 207, 0.1)',
+                      boxShadow: '0 6px 20px rgba(18, 59, 93, 0.04)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <Box sx={{ aspectRatio: '16/9', overflow: 'hidden', bgcolor: '#E2EAF1' }}>
+                      <img
+                        src={post.image}
+                        alt={language === 'vi' ? post.title_vi : post.title_en}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    </Box>
+                    <Box sx={{ p: 3, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                      <Box>
+                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1.5 }}>
+                          <Chip
+                            label={language === 'vi' ? post.category_vi : post.category_en}
+                            size="small"
+                            sx={{ bgcolor: '#E7F5FF', color: '#2478CF', fontWeight: 700, fontSize: '0.72rem' }}
+                          />
+                          <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 600 }}>
+                            {formatPublished(post.published_at, language)}
+                          </Typography>
+                        </Stack>
+
+                        <Typography variant="h6" sx={{ fontWeight: 800, color: '#123B5D', mb: 1.2, lineHeight: 1.35 }}>
+                          {language === 'vi' ? post.title_vi : post.title_en}
+                        </Typography>
+
+                        <Typography variant="body2" sx={{ color: '#4B637B', lineHeight: 1.6, mb: 2 }}>
+                          {language === 'vi' ? post.summary_vi : post.summary_en}
+                        </Typography>
+                      </Box>
+
+                      <Button
+                        component={Link}
+                        to={`/news/${post.slug}`}
+                        size="small"
+                        sx={{ alignSelf: 'flex-start', px: 0, fontWeight: 750, color: '#2478CF' }}
+                      >
+                        {t.read} →
+                      </Button>
+                    </Box>
+                  </Card>
+                </motion.div>
+              </Grid>
+            ))}
+          </Grid>
+        </Box>
+      </Container>
+
+      {/* SECTION 7: HOSPITAL FOOTER — International Healthcare Standards */}
+      <Box
+        id="contact"
+        component="footer"
+        sx={{
+          bgcolor: '#123B5D',
+          color: '#FFFFFF',
+          pt: 8,
+          pb: 5,
+          borderTop: '1px solid rgba(255, 255, 255, 0.1)',
+        }}
+      >
+        <Container maxWidth="xl">
+          <Grid container spacing={5} sx={{ mb: 6 }}>
+            {/* Col 1: Identity & Licensing */}
+            <Grid size={{ xs: 12, md: 4 }}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 2 }}>
+                <Box
+                  sx={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 2.5,
+                    background: 'linear-gradient(135deg, #2478CF 0%, #15B8C8 100%)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    color: 'white',
+                  }}
+                >
+                  <IconHospital sx={{ fontSize: 20 }} />
+                </Box>
+                <Typography variant="h6" sx={{ fontWeight: 900, color: 'white', letterSpacing: '0.04em' }}>
+                  MEDVISION
+                </Typography>
+              </Stack>
+              <Typography variant="body2" sx={{ color: '#CBDCEB', lineHeight: 1.65, mb: 2.5 }}>
+                {t.fallback}
+              </Typography>
+              <Typography variant="caption" sx={{ color: '#94A3B8', display: 'block', lineHeight: 1.6 }}>
+                {language === 'vi'
+                  ? 'Hệ thống phần mềm hỗ trợ chẩn đoán hình ảnh và quản trị luồng khám bệnh viện số. Dữ liệu thử nghiệm và mô hình AI phục vụ mục đích nghiên cứu học thuật, không thay thế chẩn đoán y khoa chính thức.'
+                  : 'Digital hospital workflow and AI radiology decision-support system. Synthetic evaluation data and AI models are intended for research purposes and do not replace official clinical diagnoses.'}
+              </Typography>
+            </Grid>
+
+            {/* Col 2: Clinical Departments */}
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#FFFFFF', mb: 2 }}>
+                {t.departmentsTitle}
+              </Typography>
+              <Stack spacing={1}>
+                {REALISTIC_DEPARTMENTS.map((dept, i) => (
+                  <Typography key={i} variant="body2" sx={{ color: '#CBDCEB' }}>
+                    • {language === 'vi' ? dept.name_vi : dept.name_en}
+                  </Typography>
+                ))}
+              </Stack>
+            </Grid>
+
+            {/* Col 3: Contact & Emergency */}
+            <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 800, color: '#FFFFFF', mb: 2 }}>
+                {t.hospitalInfo}
+              </Typography>
+              <Stack spacing={1.5}>
+                <Typography variant="body2" sx={{ color: '#CBDCEB' }}>
+                  📍 Khu Y tế Kỹ thuật cao, Đường số 5, Q. Liên Chiểu, TP. Đà Nẵng
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#CBDCEB' }}>
+                  📞 Cấp cứu khẩn cấp 24/7: <strong>1900 6868</strong>
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#CBDCEB' }}>
+                  ⏰ Khám ngoại trú: 07:00 — 18:00 (Thứ 2 đến Chủ nhật)
+                </Typography>
+                <Typography variant="body2" sx={{ color: '#CBDCEB' }}>
+                  ✉️ Email: contact@medvision.health.vn
+                </Typography>
+              </Stack>
+            </Grid>
+          </Grid>
+
+          <Box sx={{ pt: 4, borderTop: '1px solid rgba(255, 255, 255, 0.1)', textAlign: 'center' }}>
+            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+              © {new Date().getFullYear()} MedVision AI Hospital Platform. All rights reserved. {t.privacy}
+            </Typography>
+          </Box>
+        </Container>
+      </Box>
     </Box>
   )
 }

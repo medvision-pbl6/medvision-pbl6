@@ -37,7 +37,7 @@ export function AmbientOrbs({
           borderRadius: '50%',
           background: isDark
             ? `radial-gradient(circle, rgba(2, 132, 199, 0.32) 0%, rgba(14, 165, 233, 0.12) 45%, rgba(7, 11, 25, 0) 70%)`
-            : `radial-gradient(circle, rgba(21, 184, 200, 0.16) 0%, rgba(36, 120, 207, 0.08) 50%, rgba(248, 251, 255, 0) 70%)`,
+            : `radial-gradient(circle, rgba(21, 184, 200, 0.22) 0%, rgba(36, 120, 207, 0.12) 50%, rgba(235, 243, 250, 0) 70%)`,
           filter: isDark ? 'blur(80px)' : 'blur(55px)',
           animation: 'mv-ambient-drift 22s ease-in-out infinite',
         }}
@@ -54,7 +54,7 @@ export function AmbientOrbs({
           borderRadius: '50%',
           background: isDark
             ? `radial-gradient(circle, rgba(13, 148, 136, 0.28) 0%, rgba(16, 185, 129, 0.10) 45%, rgba(7, 11, 25, 0) 70%)`
-            : `radial-gradient(circle, rgba(86, 207, 174, 0.15) 0%, rgba(21, 184, 200, 0.06) 50%, rgba(248, 251, 255, 0) 70%)`,
+            : `radial-gradient(circle, rgba(86, 207, 174, 0.18) 0%, rgba(21, 184, 200, 0.08) 50%, rgba(235, 243, 250, 0) 70%)`,
           filter: isDark ? 'blur(85px)' : 'blur(50px)',
           animation: 'mv-ambient-drift-rev 26s ease-in-out infinite',
         }}
