@@ -196,18 +196,33 @@ async def create_order(encounter_id: UUID, payload: OrderInput, request: Request
 @router.get("/diagnostic-orders/queue")
 async def diagnostic_queue(db: Db, actor: Annotated[Actor, Depends(require("orders.read"))],
                            category: str | None = None) -> list[dict[str, Any]]:
-    statement = (select(DiagnosticOrderItem, DiagnosticOrder, Encounter, Patient.full_name, ServiceCatalog)
+    allowed_categories: set[str] | None = None
+    if "ADMIN" not in actor.roles and "DOCTOR" not in actor.roles:
+        allowed_categories = set()
+        if "LAB_STAFF" in actor.roles:
+            allowed_categories.add("LAB")
+        if "IMAGING_STAFF" in actor.roles:
+            allowed_categories.add("IMAGING")
+        if category and category.upper() not in allowed_categories:
+            raise DomainError("DIAGNOSTIC_SERVICE_SCOPE_DENIED", "Your role cannot view this diagnostic queue", 403)
+    statement = (select(DiagnosticOrderItem, DiagnosticOrder, Encounter, Patient.full_name, ServiceCatalog, Study, DiagnosticResult)
         .join(DiagnosticOrder, DiagnosticOrder.id == DiagnosticOrderItem.order_id)
         .join(Encounter, Encounter.id == DiagnosticOrder.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
         .join(ServiceCatalog, ServiceCatalog.id == DiagnosticOrderItem.service_id)
+        .outerjoin(Study, Study.diagnostic_order_item_id == DiagnosticOrderItem.id)
+        .outerjoin(DiagnosticResult, DiagnosticResult.order_item_id == DiagnosticOrderItem.id)
         .where(DiagnosticOrderItem.status.in_(["WAITING", "IN_PROGRESS", "COMPLETED"])))
     if category:
-        statement = statement.where(ServiceCatalog.category == category)
+        statement = statement.where(ServiceCatalog.category == category.upper())
+    elif allowed_categories is not None:
+        statement = statement.where(ServiceCatalog.category.in_(allowed_categories or {"__NONE__"}))
     rows = (await db.execute(statement.order_by(DiagnosticOrderItem.created_at))).all()
     return [{**serialize(item), "order": serialize(order), "encounter_code": encounter.code,
-             "patient_name": patient_name, "service": serialize(service)}
-            for item, order, encounter, patient_name, service in rows]
+             "patient_name": patient_name, "service": serialize(service),
+             "study": serialize(study) if study else None,
+             "result": serialize(result) if result else None}
+            for item, order, encounter, patient_name, service, study, result in rows]
 
 
 @router.post("/diagnostic-items/{item_id}/start")
@@ -320,6 +335,17 @@ async def create_imaging_study(item_id: UUID, request: Request, db: Db,
                   created_by=actor.id, description=service.name_vi,
                   modality="DX", priority=item.priority, status="DRAFT")
     db.add(study); await db.flush()
+    from app.modules.clinical.models import ClinicalInformation
+    existing_clinical = await db.scalar(select(ClinicalInformation).where(ClinicalInformation.study_id == study.id))
+    chief = (encounter.reason_for_visit or order.reason or "").strip()
+    if existing_clinical is None and chief:
+        db.add(ClinicalInformation(
+            study_id=study.id,
+            chief_complaint=chief,
+            history=encounter.initial_symptoms or "",
+            notes=item.notes or encounter.initial_notes or "",
+            updated_by=actor.id,
+        ))
     db.add(StudyEvent(study_id=study.id, actor_id=actor.id, from_state="", to_state="DRAFT", reason="Created from imaging order"))
     record(db, actor.id, "study.create_from_order", "study", study.id, study.id, request)
     await db.commit()
@@ -396,9 +422,11 @@ async def billing_queue(db: Db, actor: Annotated[Actor, Depends(require("billing
                         "ticket_id": ticket.id, "ticket_status": ticket.status}
         items = list(await db.scalars(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
                                       .order_by(InvoiceItem.created_at)))
+        outstanding = max(Decimal(0), invoice.total - invoice.paid_amount)
         output.append({**serialize(invoice), "encounter_code": encounter.code,
                        "patient_name": name, "location": location,
-                       "items": [serialize(item) for item in items]})
+                       "outstanding_amount": str(outstanding),
+                       "items": [{**serialize(item), "amount": str(item.unit_price * item.quantity)} for item in items]})
     return output
 
 @router.post("/invoices/{invoice_id}/pay")
@@ -562,6 +590,8 @@ async def request_admission(encounter_id: UUID, payload: AdmissionInput, request
 async def assign_bed(admission_id: UUID, payload: BedAssignmentInput, request: Request,
                      db: Db, actor: AdmissionWriter) -> dict[str, Any]:
     admission = await get_row(db, Admission, admission_id, lock=True)
+    if admission.status not in {"REQUESTED", "BED_ASSIGNMENT"} or admission.bed_id is not None:
+        raise DomainError("ADMISSION_ALREADY_ASSIGNED", "Admission already has a bed or is not awaiting assignment", 409)
     bed = await get_row(db, Bed, payload.bed_id, lock=True)
     if not bed.is_active or bed.status != "AVAILABLE":
         raise DomainError("BED_UNAVAILABLE", "Selected bed is not available", 409)

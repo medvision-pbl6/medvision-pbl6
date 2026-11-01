@@ -8,7 +8,12 @@ export function QueryState({ pending, error, retry }: { pending: boolean; error:
   const { error: translateError } = useWorkflowI18n()
   if (pending) return <Box sx={{ p: 5 }}><CircularProgress aria-label={t('loading')} /></Box>
   if (error) {
-    const message = error instanceof ApiError && error.code ? translateError(error.code) : error.message
+    const translated = error instanceof ApiError && error.code ? translateError(error.code) : ''
+    const message = error instanceof ApiError && error.code
+      ? (translated && translated !== error.code.replaceAll('_', ' ')
+          ? `${translated} (${error.message} · ${error.code.replaceAll('_', ' ')})`
+          : `${error.message} (${error.code.replaceAll('_', ' ')})`)
+      : error.message
     return <Alert severity="error" action={<Button onClick={retry}>{t('retry')}</Button>}>{message}</Alert>
   }
   return null

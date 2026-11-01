@@ -61,6 +61,15 @@ export function DoctorEncounterPage() {
     initial_notes: '',
     organ_system: 'OTHER',
   })
+  const [vitalsHelper, setVitalsHelper] = useState({
+    pulse: '',
+    temp: '',
+    bp: '',
+    resp: '',
+    spo2: '',
+    heightCm: '',
+    weightKg: '',
+  })
   const [clinicalInitialized, setClinicalInitialized] = useState(false)
 
   // Controlled draft state for Diagnosis
@@ -146,6 +155,41 @@ export function DoctorEncounterPage() {
 
   const diagnosticItems = row.diagnostic_items || []
   const verifiedCount = diagnosticItems.filter((i) => i.result).length
+  const studiesList = row.studies || []
+
+  const heightM = Number(vitalsHelper.heightCm) > 0 ? Number(vitalsHelper.heightCm) / 100 : 0
+  const weightN = Number(vitalsHelper.weightKg) > 0 ? Number(vitalsHelper.weightKg) : 0
+  const computedBmi = heightM > 0 && weightN > 0 ? (weightN / (heightM * heightM)).toFixed(1) : null
+  const bmiLabel = computedBmi
+    ? Number(computedBmi) < 18.5
+      ? 'Thiếu cân'
+      : Number(computedBmi) < 25
+        ? 'Bình thường'
+        : Number(computedBmi) < 30
+          ? 'Thừa cân'
+          : 'Béo phì'
+    : ''
+
+  const updateVitalHelper = (field: keyof typeof vitalsHelper, value: string) => {
+    const next = { ...vitalsHelper, [field]: value }
+    setVitalsHelper(next)
+    const parts: string[] = []
+    if (next.pulse) parts.push(`Mạch: ${next.pulse} l/p`)
+    if (next.temp) parts.push(`Nhiệt độ: ${next.temp} °C`)
+    if (next.bp) parts.push(`HA: ${next.bp} mmHg`)
+    if (next.resp) parts.push(`Nhịp thở: ${next.resp} l/p`)
+    if (next.spo2) parts.push(`SpO2: ${next.spo2}%`)
+    if (next.heightCm) parts.push(`Cao: ${next.heightCm} cm`)
+    if (next.weightKg) parts.push(`Nặng: ${next.weightKg} kg`)
+    const h = Number(next.heightCm) > 0 ? Number(next.heightCm) / 100 : 0
+    const w = Number(next.weightKg) > 0 ? Number(next.weightKg) : 0
+    if (h > 0 && w > 0) {
+      parts.push(`BMI: ${(w / (h * h)).toFixed(1)} kg/m²`)
+    }
+    if (parts.length > 0) {
+      setClinicalDraft((prev) => ({ ...prev, vital_signs: parts.join(', ') }))
+    }
+  }
 
   return (
     <Stack spacing={2.5}>
@@ -473,6 +517,85 @@ export function DoctorEncounterPage() {
               fullWidth
             />
 
+            <Paper
+              elevation={0}
+              sx={{
+                p: 2,
+                borderRadius: 2.5,
+                bgcolor: 'rgba(36, 120, 207, 0.03)',
+                border: '1px solid',
+                borderColor: 'divider',
+              }}
+            >
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap' }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'primary.dark' }}>
+                  Nhập nhanh sinh hiệu & Tự động tính BMI
+                </Typography>
+                {computedBmi && (
+                  <Chip
+                    size="small"
+                    color={bmiLabel === 'Bình thường' ? 'success' : 'warning'}
+                    label={`BMI: ${computedBmi} kg/m² (${bmiLabel})`}
+                    sx={{ fontWeight: 800 }}
+                  />
+                )}
+              </Stack>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                <TextField
+                  size="small"
+                  label="Mạch (l/p)"
+                  value={vitalsHelper.pulse}
+                  onChange={(e) => updateVitalHelper('pulse', e.target.value)}
+                  sx={{ width: { xs: '100%', sm: 120 } }}
+                />
+                <TextField
+                  size="small"
+                  label="Nhiệt độ (°C)"
+                  value={vitalsHelper.temp}
+                  onChange={(e) => updateVitalHelper('temp', e.target.value)}
+                  sx={{ width: { xs: '100%', sm: 125 } }}
+                />
+                <TextField
+                  size="small"
+                  label="Huyết áp (mmHg)"
+                  placeholder="120/80"
+                  value={vitalsHelper.bp}
+                  onChange={(e) => updateVitalHelper('bp', e.target.value)}
+                  sx={{ width: { xs: '100%', sm: 145 } }}
+                />
+                <TextField
+                  size="small"
+                  label="Nhịp thở (l/p)"
+                  value={vitalsHelper.resp}
+                  onChange={(e) => updateVitalHelper('resp', e.target.value)}
+                  sx={{ width: { xs: '100%', sm: 130 } }}
+                />
+                <TextField
+                  size="small"
+                  label="SpO2 (%)"
+                  value={vitalsHelper.spo2}
+                  onChange={(e) => updateVitalHelper('spo2', e.target.value)}
+                  sx={{ width: { xs: '100%', sm: 110 } }}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Chiều cao (cm)"
+                  value={vitalsHelper.heightCm}
+                  onChange={(e) => updateVitalHelper('heightCm', e.target.value)}
+                  sx={{ width: { xs: '100%', sm: 135 } }}
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  label="Cân nặng (kg)"
+                  value={vitalsHelper.weightKg}
+                  onChange={(e) => updateVitalHelper('weightKg', e.target.value)}
+                  sx={{ width: { xs: '100%', sm: 135 } }}
+                />
+              </Stack>
+            </Paper>
+
             <TextField
               label="Dấu hiệu sinh tồn"
               value={clinicalDraft.vital_signs}
@@ -638,33 +761,130 @@ export function DoctorEncounterPage() {
 
         <Stack spacing={1.5}>
           {diagnosticItems.length ? (
-            diagnosticItems.map((item) => (
-              <Card key={item.id} variant="outlined" sx={{ borderRadius: 2.5 }}>
-                <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
-                    <Box sx={{ flex: 1 }}>
-                      <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
-                        {item.service.name_vi}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        Trạng thái: <b>{workflowLabel(item.status, i18n.language)}</b>
-                      </Typography>
-                    </Box>
-                    {item.result ? (
-                      <Alert severity="success" sx={{ py: 0.5, px: 2, borderRadius: 2 }}>
-                        <b>Kết quả:</b> {item.result.value} {item.result.unit}
-                      </Alert>
-                    ) : (
-                      <Chip size="small" label="Đang chờ kết quả" color="info" variant="outlined" />
-                    )}
-                  </Stack>
-                </CardContent>
-              </Card>
-            ))
+            diagnosticItems.map((item) => {
+              const linkedStudy = studiesList.find((s) => s.description === item.service.name_vi) || null
+              return (
+                <Card key={item.id} variant="outlined" sx={{ borderRadius: 2.5 }}>
+                  <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+                    <Stack spacing={1.5}>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
+                        <Box sx={{ flex: 1 }}>
+                          <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+                              {item.service.name_vi}
+                            </Typography>
+                            <Chip
+                              size="small"
+                              label={item.service.category}
+                              sx={{ height: 20, fontSize: '0.7rem', fontWeight: 700 }}
+                            />
+                          </Stack>
+                          <Typography variant="caption" color="text.secondary">
+                            Trạng thái: <b>{workflowLabel(item.status, i18n.language)}</b>
+                          </Typography>
+                        </Box>
+                        {item.result ? (
+                          <Alert
+                            severity={
+                              item.result.flag === 'CRITICAL'
+                                ? 'error'
+                                : item.result.flag === 'HIGH' || item.result.flag === 'LOW'
+                                  ? 'warning'
+                                  : 'success'
+                            }
+                            sx={{ py: 0.5, px: 2, borderRadius: 2 }}
+                          >
+                            <b>Kết quả:</b> {item.result.value} {item.result.unit}
+                            {item.result.reference_range ? ` (Tham chiếu: ${item.result.reference_range})` : ''}
+                            {item.result.flag ? ` · [${item.result.flag}]` : ''}
+                            {item.result.notes ? ` — ${item.result.notes}` : ''}
+                          </Alert>
+                        ) : (
+                          <Chip size="small" label="Đang chờ kết quả" color="info" variant="outlined" />
+                        )}
+                      </Stack>
+
+                      {linkedStudy && (
+                        <Stack
+                          direction={{ xs: 'column', sm: 'row' }}
+                          spacing={1.5}
+                          sx={{
+                            pt: 1,
+                            borderTop: '1px dashed',
+                            borderColor: 'divider',
+                            alignItems: { sm: 'center' },
+                            justifyContent: 'space-between',
+                          }}
+                        >
+                          <Typography variant="body2" color="text.secondary">
+                            Ca ảnh DICOM: <b>{linkedStudy.code}</b> · Trạng thái AI/Duyệt:{' '}
+                            <b>{workflowLabel(linkedStudy.status, i18n.language)}</b>
+                            {linkedStudy.report_version
+                              ? ` · Báo cáo v${linkedStudy.report_version.number} (${workflowLabel(linkedStudy.report_version.status, i18n.language)})`
+                              : ''}
+                          </Typography>
+                          <Stack direction="row" spacing={1}>
+                            <Button
+                              component={Link}
+                              to={`/doctor/studies/${linkedStudy.id}`}
+                              size="small"
+                              variant="contained"
+                              sx={{ fontWeight: 700 }}
+                            >
+                              Mở Hồ sơ AI & Ký duyệt
+                            </Button>
+                            <Button
+                              component={Link}
+                              to={`/doctor/studies/${linkedStudy.id}/viewer`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ fontWeight: 700 }}
+                            >
+                              Xem DICOM & Grad-CAM
+                            </Button>
+                          </Stack>
+                        </Stack>
+                      )}
+                    </Stack>
+                  </CardContent>
+                </Card>
+              )
+            })
           ) : (
             <Alert severity="info" sx={{ borderRadius: 2 }}>
               Chưa có chỉ định cận lâm sàng nào cho ca khám này. Bác sĩ có thể chỉ định tại mục "3. Chỉ định CLS".
             </Alert>
+          )}
+
+          {studiesList.length > 0 && (
+            <Paper elevation={0} sx={{ p: 2, borderRadius: 2.5, bgcolor: 'background.default', border: '1px solid', borderColor: 'divider' }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'primary.dark', mb: 1 }}>
+                Danh sách ca Chẩn đoán hình ảnh DICOM & AI liên kết ({studiesList.length})
+              </Typography>
+              <Stack spacing={1}>
+                {studiesList.map((study) => (
+                  <Stack
+                    key={study.id}
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={1.5}
+                    sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+                  >
+                    <Typography variant="body2">
+                      <b>{study.code}</b> — {study.description || 'Chẩn đoán hình ảnh'} ·{' '}
+                      <Chip size="small" label={workflowLabel(study.status, i18n.language)} sx={{ fontWeight: 700 }} />
+                    </Typography>
+                    <Stack direction="row" spacing={1}>
+                      <Button component={Link} to={`/doctor/studies/${study.id}`} size="small" variant="outlined">
+                        Chi tiết AI / Hermes / Báo cáo
+                      </Button>
+                      <Button component={Link} to={`/doctor/studies/${study.id}/viewer`} size="small" variant="outlined">
+                        Trình xem DICOM
+                      </Button>
+                    </Stack>
+                  </Stack>
+                ))}
+              </Stack>
+            </Paper>
           )}
         </Stack>
 

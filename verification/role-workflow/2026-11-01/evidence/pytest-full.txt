@@ -1,0 +1,51 @@
+﻿============================= test session starts ==============================
+platform linux -- Python 3.13.15, pytest-9.1.1, pluggy-1.7.0 -- /usr/local/bin/python3.13
+cachedir: .pytest_cache
+rootdir: /app
+configfile: pyproject.toml
+plugins: anyio-4.15.1
+collecting ... collected 35 items
+
+tests/test_admin.py::test_admin_lifecycle_revokes_sessions_and_audit_is_restricted PASSED [  2%]
+tests/test_auth.py::test_login_me_logout_revokes_access PASSED           [  5%]
+tests/test_auth.py::test_refresh_rotation_and_replay_revoke_family PASSED [  8%]
+tests/test_auth.py::test_bad_credentials_and_origin PASSED               [ 11%]
+tests/test_auth.py::test_validation_does_not_echo_password PASSED        [ 14%]
+tests/test_auth.py::test_permission_denial PASSED                        [ 17%]
+tests/test_auth.py::test_argon2_hash_and_verify PASSED                   [ 20%]
+tests/test_config.py::test_cors_origins_from_environment[http://localhost:5173-expected0] PASSED [ 22%]
+tests/test_config.py::test_cors_origins_from_environment[http://localhost:5173, http://localhost:5174-expected1] PASSED [ 25%]
+tests/test_config.py::test_cors_origins_from_environment[["http://localhost:5173"]-expected2] PASSED [ 28%]
+tests/test_config.py::test_cors_origins_from_environment[-expected3] PASSED [ 31%]
+tests/test_config.py::test_cors_origins_rejects_non_string_items PASSED  [ 34%]
+tests/test_health.py::test_health PASSED                                 [ 37%]
+tests/test_hospital_workflow.py::test_outpatient_flow_returns_results_and_completes_pharmacy PASSED [ 40%]
+tests/test_hospital_workflow.py::test_priority_patient_ownership_and_admission_branch PASSED [ 42%]
+tests/test_hospital_workflow.py::test_reception_can_view_minimum_necessary_patient_summary PASSED [ 45%]
+tests/test_imaging.py::test_dicom_original_pixels_permissions_and_lock PASSED [ 48%]
+tests/test_imaging.py::test_upload_limits_and_document_access PASSED     [ 51%]
+tests/test_integrations.py::test_ai_hermes_missing_data_and_provenance PASSED [ 54%]
+tests/test_integrations.py::test_ai_failure_is_bounded_and_worker_imports_standalone PASSED [ 57%]
+tests/test_password_recovery.py::test_reception_completes_verified_patient_password_recovery PASSED [ 60%]
+tests/test_password_recovery.py::test_patient_list_masks_citizen_identifier PASSED [ 62%]
+tests/test_patient_study.py::test_staff_patient_study_clinical_and_patient_isolation PASSED [ 65%]
+tests/test_patient_study.py::test_no_arbitrary_study_state_and_birthdate_validation PASSED [ 68%]
+tests/test_public_content.py::test_public_profile_and_post_publication_lifecycle PASSED [ 71%]
+tests/test_public_content.py::test_expiry_and_plain_text_validation PASSED [ 74%]
+tests/test_real_ai.py::test_real_http_failure_classification[timeout-True] PASSED [ 77%]
+tests/test_real_ai.py::test_real_http_failure_classification[500-True] PASSED [ 80%]
+tests/test_real_ai.py::test_real_http_failure_classification[422-False] PASSED [ 82%]
+tests/test_real_ai.py::test_real_http_failure_classification[invalid-False] PASSED [ 85%]
+tests/test_real_ai.py::test_worker_interrupted_claim_recovers_once PASSED [ 88%]
+tests/test_real_ai.py::test_heatmap_provenance_hermes_and_access PASSED  [ 91%]
+tests/test_real_ai.py::test_admin_reports_independent_providers PASSED   [ 94%]
+tests/test_state_machine.py::test_release_cannot_skip_doctor_signoff PASSED [ 97%]
+tests/test_state_machine.py::test_terminal_archive PASSED                [100%]
+
+=============================== warnings summary ===============================
+../usr/local/lib/python3.13/site-packages/fastapi/testclient.py:1
+  /usr/local/lib/python3.13/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 35 passed, 1 warning in 46.24s ========================

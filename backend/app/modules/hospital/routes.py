@@ -254,7 +254,16 @@ async def create_room(payload: RoomInput, request: Request, db: Db, actor: Catal
 
 @router.post("/admin/services", status_code=201)
 async def create_service(payload: ServiceInput, request: Request, db: Db, actor: CatalogAdmin) -> dict[str, Any]:
-    row = ServiceCatalog(**payload.model_dump())
+    data = payload.model_dump()
+    if data.get("default_room_id"):
+        room = await get_row(db, Room, data["default_room_id"])
+        if data.get("default_department_id") is None:
+            data["default_department_id"] = room.department_id
+        elif room.department_id != data["default_department_id"]:
+            raise DomainError("ROOM_DEPARTMENT_MISMATCH", "Default room is outside the selected default department", 422)
+    elif data.get("default_department_id"):
+        await get_row(db, Department, data["default_department_id"])
+    row = ServiceCatalog(**data)
     db.add(row); await db.flush()
     record(db, actor.id, "service.create", "service", row.id, request=request)
     await db.commit()
@@ -264,12 +273,26 @@ async def create_service(payload: ServiceInput, request: Request, db: Db, actor:
 @router.post("/reception/patients", status_code=201)
 async def register_patient(payload: PatientRegistrationInput, request: Request,
                            db: Db, actor: EncounterWriter) -> dict[str, Any]:
+    normalized_citizen_id = payload.citizen_id.strip()
+    if normalized_citizen_id:
+        existing_citizen = await db.scalar(select(Patient).where(
+            Patient.citizen_id == normalized_citizen_id, Patient.is_active))
+        if existing_citizen is not None:
+            raise DomainError("DUPLICATE_CITIZEN_ID", "A patient with this citizen identifier already exists", 409)
+    normalized_insurance = payload.insurance_number.strip().upper()
+    if normalized_insurance:
+        existing_insurance = await db.scalar(select(Patient).where(
+            func.upper(Patient.insurance_number) == normalized_insurance, Patient.is_active))
+        if existing_insurance is not None:
+            raise DomainError("DUPLICATE_INSURANCE_NUMBER", "A patient with this insurance number already exists", 409)
     username = await unique_patient_username(db, payload.full_name)
     supplied_email = payload.portal_email.strip().lower() if payload.portal_email else None
     if supplied_email and ("@" not in supplied_email or await db.scalar(select(User).where(User.email == supplied_email))):
         raise DomainError("INVALID_PORTAL_EMAIL", "Portal email is invalid or already registered", 422)
     email = supplied_email or f"{username}@patients.medvision.invalid"
     patient_data = payload.model_dump(exclude={"portal_email", "insurance_valid_from", "insurance_valid_to", "insurance_notes"})
+    patient_data["citizen_id"] = normalized_citizen_id
+    patient_data["insurance_number"] = normalized_insurance
     patient = Patient(code="P-" + uuid4().hex[:12].upper(), **patient_data)
     role = await db.scalar(select(Role).where(Role.name == "PATIENT"))
     if role is None:
@@ -284,9 +307,9 @@ async def register_patient(payload: PatientRegistrationInput, request: Request,
     db.add(patient)
     await db.flush()
     policy = None
-    if payload.insurance_number:
+    if normalized_insurance:
         policy = InsurancePolicy(
-            patient_id=patient.id, provider="BHYT", policy_number=payload.insurance_number,
+            patient_id=patient.id, provider="BHYT", policy_number=normalized_insurance,
             coverage_type="MANUAL", valid_from=payload.insurance_valid_from,
             valid_to=payload.insurance_valid_to, notes=payload.insurance_notes,
         )
@@ -445,9 +468,15 @@ async def list_encounters(db: Db, actor: EncounterReader, q: str = Query("", max
 
 @router.post("/encounters", status_code=201)
 async def create_encounter(payload: EncounterInput, request: Request, db: Db, actor: EncounterWriter) -> dict[str, Any]:
-    patient = await get_row(db, Patient, payload.patient_id)
+    patient = await get_row(db, Patient, payload.patient_id, lock=True)
     if not patient.is_active:
         raise DomainError("INACTIVE_PATIENT", "Patient is inactive", 422)
+    existing_registered = await db.scalar(select(Encounter.id).where(
+        Encounter.patient_id == patient.id,
+        Encounter.status == "REGISTERED",
+    ))
+    if existing_registered is not None:
+        raise DomainError("ACTIVE_ENCOUNTER_EXISTS", "Patient already has an unrouted registered encounter", 409)
     if payload.insurance_policy_id:
         policy = await get_row(db, InsurancePolicy, payload.insurance_policy_id)
         if policy.patient_id != patient.id or not policy.is_active:

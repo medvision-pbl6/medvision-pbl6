@@ -400,6 +400,9 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
 export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' }) {
   const cache = useQueryClient()
   const [values, setValues] = useState<Record<string, string>>({})
+  const [metaDrafts, setMetaDrafts] = useState<
+    Record<string, { unit?: string; reference_range?: string; flag?: string; notes?: string }>
+  >({})
 
   const query = useQuery({
     queryKey: ['diagnostic-queue', category],
@@ -483,15 +486,44 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                 )}
 
                 {category === 'IMAGING' && (
-                  <Stack direction="row" spacing={1.5} sx={{ pt: 1, flexWrap: 'wrap', gap: 1 }}>
-                    <Button
-                      variant="contained"
-                      size="small"
-                      onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/imaging-study' })}
-                      sx={{ fontWeight: 700 }}
-                    >
-                      Tạo ca ảnh DICOM
-                    </Button>
+                  <Stack direction="row" spacing={1.5} sx={{ pt: 1, flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                    {!item.study ? (
+                      <Button
+                        variant="contained"
+                        size="small"
+                        onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/imaging-study' })}
+                        sx={{ fontWeight: 700 }}
+                      >
+                        Tạo ca ảnh DICOM
+                      </Button>
+                    ) : (
+                      <>
+                        <Chip
+                          size="small"
+                          color="primary"
+                          label={`Ca ảnh: ${item.study.code} (${item.study.status})`}
+                          sx={{ fontWeight: 700 }}
+                        />
+                        <Button
+                          component={Link}
+                          to={`/staff/studies/${item.study.id}/setup`}
+                          variant="contained"
+                          size="small"
+                          sx={{ fontWeight: 700 }}
+                        >
+                          Tải DICOM & Nhập thông tin
+                        </Button>
+                        <Button
+                          component={Link}
+                          to={`/staff/studies/${item.study.id}`}
+                          variant="outlined"
+                          size="small"
+                          sx={{ fontWeight: 600 }}
+                        >
+                          Mở chi tiết ca ảnh & Chạy AI
+                        </Button>
+                      </>
+                    )}
                     <Button
                       component={Link}
                       to="/staff/studies"
@@ -511,28 +543,100 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                 )}
 
                 {item.status === 'IN_PROGRESS' && (
-                  <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ pt: 1 }}>
-                    <TextField
-                      label={category === 'LAB' ? 'Giá trị kết quả xét nghiệm' : 'Kết luận hình ảnh chẩn đoán'}
-                      value={values[item.id] || ''}
-                      onChange={(e) => setValues({ ...values, [item.id]: e.target.value })}
-                      fullWidth
-                      size="small"
-                      placeholder={category === 'LAB' ? 'Ví dụ: 5.4 mmol/L, Âm tính...' : 'Ví dụ: Không phát hiện tổn thương nhu mô...'}
-                    />
-                    <Button
-                      variant="contained"
-                      disabled={!values[item.id] || action.isPending}
-                      onClick={() =>
-                        action.mutate({
-                          path: '/diagnostic-items/' + item.id + '/result',
-                          body: { value: values[item.id], notes: '' },
-                        })
-                      }
-                      sx={{ minWidth: 160, fontWeight: 700 }}
-                    >
-                      Xác nhận kết quả
-                    </Button>
+                  <Stack spacing={1.5} sx={{ pt: 1 }}>
+                    <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+                      <TextField
+                        label={category === 'LAB' ? 'Giá trị kết quả xét nghiệm' : 'Kết luận hình ảnh chẩn đoán'}
+                        value={values[item.id] || ''}
+                        onChange={(e) => setValues({ ...values, [item.id]: e.target.value })}
+                        fullWidth
+                        size="small"
+                        placeholder={
+                          category === 'LAB'
+                            ? 'Ví dụ: 5.4, Âm tính...'
+                            : 'Ví dụ: Không phát hiện tổn thương nhu mô...'
+                        }
+                      />
+                      {category === 'LAB' && (
+                        <>
+                          <TextField
+                            label="Đơn vị"
+                            size="small"
+                            value={metaDrafts[item.id]?.unit ?? item.service.unit ?? ''}
+                            onChange={(e) =>
+                              setMetaDrafts({
+                                ...metaDrafts,
+                                [item.id]: { ...metaDrafts[item.id], unit: e.target.value },
+                              })
+                            }
+                            sx={{ minWidth: 120 }}
+                          />
+                          <TextField
+                            label="Khoảng tham chiếu"
+                            size="small"
+                            value={metaDrafts[item.id]?.reference_range ?? item.service.reference_range ?? ''}
+                            onChange={(e) =>
+                              setMetaDrafts({
+                                ...metaDrafts,
+                                [item.id]: { ...metaDrafts[item.id], reference_range: e.target.value },
+                              })
+                            }
+                            sx={{ minWidth: 160 }}
+                          />
+                          <TextField
+                            select
+                            label="Cờ cảnh báo"
+                            size="small"
+                            value={metaDrafts[item.id]?.flag ?? 'NORMAL'}
+                            onChange={(e) =>
+                              setMetaDrafts({
+                                ...metaDrafts,
+                                [item.id]: { ...metaDrafts[item.id], flag: e.target.value },
+                              })
+                            }
+                            sx={{ minWidth: 145 }}
+                          >
+                            <MenuItem value="NORMAL">Bình thường</MenuItem>
+                            <MenuItem value="HIGH">Cao (HIGH)</MenuItem>
+                            <MenuItem value="LOW">Thấp (LOW)</MenuItem>
+                            <MenuItem value="CRITICAL">Nguy kịch (CRITICAL)</MenuItem>
+                          </TextField>
+                        </>
+                      )}
+                    </Stack>
+                    <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
+                      <TextField
+                        label="Ghi chú kỹ thuật viên (tùy chọn)"
+                        size="small"
+                        fullWidth
+                        value={metaDrafts[item.id]?.notes ?? ''}
+                        onChange={(e) =>
+                          setMetaDrafts({
+                            ...metaDrafts,
+                            [item.id]: { ...metaDrafts[item.id], notes: e.target.value },
+                          })
+                        }
+                      />
+                      <Button
+                        variant="contained"
+                        disabled={!values[item.id] || action.isPending}
+                        onClick={() =>
+                          action.mutate({
+                            path: '/diagnostic-items/' + item.id + '/result',
+                            body: {
+                              value: values[item.id],
+                              unit: metaDrafts[item.id]?.unit ?? item.service.unit ?? '',
+                              reference_range: metaDrafts[item.id]?.reference_range ?? item.service.reference_range ?? '',
+                              flag: metaDrafts[item.id]?.flag ?? (category === 'LAB' ? 'NORMAL' : ''),
+                              notes: metaDrafts[item.id]?.notes ?? '',
+                            },
+                          })
+                        }
+                        sx={{ minWidth: 170, fontWeight: 700 }}
+                      >
+                        Xác nhận kết quả
+                      </Button>
+                    </Stack>
                   </Stack>
                 )}
               </Stack>
@@ -630,10 +734,14 @@ export function BillingPage() {
 
                     <Box sx={{ textAlign: { xs: 'left', md: 'right' } }}>
                       <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-                        Tổng số tiền cần thanh toán
+                        Tổng hóa đơn: {Number(invoice.total).toLocaleString('vi-VN')} ₫ · Đã thu:{' '}
+                        {Number(invoice.paid_amount || 0).toLocaleString('vi-VN')} ₫
                       </Typography>
                       <Typography variant="h4" sx={{ fontWeight: 900, color: 'primary.main' }}>
-                        {Number(invoice.total).toLocaleString('vi-VN')} ₫
+                        {Number(invoice.outstanding_amount ?? Math.max(0, Number(invoice.total) - Number(invoice.paid_amount || 0))).toLocaleString('vi-VN')} ₫
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        Số tiền còn phải thu
                       </Typography>
                     </Box>
                   </Stack>
@@ -647,10 +755,10 @@ export function BillingPage() {
                       {invoice.items?.map((item) => (
                         <Box key={item.id} sx={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.9rem' }}>
                           <Typography variant="body2">
-                            {item.description} <span style={{ opacity: 0.6 }}>× {item.quantity}</span>
+                            {item.description} <span style={{ opacity: 0.6 }}>× {item.quantity} ({Number(item.unit_price).toLocaleString('vi-VN')} ₫)</span>
                           </Typography>
                           <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                            {Number(item.amount).toLocaleString('vi-VN')} ₫
+                            {Number(item.amount ?? Number(item.unit_price) * item.quantity).toLocaleString('vi-VN')} ₫
                           </Typography>
                         </Box>
                       ))}
@@ -1032,9 +1140,15 @@ export function AdmissionPage() {
    PATIENT PORTAL: TODAY & VISITS
    ========================================================================= */
 export function PatientVisitsPage() {
+  const [selectedId, setSelectedId] = useState<string>('')
   const query = useQuery({
     queryKey: ['patient-visits'],
     queryFn: () => api<Encounter[]>('/patient/visits'),
+  })
+  const detail = useQuery({
+    queryKey: ['patient-visit-detail', selectedId],
+    queryFn: () => api<Encounter>('/encounters/' + selectedId),
+    enabled: !!selectedId,
   })
 
   return (
@@ -1059,7 +1173,7 @@ export function PatientVisitsPage() {
             Lịch sử các lần khám của tôi
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Danh sách tất cả các đợt khám bệnh ngoại trú và nội trú tại bệnh viện MedVision.
+            Danh sách tất cả các đợt khám bệnh, kết quả xét nghiệm, đơn thuốc và chi phí tại bệnh viện MedVision.
           </Typography>
         </Box>
       </Box>
@@ -1071,23 +1185,152 @@ export function PatientVisitsPage() {
           </Alert>
         )}
 
-        {query.data?.map((visit) => (
-          <Card key={visit.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
-            <CardContent sx={{ p: 2.5 }}>
-              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
-                <Box>
-                  <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
-                    {visit.code}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Lý do khám: <b>{visit.reason_for_visit}</b>
-                  </Typography>
-                </Box>
-                <StateBadge value={visit.status} />
-              </Stack>
-            </CardContent>
-          </Card>
-        ))}
+        {query.data?.map((visit) => {
+          const isOpen = selectedId === visit.id
+          return (
+            <Card key={visit.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: isOpen ? 'primary.main' : 'divider' }}>
+              <CardContent sx={{ p: 2.5 }}>
+                <Stack spacing={2}>
+                  <Stack
+                    direction={{ xs: 'column', sm: 'row' }}
+                    spacing={2}
+                    sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
+                  >
+                    <Box>
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                        {visit.code}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Lý do khám: <b>{visit.reason_for_visit}</b>
+                      </Typography>
+                    </Box>
+                    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                      <StateBadge value={visit.status} />
+                      <Button
+                        size="small"
+                        variant={isOpen ? 'contained' : 'outlined'}
+                        onClick={() => setSelectedId(isOpen ? '' : visit.id)}
+                        sx={{ fontWeight: 700 }}
+                      >
+                        {isOpen ? 'Thu gọn' : 'Xem chi tiết & Đơn thuốc'}
+                      </Button>
+                    </Stack>
+                  </Stack>
+
+                  {isOpen && detail.data && (
+                    <Box sx={{ pt: 2, borderTop: '1px dashed', borderColor: 'divider' }}>
+                      <Stack spacing={2}>
+                        {/* Diagnoses */}
+                        <Box>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'primary.dark', mb: 0.5 }}>
+                            Chẩn đoán của bác sĩ
+                          </Typography>
+                          {detail.data.diagnoses?.length ? (
+                            detail.data.diagnoses.map((d) => (
+                              <Typography key={d.id} variant="body2">
+                                • {d.code ? `[${d.code}] ` : ''}
+                                <b>{d.name}</b>
+                                {d.notes ? ` — ${d.notes}` : ''}
+                              </Typography>
+                            ))
+                          ) : (
+                            <Typography variant="body2" color="text.secondary">
+                              Chưa có chẩn đoán xác định.
+                            </Typography>
+                          )}
+                        </Box>
+
+                        {/* Diagnostic Results */}
+                        <Box>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'primary.dark', mb: 0.5 }}>
+                            Kết quả xét nghiệm & Cận lâm sàng
+                          </Typography>
+                          {detail.data.diagnostic_items?.length ? (
+                            <Stack spacing={1}>
+                              {detail.data.diagnostic_items.map((di) => (
+                                <Paper key={di.id} elevation={0} sx={{ p: 1.5, bgcolor: 'background.default', borderRadius: 2 }}>
+                                  <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ justifyContent: 'space-between', gap: 1 }}>
+                                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                      {di.service.name_vi}
+                                    </Typography>
+                                    {di.result ? (
+                                      <Typography variant="body2" color="success.main" sx={{ fontWeight: 700 }}>
+                                        Kết quả: {di.result.value} {di.result.unit}
+                                        {di.result.reference_range ? ` (Tham chiếu: ${di.result.reference_range})` : ''}
+                                      </Typography>
+                                    ) : (
+                                      <StateBadge value={di.status} />
+                                    )}
+                                  </Stack>
+                                </Paper>
+                              ))}
+                            </Stack>
+                          ) : (
+                            <Typography variant="body2" color="text.secondary">
+                              Không có chỉ định cận lâm sàng trong lượt khám này.
+                            </Typography>
+                          )}
+                        </Box>
+
+                        {/* Prescriptions & Care Instructions */}
+                        <Box>
+                          <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'primary.dark', mb: 0.5 }}>
+                            Đơn thuốc & Hướng dẫn điều trị
+                          </Typography>
+                          {detail.data.prescription_items?.length ? (
+                            <Stack spacing={1}>
+                              {detail.data.prescription_items.map((med) => (
+                                <Paper key={med.id} elevation={0} sx={{ p: 1.5, bgcolor: 'background.default', borderRadius: 2 }}>
+                                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                    {med.medication} {med.strength} — Số lượng: {med.quantity} {med.form || ''}
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary">
+                                    Liều dùng: {med.dose} · {med.frequency} · {med.duration}
+                                    {med.instructions ? ` · Hướng dẫn: ${med.instructions}` : ''}
+                                  </Typography>
+                                </Paper>
+                              ))}
+                            </Stack>
+                          ) : (
+                            <Typography variant="body2" color="text.secondary">
+                              Không có đơn thuốc.
+                            </Typography>
+                          )}
+                          {detail.data.care_instruction && (
+                            <Alert severity="info" sx={{ mt: 1, borderRadius: 2 }}>
+                              {detail.data.care_instruction.activity_advice && (
+                                <div><b>Chế độ sinh hoạt:</b> {detail.data.care_instruction.activity_advice}</div>
+                              )}
+                              {detail.data.care_instruction.diet_advice && (
+                                <div><b>Dinh dưỡng:</b> {detail.data.care_instruction.diet_advice}</div>
+                              )}
+                              {detail.data.care_instruction.follow_up && (
+                                <div><b>Hẹn tái khám:</b> {detail.data.care_instruction.follow_up}</div>
+                              )}
+                              {detail.data.care_instruction.warning_signs && (
+                                <div><b>Dấu hiệu cần tái khám ngay:</b> {detail.data.care_instruction.warning_signs}</div>
+                              )}
+                            </Alert>
+                          )}
+                        </Box>
+
+                        {/* Invoice Summary */}
+                        {detail.data.invoice && (
+                          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 1 }}>
+                            <Typography variant="body2" color="text.secondary">
+                              Chi phí khám & CLS: <b>{Number(detail.data.invoice.total).toLocaleString('vi-VN')} ₫</b>
+                            </Typography>
+                            <StateBadge value={detail.data.invoice.status} />
+                          </Box>
+                        )}
+                      </Stack>
+                    </Box>
+                  )}
+                </Stack>
+              </CardContent>
+            </Card>
+          )
+        })}
       </Stack>
     </Stack>
   )

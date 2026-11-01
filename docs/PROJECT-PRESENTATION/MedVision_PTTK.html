@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Báo Cáo Phân Tích & Thiết Kế Hệ Thống MedVision AI</title>
+<style>
+  @page {
+    size: A4;
+    margin: 20mm 15mm 20mm 15mm;
+    @bottom-right {
+      content: counter(page);
+    }
+  }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #1F2937;
+    line-height: 1.6;
+    font-size: 11pt;
+    background: #FFFFFF;
+  }
+  h1 {
+    color: #0F2942;
+    border-bottom: 3px solid #123B5D;
+    padding-bottom: 8px;
+    font-size: 20pt;
+    margin-top: 24px;
+    page-break-after: avoid;
+  }
+  h2 {
+    color: #123B5D;
+    border-left: 5px solid #123B5D;
+    padding-left: 10px;
+    font-size: 15pt;
+    margin-top: 28px;
+    margin-bottom: 12px;
+    page-break-after: avoid;
+  }
+  h3 {
+    color: #1E3A8A;
+    font-size: 12pt;
+    margin-top: 18px;
+    page-break-after: avoid;
+  }
+  h4 {
+    color: #0284C7;
+    font-size: 11pt;
+    margin-top: 14px;
+    page-break-after: avoid;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0;
+    font-size: 10pt;
+    page-break-inside: avoid;
+  }
+  th, td {
+    border: 1px solid #CBD5E1;
+    padding: 8px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background-color: #123B5D;
+    color: #FFFFFF;
+    font-weight: 600;
+  }
+  tr:nth-child(even) {
+    background-color: #F8FAFC;
+  }
+  pre, code {
+    font-family: 'Consolas', 'Courier New', monospace;
+    background-color: #F1F5F9;
+    font-size: 9.5pt;
+  }
+  pre {
+    padding: 12px;
+    border-radius: 6px;
+    border: 1px solid #E2E8F0;
+    overflow-x: auto;
+    page-break-inside: avoid;
+    line-height: 1.4;
+  }
+  blockquote {
+    border-left: 4px solid #0284C7;
+    background: #DEF0FA;
+    padding: 8px 16px;
+    margin: 12px 0;
+    color: #0F2942;
+  }
+  hr {
+    border: none;
+    border-top: 1px solid #E2E8F0;
+    margin: 20px 0;
+  }
+</style>
+</head>
+<body>
+<h1 id="tai-lieu-phan-tich-va-thiet-ke-he-thong-pttk">TÀI LIỆU PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG (PTTK)</h1>
+<h2 id="nen-tang-benh-vien-so-ho-tro-chan-oan-hinh-anh-y-khoa-thong-minh-medvision-ai-platform">NỀN TẢNG BỆNH VIỆN SỐ &amp; HỖ TRỢ CHẨN ĐOÁN HÌNH ẢNH Y KHOA THÔNG MINH (MEDVISION AI PLATFORM)</h2>
+<p><em>Mô hình kiến trúc Y tế số hiện đại: Patient -&gt; Encounter -&gt; Care Workflow</em></p>
+<hr />
+<h3 id="muc-luc">MỤC LỤC</h3>
+<ol>
+<li><a href="#chuong-1-gioi-thieu--tong-quan-he-thong">Chương 1: Giới Thiệu &amp; Tổng Quan Hệ Thống</a></li>
+<li><a href="#chuong-2-phan-tich-actor--10-role-nghiep-vu">Chương 2: Phân Tích Actor &amp; 10 Role Nghiệp Vụ</a></li>
+<li><a href="#chuong-3-phan-tich-chuc-nang--danh-muc-20-use-cases">Chương 3: Phân Tích Chức Năng &amp; Danh Mục 20 Use Cases</a></li>
+<li><a href="#chuong-4-mo-hinh-hoa-quy-trinh-nghiep-vu-activity-diagrams">Chương 4: Mô Hình Hóa Quy Trình Nghiệp Vụ (Activity Diagrams)</a></li>
+<li><a href="#chuong-5-mo-hinh-tuong-tac-he-thong-sequence-diagrams">Chương 5: Mô Hình Tương Tác Hệ Thống (Sequence Diagrams)</a></li>
+<li><a href="#chuong-6-thiet-ke-kien-truc-he-thong--phan-tang-ai">Chương 6: Thiết Kế Kiến Trúc Hệ Thống &amp; Phân Tầng AI</a></li>
+<li><a href="#chuong-7-thiet-ke-co-so-du-lieu-database-erd--schema">Chương 7: Thiết Kế Cơ Sở Dữ Liệu (Database ERD &amp; Schema)</a></li>
+<li><a href="#chuong-8-thiet-ke-giao-dien-nguoi-dung--do-luong-wcag-aaa">Chương 8: Thiết Kế Giao Diện Người Dùng &amp; Đo Lường WCAG AAA</a></li>
+<li><a href="#chuong-9-thiet-ke-bao-mat-rbac--co-che-audit-log">Chương 9: Thiết Kế Bảo Mật, RBAC &amp; Cơ Chế Audit Log</a></li>
+<li><a href="#chuong-10-ket-luan--lo-trinh-phat-trien-mo-rong">Chương 10: Kết Luận &amp; Lộ Trình Phát Triển Mở Rộng</a></li>
+</ol>
+<hr />
+<h2 id="chuong-1-gioi-thieu-tong-quan-he-thong">CHƯƠNG 1: GIỚI THIỆU &amp; TỔNG QUAN HỆ THỐNG</h2>
+<h3 id="11-at-van-e">1.1. Đặt Vấn Đề</h3>
+<p>Trong bối cảnh chuyển đổi số y tế quốc gia và sự quá tải tại các cơ sở y tế tuyến đầu, việc ứng dụng công nghệ thông tin nhằm tối ưu hóa quy trình khám chữa bệnh là yêu cầu cấp thiết. Các hệ thống thông tin bệnh viện (HIS) truyền thống thường gặp phải các hạn chế:
+- Quy trình rời rạc, thiếu tính liên kết chặt chẽ giữa các phòng ban (Tiếp đón, Bác sĩ, Cận lâm sàng, Thu ngân, Dược).
+- Quản lý dữ liệu phân tán, chưa tập trung theo mô hình hướng bệnh nhân (Patient-Centric).
+- Thiếu công cụ thông minh hỗ trợ bác sĩ phát hiện nhanh các tổn thương nguy hiểm trên ảnh chụp X-quang, dẫn đến nguy cơ bỏ sót tổn thương khi áp lực ca chụp lớn.
+- Khó khăn trong việc kiểm soát dòng tiền, chống thất thoát viện phí và kiểm soát việc cấp phát thuốc khi chưa thanh toán.</p>
+<h3 id="12-muc-tieu-du-an-medvision-ai">1.2. Mục Tiêu Dự Án MedVision AI</h3>
+<p>MedVision AI được nghiên cứu và xây dựng nhằm giải quyết triệt để các tồn tại trên thông qua:
+1. <strong>Chuẩn hóa quy trình nghiệp vụ Hospital Workflow V2:</strong> Chuyển đổi toàn diện từ mô hình quản lý ca chụp đơn lẻ sang mô hình luồng khám bệnh viện khép kín: <strong>Patient (Bệnh nhân) -&gt; Encounter (Lượt khám) -&gt; Care Workflow (Quy trình chăm sóc đa chuyên khoa)</strong>.
+2. <strong>Tích hợp Trí tuệ Nhân tạo Đa phân tầng:</strong>
+   - <strong>AI Computer Vision Service:</strong> Mạng nơ-ron tích chập sâu DenseNet121 (TorchXRayVision) huấn luyện trên CheXNet/VinDr-CXR nhận diện 14 chỉ dấu bệnh lý lồng ngực và sinh bản đồ nhiệt Grad-CAM Heatmap.
+   - <strong>Hermes Clinical Service:</strong> Microservice chuyên biệt hỗ trợ lý luận lâm sàng, đối chiếu triệu chứng và đề xuất xét nghiệm bổ sung.
+3. <strong>An toàn Y tế &amp; Đạo đức AI (Clinical Safety):</strong> Tách bạch hoàn toàn giữa suy luận AI và phán quyết y khoa. Kết quả AI chỉ mang tính tham khảo sơ bộ; Bác sĩ chuyên khoa luôn là người chịu trách nhiệm lâm sàng cao nhất, thẩm định (Doctor Review) và ký số phát hành báo cáo.
+4. <strong>Phân quyền chặt chẽ &amp; Kiểm toán bất biến:</strong> Triển khai mô hình RBAC 10 roles với quyền hạn chi tiết và nhật ký kiểm toán (Audit Trail) ghi vết biến động dữ liệu tại tầng ứng dụng.</p>
+<h3 id="13-tieu-chuan-ap-dung">1.3. Tiêu Chuẩn Áp Dụng</h3>
+<ul>
+<li>Tiêu chuẩn ảnh y khoa số: <strong>DICOM (Digital Imaging and Communications in Medicine)</strong> chuẩn hóa đọc Metadata qua giao thức upload HTTP Multipart.</li>
+<li>Tiêu chuẩn tương tác dữ liệu y tế: Mô hình cấu trúc CSDL sẵn sàng mở rộng liên thông <strong>HL7 FHIR R4</strong> (Patient, Encounter, Observation, DiagnosticReport).</li>
+<li>Tiêu chuẩn tiếp cận người dùng: <strong>WCAG AAA Contrast Ratio</strong> đạt <strong>9.92:1</strong> trên nền <code>#DEF0FA</code> và <strong>11.60:1</strong> trên nền <code>#FFFFFF</code> (vượt ngưỡng quy định 7.0:1).</li>
+</ul>
+<hr />
+<h2 id="chuong-2-phan-tich-actor-10-role-nghiep-vu">CHƯƠNG 2: PHÂN TÍCH ACTOR &amp; 10 ROLE NGHIỆP VỤ</h2>
+<h3 id="21-danh-muc-10-roles-thuc-te-trong-he-thong">2.1. Danh Mục 10 Roles Thực Tế Trong Hệ Thống</h3>
+<p>Khác với các hệ thống đơn giản gộp chung quyền hạn, MedVision AI định nghĩa chính xác <strong>10 Roles</strong> trong tầng phân quyền backend (<code>ROLE_GRANTS</code>) và cung cấp <strong>9 Workspaces chuyên trách</strong> trên frontend:</p>
+<ol>
+<li><strong>PATIENT (Bệnh nhân):</strong></li>
+<li><em>Workspace:</em> Cổng thông tin Bệnh nhân (<code>/patient/*</code> hoặc <code>/portal</code>).</li>
+<li><em>Quyền hạn:</em> <code>studies.read-own</code>, <code>reports.read-own</code>, <code>encounters.read-own</code>, <code>notifications.read-own</code>.</li>
+<li>
+<p><em>Ràng buộc:</em> Cách ly dữ liệu tuyệt đối (Tenant/Patient Data Isolation), không thể xem dữ liệu bệnh nhân khác.</p>
+</li>
+<li>
+<p><strong>RECEPTIONIST (Nhân viên Tiếp đón):</strong></p>
+</li>
+<li><em>Workspace:</em> Quầy Tiếp đón (<code>/reception/*</code>).</li>
+<li><em>Quyền hạn:</em> <code>patients.read/write</code>, <code>encounters.read/write</code>, <code>queues.read/write</code>.</li>
+<li>
+<p><em>Nhiệm vụ:</em> Đăng ký thông tin hành chính người bệnh, cấp số thứ tự, khởi tạo lượt khám (Encounter), phân bổ phòng khám chuyên khoa.</p>
+</li>
+<li>
+<p><strong>STAFF (Cán bộ Nhân viên Chung - Backward-Compatibility Role):</strong></p>
+</li>
+<li><em>Workspace:</em> Chia sẻ với Tiếp đón (<code>/reception/*</code>) và các route quản lý ảnh cũ (<code>/staff/*</code>).</li>
+<li><em>Quyền hạn:</em> Kế thừa quyền tiếp đón và điều phối: <code>patients.read/write</code>, <code>encounters.read/write</code>, <code>queues.read/write</code>, <code>studies.read/write</code>, <code>clinical.read/write</code>, <code>images.read/write</code>, <code>jobs.write</code>.</li>
+<li>
+<p><em>Đặc điểm:</em> Đóng vai trò tương thích ngược phục vụ nhân viên hành chính chung không chuyên biệt, không có workspace thứ 10 độc lập.</p>
+</li>
+<li>
+<p><strong>DOCTOR (Bác sĩ Chuyên khoa / Lâm sàng):</strong></p>
+</li>
+<li><em>Workspace:</em> Bàn khám Bác sĩ (<code>/doctor/*</code>).</li>
+<li><em>Quyền hạn:</em> <code>patients.read</code>, <code>encounters.read</code>, <code>consultations.write</code>, <code>orders.read/write</code>, <code>results.read</code>, <code>queues.read/write</code>, <code>studies.read</code>, <code>images.read</code>, <code>clinical.read</code>, <code>reviews.write</code>, <code>reports.write/sign/release</code>, <code>jobs.write</code>.</li>
+<li>
+<p><em>Nhiệm vụ:</em> Khám bệnh, nhập sinh hiệu, chỉ định cận lâm sàng, xem Grad-CAM, thực hiện Doctor Review ký duyệt báo cáo, kê đơn thuốc và chỉ định nhập viện.</p>
+</li>
+<li>
+<p><strong>LAB_STAFF (Kỹ thuật viên Xét nghiệm):</strong></p>
+</li>
+<li><em>Workspace:</em> Phòng Xét nghiệm (<code>/lab/*</code>).</li>
+<li><em>Quyền hạn:</em> <code>patients.read</code>, <code>encounters.read</code>, <code>orders.read</code>, <code>results.write</code>, <code>queues.read/write</code>.</li>
+<li>
+<p><em>Nhiệm vụ:</em> Tiếp nhận mẫu bệnh phẩm, cập nhật trạng thái lấy mẫu (COLLECTED), nhập chỉ số xét nghiệm, gắn cờ cảnh báo bất thường.</p>
+</li>
+<li>
+<p><strong>IMAGING_STAFF (Kỹ thuật viên Chẩn đoán Hình ảnh):</strong></p>
+</li>
+<li><em>Workspace:</em> Phòng Chẩn đoán hình ảnh (<code>/imaging/*</code>).</li>
+<li><em>Quyền hạn:</em> <code>patients.read</code>, <code>encounters.read</code>, <code>orders.read</code>, <code>results.write</code>, <code>queues.read/write</code>, <code>studies.read/write</code>, <code>images.read/write</code>, <code>jobs.write</code>.</li>
+<li>
+<p><em>Nhiệm vụ:</em> Tiếp nhận lượt chụp X-quang, tải tệp ảnh DICOM (.dcm), kích hoạt Celery AI Worker, kiểm tra trực quan ảnh nhiệt Grad-CAM.</p>
+</li>
+<li>
+<p><strong>CASHIER (Thu ngân / Kế toán Viện phí):</strong></p>
+</li>
+<li><em>Workspace:</em> Quầy Thu ngân &amp; Viện phí (<code>/cashier/queue</code>).</li>
+<li><em>Quyền hạn:</em> <code>encounters.read</code>, <code>billing.read/write</code>, <code>queues.read/write</code>.</li>
+<li>
+<p><em>Nhiệm vụ:</em> Tổng hợp bảng kê chi phí, phát hành hóa đơn tài chính, thu tiền chuyển trạng thái PAID.</p>
+</li>
+<li>
+<p><strong>PHARMACIST (Dược sĩ Bệnh viện):</strong></p>
+</li>
+<li><em>Workspace:</em> Kho Dược Bệnh viện (<code>/pharmacy/*</code>).</li>
+<li><em>Quyền hạn:</em> <code>encounters.read</code>, <code>pharmacy.read/write</code>.</li>
+<li>
+<p><em>Nhiệm vụ:</em> Tiếp nhận đơn thuốc bác sĩ đã kê, kiểm tra tương tác thuốc, kiểm tra điều kiện đã thanh toán viện phí, thực hiện xuất kho và cấp phát thuốc cho người bệnh.</p>
+</li>
+<li>
+<p><strong>INPATIENT_STAFF (Điều dưỡng / Quản trị Nội trú):</strong></p>
+</li>
+<li><em>Workspace:</em> Quản trị Khoa Nội trú (<code>/inpatient/*</code>).</li>
+<li><em>Quyền hạn:</em> <code>patients.read</code>, <code>encounters.read</code>, <code>queues.read/write</code>, <code>admissions.read/write</code>.</li>
+<li>
+<p><em>Nhiệm vụ:</em> Tiếp nhận bệnh nhân có chỉ định nhập viện, bố trí buồng giường, theo dõi sinh hiệu nội trú hàng ngày, điều chuyển buồng giường, hoàn tất thủ tục xuất viện.</p>
+</li>
+<li>
+<p><strong>ADMIN (Quản trị viên Hệ thống):</strong></p>
+<ul>
+<li><em>Workspace:</em> Quản trị Hệ thống (<code>/admin/*</code>).</li>
+<li><em>Quyền hạn:</em> <code>admin.manage</code>, <code>audit.read</code>, <code>hospital.admin</code>, cùng toàn bộ quyền quản trị danh mục khoa phòng, users và giám sát Celery AI Jobs.</li>
+</ul>
+</li>
+</ol>
+<hr />
+<h2 id="chuong-3-phan-tich-chuc-nang-danh-muc-20-use-cases">CHƯƠNG 3: PHÂN TÍCH CHỨC NĂNG &amp; DANH MỤC 20 USE CASES</h2>
+<p>Toàn bộ hệ thống được chuẩn hóa thành một danh mục <strong>20 Use Cases chính thức (UC-01 đến UC-20)</strong> đồng bộ với CSDL và Sổ tay Kiểm thử:</p>
+<pre><code>                     ┌─────────────────────────────────────────────────────────┐
+                     │                  MEDVISION AI PLATFORM                  │
+                     └─────────────────────────────────────────────────────────┘
+                                                  │
+         ┌──────────────────┬─────────────────────┼─────────────────────┬──────────────────┐
+         │                  │                     │                     │                  │
+         ▼                  ▼                     ▼                     ▼                  ▼
+   [TIẾP ĐÓN]         [LÂM SÀNG]            [CẬN LÂM SÀNG &amp; AI]       [DƯỢC &amp; VIỆN PHÍ]   [NỘI TRÚ]
+   - UC-01 Đăng ký BN - UC-03 Khám sinh hiệu- UC-04 Chỉ định Lab      - UC-10 Lập hóa đơn - UC-12 Chỉ định NV
+   - UC-02 Tạo Lượt   - UC-08 Doctor Review - UC-05 Nhập kết quả Lab  - UC-10 Thu viện phí- UC-13 Gán giường
+     khám Encounter   - UC-09 Kê đơn thuốc  - UC-06 Chụp X-quang DICOM- UC-11 Cấp phát    - UC-14 Sinh hiệu NT
+   - UC-01 Cấp STT    - UC-12 Chỉ định NV   - UC-07 Chạy AI &amp; Grad-CAM  thuốc an toàn     - UC-15 Chuyển giường
+                                                                                          - UC-16 Xuất viện
+</code></pre>
+<h3 id="ac-ta-10-use-case-cot-loi">Đặc Tả 10 Use Case Cốt Lõi:</h3>
+<ul>
+<li><strong>UC-01 (Đăng ký BN &amp; Cấp STT):</strong> Tiếp đón nhập thông tin hành chính, hệ thống kiểm tra trùng lặp CCCD/BHYT, sinh mã <code>PatientID</code> và phát hành STT theo phòng khám chuyên khoa.</li>
+<li><strong>UC-02 (Khởi tạo Encounter):</strong> Tạo lượt khám với trạng thái <code>IN_PROGRESS</code>, liên kết bệnh nhân với phòng khám và bác sĩ phụ trách.</li>
+<li><strong>UC-03 (Khám bệnh &amp; Sinh hiệu):</strong> Bác sĩ nhập huyết áp, nhịp tim, thân nhiệt, SpO2, chiều cao, cân nặng; hệ thống tự tính BMI và cảnh báo nếu có bất thường.</li>
+<li><strong>UC-04 &amp; UC-05 (Chỉ định &amp; Trả kết quả Lab):</strong> Bác sĩ ra chỉ định gói xét nghiệm; KTV lấy mẫu (<code>COLLECTED</code>), nhập kết quả số học (<code>COMPLETED</code>), gắn cờ <code>HIGH</code>/<code>LOW</code>.</li>
+<li><strong>UC-06 &amp; UC-07 (Chụp X-quang &amp; Chạy AI):</strong> KTV tải tệp DICOM <code>.dcm</code>, đọc thẻ Metadata; Celery Worker gọi mô hình DenseNet121 phân tích 14 chỉ dấu lồng ngực và sinh bản đồ nhiệt Grad-CAM.</li>
+<li><strong>UC-08 (Doctor Review &amp; Ký Duyệt Báo Cáo):</strong> Bác sĩ quan sát ảnh gốc và lớp phủ Grad-CAM, chọn <code>ACCEPTED</code>/<code>MODIFIED</code>/<code>REJECTED</code>, nhập kết luận lâm sàng và ký số phát hành báo cáo có giá trị pháp lý.</li>
+<li><strong>UC-09 &amp; UC-10 (Kê Đơn &amp; Viện Phí):</strong> Bác sĩ kê đơn thuốc điện tử (<code>PRESCRIBED</code>); Thu ngân tổng hợp chi phí thành hóa đơn (<code>PENDING</code>) và thu tiền chuyển sang <code>PAID</code>.</li>
+<li><strong>UC-11 (Cấp Phát Thuốc An Toàn):</strong> Dược sĩ kiểm tra đơn thuốc; <strong>nếu hóa đơn chưa thanh toán, nút cấp thuốc bị khóa hoàn toàn</strong>; chỉ cấp phát thuốc và trừ kho khi hóa đơn <code>PAID</code>.</li>
+<li><strong>UC-12 &amp; UC-13 (Chỉ định Nhập viện &amp; Cấp Giường):</strong> Bác sĩ chuyển Encounter sang <code>ADMITTED</code>; Điều dưỡng khoa nội trú tra cứu sơ đồ giường và gán bệnh nhân vào giường trống (<code>OCCUPIED</code>).</li>
+<li><strong>UC-18 &amp; UC-19 (Quản Trị RBAC &amp; Audit Log):</strong> Admin quản trị tài khoản, cấu hình ma trận quyền RBAC, giám sát tác vụ Celery Worker và thanh tra nhật ký kiểm toán bất biến.</li>
+</ul>
+<hr />
+<h2 id="chuong-4-mo-hinh-hoa-quy-trinh-nghiep-vu-activity-diagrams">CHƯƠNG 4: MÔ HÌNH HÓA QUY TRÌNH NGHIỆP VỤ (ACTIVITY DIAGRAMS)</h2>
+<h3 id="41-quy-trinh-kham-ngoai-tru-khep-kin-outpatient-process">4.1. Quy Trình Khám Ngoại Trú Khép Kín (Outpatient Process)</h3>
+<pre><code>(Bắt đầu)
+   │
+   ▼
+[Tiếp Đón] Đăng ký thông tin bệnh nhân &amp; Cấp số thứ tự khám (UC-01, UC-02)
+   │
+   ▼
+[Bác Sĩ] Tiếp nhận bệnh nhân từ hàng đợi &amp; Ghi nhận sinh hiệu (UC-03)
+   │
+   ▼
+[Bác Sĩ] Khám lâm sàng: Có cần thực hiện Cận lâm sàng không?
+   ├───────────────(Có)──────────────┐
+   │                                 │
+   │ (Không)                         ▼
+   │                 [Phòng Xét Nghiệm] Lấy mẫu &amp; Nhập chỉ số (UC-04, UC-05)
+   │                                 │
+   │                 [Phòng CĐHA] Chụp X-quang DICOM &amp; Chạy AI (UC-06, UC-07)
+   │                                 │
+   │                 [Bác Sĩ] Doctor Review: Thẩm định &amp; Ký báo cáo (UC-08)
+   │                                 │
+   ├─────────────────────────────────┘
+   ▼
+[Bác Sĩ] Kết luận chẩn đoán: Bệnh nhân có cần Nhập Viện không?
+   ├───────────────(Có)──────────────► [Chuyển Quy Trình Nội Trú UC-12..16]
+   │
+   │ (Không: Điều trị ngoại trú)
+   ▼
+[Bác Sĩ] Kê đơn thuốc điện tử (UC-09)
+   │
+   ▼
+[Thu Ngân] Xuất hóa đơn viện phí &amp; Thu tiền -&gt; Trạng thái PAID (UC-10)
+   │
+   ▼
+[Kho Dược] Dược sĩ kiểm tra hóa đơn PAID &amp; Cấp phát thuốc xuất kho (UC-11)
+   │
+   ▼
+(Kết thúc lượt khám: Encounter COMPLETED)
+</code></pre>
+<h3 id="42-quy-trinh-chan-oan-hinh-anh-ai-inference-imaging-ai-process">4.2. Quy Trình Chẩn Đoán Hình Ảnh &amp; AI Inference (Imaging &amp; AI Process)</h3>
+<pre><code>[Bác Sĩ] Tạo chỉ định chụp X-quang ngực thẳng (PA) (UC-06)
+   │
+   ▼
+[KTV CĐHA] Tiếp nhận bệnh nhân tại phòng X-quang
+   │
+   ▼
+[KTV CĐHA] Thu nhận ảnh X-quang &amp; Tải tệp DICOM (.dcm) lên hệ thống
+   │
+   ▼
+[Hệ thống] Trích xuất DICOM Metadata (SOP UID, Modality=DX, ViewPosition)
+   │
+   ▼
+[KTV CĐHA] Nhấn &quot;Kích hoạt Phân tích AI&quot; (UC-07)
+   │
+   ▼
+[Celery Worker] Gửi ảnh đến AI Vision Service (DenseNet121 Model)
+   │
+   ├─► Dự đoán xác suất 14 chỉ dấu bệnh lý lồng ngực
+   └─► Tính toán ma trận trọng số &amp; Sinh ảnh nhiệt Grad-CAM
+   │
+   ▼
+[Bác Sĩ] Mở ca chụp: Xem ảnh DICOM gốc + Lớp phủ Grad-CAM Heatmap
+   │
+   ▼
+[Bác Sĩ] Thẩm định y khoa độc lập (Doctor Review - UC-08):
+   ├─► Chấp thuận gợi ý AI (ACCEPTED)
+   ├─► Bác bỏ gợi ý AI (REJECTED)
+   └─► Hiệu chỉnh chẩn đoán (MODIFIED)
+   │
+   ▼
+[Bác Sĩ] Ký số điện tử &amp; Phát hành Báo cáo chẩn đoán hình ảnh
+   │
+   ▼
+[Hệ thống] Đồng bộ báo cáo chính thức vào Hồ sơ bệnh án &amp; Cổng bệnh nhân (UC-17)
+</code></pre>
+<hr />
+<h2 id="chuong-5-mo-hinh-tuong-tac-he-thong-sequence-diagrams">CHƯƠNG 5: MÔ HÌNH TƯƠNG TÁC HỆ THỐNG (SEQUENCE DIAGRAMS)</h2>
+<h3 id="51-sequence-quy-trinh-khoi-tao-luot-kham-tiep-nhan-phong-kham">5.1. Sequence: Quy Trình Khởi Tạo Lượt Khám &amp; Tiếp Nhận Phòng Khám</h3>
+<pre><code>Patient             Receptionist                 Backend API               Database           Doctor Worklist
+   │                      │                           │                        │                     │
+   │──1. Đến đăng ký─────►│                           │                        │                     │
+   │                      │──2. POST /patients───────►│                        │                     │
+   │                      │                           │──3. INSERT Patient────►│                     │
+   │                      │                           │◄─4. Patient Created────│                     │
+   │                      │──5. POST /encounters─────►│                        │                     │
+   │                      │   (Assign to Room/Doctor) │──6. INSERT Encounter──►│                     │
+   │                      │                           │    (Status: WAITING)   │                     │
+   │                      │                           │◄─7. Encounter ID───────│                     │
+   │                      │◄─8. In phiếu STT──────────│                        │                     │
+   │◄─9. Nhận phiếu STT───│                           │                        │                     │
+   │                      │                           │                        │──10. Notify Queue──►│
+   │                      │                           │                        │    (BN xuất hiện)   │
+</code></pre>
+<h3 id="52-sequence-chi-inh-cha-xu-ly-ai-doctor-review">5.2. Sequence: Chỉ Định CĐHA, Xử Lý AI &amp; Doctor Review</h3>
+<pre><code>Doctor                Imaging Staff              Backend API             AI Vision Service          Database
+  │                         │                         │                          │                      │
+  │──1. POST /imaging-orders│                         │                          │                      │
+  │   (Modality: DX)───────►│                         │                          │                      │
+  │                         │                         │──2. INSERT Order────────►│                      │
+  │                         │◄─3. Order hiển thị──────│                          │                      │
+  │                         │──4. POST /dicom/upload─►│                          │                      │
+  │                         │   (Tải tệp .dcm)        │──5. Save DICOM &amp; Series─►│                      │
+  │                         │──6. POST /trigger-ai───►│                          │                      │
+  │                         │                         │──7. Celery Task─────────►│                      │
+  │                         │                         │   (DenseNet121 Inference)│                      │
+  │                         │                         │◄─8. Return Probs &amp; CAM───│                      │
+  │                         │                         │──9. INSERT Prediction───►│                      │
+  │◄─10. Hiển thị ảnh &amp; CAM─│                         │                          │                      │
+  │──11. POST /doctor-review                          │                          │                      │
+  │   (Status: ACCEPTED,    │                         │                          │                      │
+  │    Notes, DoctorSign)──►│                         │                          │                      │
+  │                         │                         │──12. UPDATE Order────────│                      │
+  │                         │                         │    (Status: COMPLETED)──►│                      │
+  │◄─13. Báo cáo hoàn tất───│                         │                          │                      │
+</code></pre>
+<hr />
+<h2 id="chuong-6-thiet-ke-kien-truc-he-thong-phan-tang-ai">CHƯƠNG 6: THIẾT KẾ KIẾN TRÚC HỆ THỐNG &amp; PHÂN TẦNG AI</h2>
+<h3 id="61-kien-truc-4-phan-tang-4-tier-architecture">6.1. Kiến Trúc 4 Phân Tầng (4-Tier Architecture)</h3>
+<ol>
+<li><strong>Tầng Giao Diện (Presentation Tier):</strong></li>
+<li>Ứng dụng Single Page Application (SPA) xây dựng bằng React 18, TypeScript và Vite.</li>
+<li>Quản lý trạng thái từ xa và bộ nhớ đệm bằng TanStack Query (React Query v5).</li>
+<li>
+<p>Thiết kế giao diện với Tailwind CSS, Radix UI và Lucide Icons. Phân chia rõ ràng thành 9 workspace độc lập.</p>
+</li>
+<li>
+<p><strong>Tầng Dịch Vụ API &amp; Điều Hướng (API Gateway &amp; Application Tier):</strong></p>
+</li>
+<li>Xây dựng trên nền tảng <strong>FastAPI (Python 3.11+)</strong> hỗ trợ mô hình bất đồng bộ (Asynchronous async/await).</li>
+<li>Kiểm thực dữ liệu đầu vào/đầu ra nghiêm ngặt bằng <strong>Pydantic V2</strong>.</li>
+<li>
+<p>Bộ điều khiển bảo mật JWT Middleware xác thực danh tính và RBAC Dependency kiểm soát thẩm quyền trên từng endpoint.</p>
+</li>
+<li>
+<p><strong>Tầng Xử Lý Tác Vụ Nền &amp; Trí Tuệ Nhân Tạo (Background Worker &amp; AI Tier):</strong></p>
+</li>
+<li><strong>Celery Worker</strong> kết nối qua <strong>Redis Broker</strong> thực hiện các tác vụ nặng: Giải mã ảnh DICOM, gọi mô hình Deep Learning, sinh ảnh nhiệt Grad-CAM, kết xuất hóa đơn PDF.</li>
+<li><strong>AI Vision Service (Thị giác máy tính):</strong> Mạng nơ-ron tích chập sâu DenseNet121 (TorchXRayVision) tối ưu hóa cho bài toán phân loại đa nhãn 14 bệnh lý lồng ngực và sinh Grad-CAM Heatmap.</li>
+<li>
+<p><strong>Hermes Service (Lý luận lâm sàng):</strong> Microservice riêng biệt hỗ trợ bác sĩ phân tích triệu chứng và đề xuất cận lâm sàng bổ sung.</p>
+</li>
+<li>
+<p><strong>Tầng Lưu Trữ &amp; Toàn Vẹn Dữ Liệu (Data Persistence Tier):</strong></p>
+</li>
+<li>Cơ sở dữ liệu quan hệ <strong>PostgreSQL 16</strong>.</li>
+<li>Quản lý ánh xạ đối tượng bằng <strong>SQLAlchemy 2.0 Async ORM</strong>.</li>
+<li>Hệ thống lưu trữ tệp ảnh y khoa cục bộ/mạng được quản lý theo cấu trúc phân cấp UID chuẩn y tế.</li>
+</ol>
+<hr />
+<h2 id="chuong-7-thiet-ke-co-so-du-lieu-database-erd-schema">CHƯƠNG 7: THIẾT KẾ CƠ SỞ DỮ LIỆU (DATABASE ERD &amp; SCHEMA)</h2>
+<h3 id="71-so-o-thuc-the-lien-ket-thuc-te-database-erd">7.1. Sơ Đồ Thực Thể - Liên Kết Thực Tế (Database ERD)</h3>
+<pre><code> [users] 1 ──── N [role_permissions] N ──── 1 [roles]
+    │
+    ├──────────────────────────────────────────────────────┐
+    ▼                                                      ▼
+[patients] 1 ──── N [encounters] 1 ──── N [audit_logs]     │
+                        │                                  │
+    ┌───────────────────┼───────────────────┐              │
+    ▼                   ▼                   ▼              │
+[clinical_obs]    [lab_orders]       [imaging_orders]      │
+                        │                   │              │
+                        ▼                   ▼              │
+                  [lab_results]      [imaging_studies]     │
+                                            │              │
+                                            ├──────────────┤
+                                            ▼              ▼
+                                     [ai_predictions] [doctor_reviews]
+                        │
+    ┌───────────────────┼───────────────────┐
+    ▼                   ▼                   ▼
+[prescriptions]    [invoices]       [inpatient_admissions]
+    │                   │                   │
+    ▼                   ▼                   ▼
+[prescription_items][payments]      [admission_transfers]
+                                            │
+                                            ▼
+                                     [departments / rooms / beds]
+</code></pre>
+<h3 id="72-ac-ta-chi-tiet-cac-bang-du-lieu-cot-loi">7.2. Đặc Tả Chi Tiết Các Bảng Dữ Liệu Cốt Lõi</h3>
+<ol>
+<li><strong>Bảng <code>patients</code>:</strong> Lưu thông tin hành chính (<code>patient_code</code>, <code>full_name</code>, <code>dob</code>, <code>gender</code>, <code>phone_number</code>, <code>id_card_number</code>, <code>insurance_code</code>, <code>address</code>).</li>
+<li><strong>Bảng <code>encounters</code>:</strong> Quản lý lượt khám (<code>patient_id</code>, <code>encounter_type</code>, <code>status</code>, <code>queue_number</code>, <code>department_id</code>, <code>doctor_id</code>, <code>chief_complaint</code>, <code>start_time</code>, <code>end_time</code>).</li>
+<li><strong>Bảng <code>clinical_observations</code>:</strong> Ghi nhận sinh hiệu (<code>blood_pressure</code>, <code>heart_rate</code>, <code>temperature</code>, <code>spo2</code>, <code>height_cm</code>, <code>weight_kg</code>, <code>bmi</code>, <code>notes</code>).</li>
+<li><strong>Bảng <code>imaging_orders</code>, <code>imaging_studies</code>, <code>ai_predictions</code> &amp; <code>doctor_reviews</code>:</strong></li>
+<li><code>ai_predictions</code>: Quản lý suy luận AI (<code>model_version</code>, <code>findings_probabilities</code> dạng JSONB, <code>gradcam_path</code>, <code>execution_time_ms</code>).</li>
+<li><code>doctor_reviews</code>: Quản lý thẩm định bác sĩ (<code>review_status</code>: ACCEPTED/MODIFIED/REJECTED, <code>clinical_comment</code>, <code>final_diagnosis</code>, <code>reviewed_by</code>, <code>signed_at</code>).</li>
+<li><strong>Bảng <code>audit_logs</code>:</strong> Nhật ký kiểm toán an toàn y tế (<code>actor_id</code>, <code>action</code>, <code>resource</code>, <code>resource_id</code>, <code>study_id</code>, <code>request_id</code>, <code>safe_metadata</code> JSONB, <code>created_at</code>).</li>
+</ol>
+<hr />
+<h2 id="chuong-8-thiet-ke-giao-dien-nguoi-dung-o-luong-wcag-aaa">CHƯƠNG 8: THIẾT KẾ GIAO DIỆN NGƯỜI DÙNG &amp; ĐO LƯỜNG WCAG AAA</h2>
+<h3 id="81-ket-qua-o-luong-toan-hoc-o-tuong-phan-wcag-aaa">8.1. Kết Quả Đo Lường Toán Học Độ Tương Phản WCAG AAA</h3>
+<p>Áp dụng công thức tính toán độ sáng tương đối (Relative Luminance $L$) và tỷ lệ tương phản (Contrast Ratio $C$) theo tiêu chuẩn W3C WCAG 2.1:</p>
+<p>$$L = 0.2126 \times R_{sRGB} + 0.7152 \times G_{sRGB} + 0.0722 \times B_{sRGB}$$
+$$C = \frac{L_{\text{lighter}} + 0.05}{L_{\text{darker}} + 0.05}$$</p>
+<ul>
+<li><strong>Màu chữ chính:</strong> <code>#123B5D</code> (Độ sáng $L = \mathbf{0.04050}$)</li>
+<li><strong>Nền thẻ thông tin:</strong> <code>#DEF0FA</code> (Độ sáng $L = \mathbf{0.84752}$) $\implies$ <strong>Tỷ lệ tương phản: 9.92 : 1</strong> (Vượt ngưỡng AAA 7.0:1)</li>
+<li><strong>Nền trắng:</strong> <code>#FFFFFF</code> (Độ sáng $L = \mathbf{1.00000}$) $\implies$ <strong>Tỷ lệ tương phản: 11.60 : 1</strong> (Vượt ngưỡng AAA 7.0:1)</li>
+</ul>
+<h3 id="82-danh-muc-9-workspaces-chuyen-trach">8.2. Danh Mục 9 Workspaces Chuyên Trách</h3>
+<ol>
+<li><strong>Patient Portal (<code>/patient/*</code>):</strong> Tra cứu STT hôm nay, lịch sử khám và ảnh X-quang/báo cáo cá nhân.</li>
+<li><strong>Reception Workspace (<code>/reception/*</code>):</strong> Quản lý hàng đợi sảnh chờ và form tiếp đón bệnh nhân siêu tốc.</li>
+<li><strong>Doctor Workspace (<code>/doctor/*</code>):</strong> Danh sách bệnh nhân chờ, bảng nhập sinh hiệu, danh mục chỉ định và trình duyệt ảnh y khoa chuyên dụng.</li>
+<li><strong>Lab Workspace (<code>/lab/*</code>):</strong> Bảng danh sách mẫu xét nghiệm với cờ cảnh báo bất thường hiển thị rõ ràng.</li>
+<li><strong>Imaging Workspace (<code>/imaging/*</code>):</strong> Tích hợp vùng kéo thả tệp DICOM, bộ công cụ xem ảnh X-quang và nút kích hoạt AI một chạm.</li>
+<li><strong>Billing Workspace (<code>/cashier/queue</code>):</strong> Bảng kê chi phí minh bạch, tự động tính tổng tiền và xuất hóa đơn nhanh.</li>
+<li><strong>Pharmacy Workspace (<code>/pharmacy/*</code>):</strong> Hàng đợi đơn thuốc với cơ chế khóa màu: Đơn chưa thanh toán (Khóa nút), Đơn đã thanh toán (Mở nút cấp phát).</li>
+<li><strong>Inpatient Workspace (<code>/inpatient/*</code>):</strong> Sơ đồ buồng giường trực quan (Bed Grid), phân biệt màu sắc giường trống (Xanh lá) và giường có bệnh nhân (Đỏ).</li>
+<li><strong>Admin Workspace (<code>/admin/*</code>):</strong> Dashboard trung tâm giám sát hạ tầng, tiến trình Celery AI Jobs và tra cứu nhật ký kiểm toán.</li>
+</ol>
+<hr />
+<h2 id="chuong-9-thiet-ke-bao-mat-rbac-co-che-audit-log">CHƯƠNG 9: THIẾT KẾ BẢO MẬT, RBAC &amp; CƠ CHẾ AUDIT LOG</h2>
+<h3 id="91-kien-truc-bao-mat-a-tang-multi-tier-security">9.1. Kiến Trúc Bảo Mật Đa Tầng (Multi-Tier Security)</h3>
+<ol>
+<li><strong>Tầng Xác Thực:</strong> Chuẩn JWT (JSON Web Token) ký SHA-256, thời gian sống ngắn kết hợp Refresh Token an toàn.</li>
+<li><strong>Tầng Phân Quyền RBAC:</strong> Phân quyền theo chức năng tại mức Route và mức Dịch vụ trong FastAPI (<code>require_permission("order:create")</code>).</li>
+<li><strong>Cô Lập Dữ Liệu Bệnh Nhân (Patient Data Isolation):</strong> Mọi truy vấn từ Cổng bệnh nhân đều gán chặt với <code>patient_id</code> từ Token JWT, loại bỏ hoàn toàn lỗ hổng IDOR.</li>
+</ol>
+<h3 id="92-co-che-nhat-ky-kiem-toan-audit-log-trail-bao-ve-pii">9.2. Cơ Chế Nhật Ký Kiểm Toán (Audit Log Trail) &amp; Bảo Vệ PII</h3>
+<ul>
+<li>Bảng <code>audit_logs</code> sử dụng trường <code>safe_metadata</code> được lọc sạch thông tin nhạy cảm (PII), ngăn chặn việc lộ mật khẩu hoặc dữ liệu định danh người bệnh.</li>
+<li><strong>Tính bất biến ở tầng ứng dụng (Application-Level Immutability):</strong> Không có endpoint API nào hỗ trợ <code>PUT</code> hoặc <code>DELETE</code> trên bảng <code>audit_logs</code>. Quản trị viên chỉ có quyền xem (<code>audit.read</code>), đảm bảo tính toàn vẹn pháp lý y khoa.</li>
+</ul>
+<hr />
+<h2 id="chuong-10-ket-luan-lo-trinh-phat-trien-mo-rong">CHƯƠNG 10: KẾT LUẬN &amp; LỘ TRÌNH PHÁT TRIỂN MỞ RỘNG</h2>
+<p>MedVision AI Platform là một giải pháp y tế số toàn diện, kết hợp hài hòa giữa quy trình quản trị bệnh viện hiện đại và công nghệ Trí tuệ Nhân tạo tiên tiến. Hệ thống tuân thủ chặt chẽ các nguyên tắc an toàn lâm sàng, phân định rõ ràng giữa trợ lý AI và bác sĩ chuyên khoa, bảo vệ quyền lợi và sức khỏe của người bệnh.</p>
+<h3 id="lo-trinh-phat-trien-mo-rong-roadmap">Lộ Trình Phát Triển Mở Rộng (Roadmap):</h3>
+<ol>
+<li><strong>ROAD-01:</strong> Kiểm thử tải trọng quy mô lớn (&gt; 1,000 VUs) với công cụ k6/Locust trên cụm Kubernetes.</li>
+<li><strong>ROAD-02:</strong> Tích hợp giao thức phần cứng DICOM C-STORE / C-MOVE qua cổng 104 kết nối máy chụp X-quang thực tế.</li>
+<li><strong>ROAD-03:</strong> Tích hợp cổng thanh toán trực tuyến quốc gia (VNPay, Napas 24/7) và hóa đơn điện tử chuẩn Tổng cục Thuế.</li>
+<li><strong>ROAD-05:</strong> Tích hợp bộ quét tự động tiếp cận toàn diện (<code>axe-core</code>) vào pipeline CI/CD kiểm tra 100% cây DOM.</li>
+<li><strong>ROAD-06:</strong> Nâng cấp chuẩn kết nối liên thông dữ liệu y tế quốc gia theo chuẩn <strong>HL7 FHIR R4</strong>.</li>
+</ol>
+</body>
+</html>

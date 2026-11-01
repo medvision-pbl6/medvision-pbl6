@@ -1,0 +1,104 @@
+{
+  "timestamp": "2026-11-01T08:33:57.769Z",
+  "rolesAudited": [
+    "RECEPTIONIST",
+    "DOCTOR",
+    "LAB_STAFF",
+    "IMAGING_STAFF",
+    "CASHIER",
+    "PHARMACIST",
+    "INPATIENT_STAFF",
+    "PATIENT",
+    "ADMIN",
+    "STAFF"
+  ],
+  "negativeRbacResults": {
+    "receptionistToAdmin": {
+      "allowed": false,
+      "status": 403,
+      "code": "FORBIDDEN"
+    },
+    "doctorToCatalog": {
+      "allowed": false,
+      "status": 403,
+      "code": "FORBIDDEN"
+    },
+    "labStaffToBilling": {
+      "allowed": false,
+      "status": 403,
+      "code": "FORBIDDEN"
+    },
+    "imagingStaffToPharmacy": {
+      "allowed": false,
+      "status": 403,
+      "code": "FORBIDDEN"
+    },
+    "cashierToEncounter": {
+      "allowed": false,
+      "status": 403,
+      "code": "FORBIDDEN"
+    },
+    "pharmacistToAdmissionQueue": {
+      "allowed": false,
+      "status": 403,
+      "code": "FORBIDDEN"
+    },
+    "inpatientStaffToInvoicePay": {
+      "allowed": false,
+      "status": 403,
+      "code": "FORBIDDEN"
+    },
+    "patientIsolation": {
+      "receptionPatients": {
+        "allowed": false,
+        "status": 405
+      },
+      "allEncounters": {
+        "allowed": false,
+        "status": 403
+      },
+      "adminAudit": {
+        "allowed": false,
+        "status": 403
+      },
+      "roomQueue": {
+        "allowed": false,
+        "status": 403
+      }
+    }
+  },
+  "screenshotsCaptured": [
+    "public-homepage-1440px.png",
+    "viewport-360px.png",
+    "viewport-390px.png",
+    "viewport-768px.png",
+    "viewport-1024px.png",
+    "viewport-1920px.png",
+    "reception-dashboard.png",
+    "reception-patients.png",
+    "reception-queue.png",
+    "doctor-dashboard.png",
+    "doctor-queue.png",
+    "doctor-worklist.png",
+    "lab-queue.png",
+    "imaging-queue.png",
+    "imaging-studies.png",
+    "cashier-queue.png",
+    "pharmacy-queue.png",
+    "inpatient-admissions.png",
+    "patient-today.png",
+    "patient-visits.png",
+    "patient-dashboard.png",
+    "patient-reports.png",
+    "patient-studies.png",
+    "admin-dashboard.png",
+    "admin-hospital.png",
+    "admin-users.png",
+    "admin-roles.png",
+    "admin-permissions.png",
+    "admin-audit.png",
+    "admin-ai-jobs.png",
+    "admin-public-content.png"
+  ],
+  "browserExceptions": []
+}
