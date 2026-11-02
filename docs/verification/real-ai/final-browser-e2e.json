@@ -1,24 +1,24 @@
 {
-  "verified_at": "2026-09-26T12:31:10.827Z",
+  "verified_at": "2026-11-01T16:58:50.183Z",
   "patient_id": "c7c435a4-d65d-4583-85ff-9d2bd98d9b8d",
-  "study_id": "66604238-f954-45b7-bfeb-46ded62761f0",
-  "study_code": "S-06B0F487A128",
-  "ai_job_id": "e6b565c6-25ac-460f-828a-b2343fd6131c",
-  "ai_run_id": "6f31cdaf-866e-494f-a74c-e4ae94116a35",
-  "ai_result_id": "d1fb202a-7dc2-4263-83a0-b8b6e6f1aa9f",
-  "report_id": "2806609d-c0f2-470e-943a-44f7cc7e9fb0",
+  "study_id": "f658decb-4f7b-445d-87a1-4eecc321735b",
+  "study_code": "S-2F38CD913D60",
+  "ai_job_id": "43a78234-0bb3-4cf2-8b7a-c28b4902e0d6",
+  "ai_run_id": "f112795f-2548-4962-b706-0136f61376ec",
+  "ai_result_id": "da45f4e8-d50d-4220-b532-6d0f9e882971",
+  "report_id": "d8031c12-f8b0-4f8f-abb9-75c7f1265db3",
   "model_version": "vinbigdata-baseline-epoch8-515c268fc147",
   "checkpoint_sha256": "515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9",
   "provenance": {
     "device": "cpu",
     "provider": "real",
     "timing_ms": {
-      "total": 18824.56859299964,
-      "gradcam": 18157.539751000513,
-      "inference": 569.9512780010991,
-      "preprocess": 96.60726200127101
+      "total": 26267.476548997365,
+      "gradcam": 25530.405414996494,
+      "inference": 668.9725989999715,
+      "preprocess": 67.50679099786794
     },
-    "request_id": "e6b565c6-25ac-460f-828a-b2343fd6131c",
+    "request_id": "43a78234-0bb3-4cf2-8b7a-c28b4902e0d6",
     "ordered_labels": [
       "Aortic enlargement",
       "Atelectasis",
@@ -41,7 +41,7 @@
   },
   "preprocessing_version": "team-inference-760e49d-e71c2fc23f36",
   "threshold_version": "validation-f1-982b44f9fd40",
-  "created_at": "2026-09-26T12:30:10.646605+00:00",
+  "created_at": "2026-11-01T16:57:43.835808+00:00",
   "states": [
     "QUEUED",
     "PROCESSING",
@@ -52,80 +52,80 @@
   "max_original_score_difference": 0,
   "transforms": {
     "initial": {
-      "max_error_css_px": 0.00007361418357307927,
+      "max_error_css_px": 0.000030477841733045352,
       "matrix": [
-        2.5729165077209473,
+        2.5,
         0,
         0,
-        1.7152776718139648,
+        1.6666667461395264,
         0,
-        28.16666603088379
+        37.5
       ]
     },
     "Zoom in": {
-      "max_error_css_px": 0.00004100700052222812,
+      "max_error_css_px": 2.5421149729252077e-13,
       "matrix": [
-        3.0875000953674316,
+        3,
         0,
         0,
-        2.058333396911621,
-        -98.80000305175781,
-        -37.70000076293945
+        2,
+        -96,
+        -26.5
       ]
     },
     "Right": {
-      "max_error_css_px": 0.00004273919160945766,
+      "max_error_css_px": 2.5421149729252077e-13,
       "matrix": [
-        3.0875000953674316,
+        3,
         0,
         0,
-        2.058333396911621,
-        -68.80000305175781,
-        -37.70000076293945
+        2,
+        -66,
+        -26.5
       ]
     },
     "Down": {
-      "max_error_css_px": 0.00004311170793948806,
+      "max_error_css_px": 2.273806142312601e-13,
       "matrix": [
-        3.0875000953674316,
+        3,
         0,
         0,
-        2.058333396911621,
-        -68.80000305175781,
-        -7.700002193450928
+        2,
+        -66,
+        3.5
       ]
     },
     "Invert": {
-      "max_error_css_px": 0.00004311170793948806,
+      "max_error_css_px": 2.273806142312601e-13,
       "matrix": [
-        3.0875000953674316,
+        3,
         0,
         0,
-        2.058333396911621,
-        -68.80000305175781,
-        -7.700002193450928
+        2,
+        -66,
+        3.5
       ]
     },
     "Reset": {
-      "max_error_css_px": 0.00007361418357307927,
+      "max_error_css_px": 0.000030477841733045352,
       "matrix": [
-        2.5729165077209473,
+        2.5,
         0,
         0,
-        1.7152776718139648,
+        1.6666667461395264,
         0,
-        28.16666603088379
+        37.5
       ]
     },
     "window_level": {
-      "max_error_css_px": 0.00007361418357307927,
+      "max_error_css_px": 0.000030477841733045352,
       "matrix": [
-        2.5729165077209473,
+        2.5,
         0,
         0,
-        1.7152776718139648,
+        1.6666667461395264,
         0,
-        28.16666603088379
+        37.5
       ]
     }
   },
@@ -145,7 +145,7 @@
   ],
   "ai_down_original_viewer": "PASS",
   "hermes_mode": "mock",
-  "hermes_real_result_id": "d1fb202a-7dc2-4263-83a0-b8b6e6f1aa9f",
+  "hermes_real_result_id": "da45f4e8-d50d-4220-b532-6d0f9e882971",
   "doctor_actions": [
     "ACCEPT",
     "EDIT",

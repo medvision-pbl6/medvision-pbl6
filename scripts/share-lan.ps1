@@ -76,15 +76,21 @@ if ($OpenFirewall -and -not $LocalOnly) {
 
 $previousCors = $env:CORS_ORIGINS
 $previousApi = $env:VITE_API_BASE_URL
+$previousPublicAppUrl = $env:VITE_PUBLIC_APP_URL
+$previousDocsEnabled = $env:DOCS_ENABLED
 try {
     $env:CORS_ORIGINS = $corsOrigins
     $env:VITE_API_BASE_URL = 'http://' + $shareAddress + ':' + $backendPort
+    $env:VITE_PUBLIC_APP_URL = if ($LocalOnly) { '' } else { 'http://' + $shareAddress + ':' + $frontendPort }
+    $env:DOCS_ENABLED = if ($LocalOnly) { 'true' } else { 'false' }
     Write-Host 'Đang cấu hình MedVision...' -ForegroundColor Cyan
     & docker compose up -d --force-recreate --no-deps backend worker frontend
     if ($LASTEXITCODE -ne 0) { throw "docker compose thất bại với exit code $LASTEXITCODE" }
 } finally {
     $env:CORS_ORIGINS = $previousCors
     $env:VITE_API_BASE_URL = $previousApi
+    $env:VITE_PUBLIC_APP_URL = $previousPublicAppUrl
+    $env:DOCS_ENABLED = $previousDocsEnabled
 }
 
 if (-not $LocalOnly) {
@@ -116,6 +122,8 @@ if ($LocalOnly) {
     Write-Host 'MEDVISION LAN SHARE ĐÃ SẴN SÀNG' -ForegroundColor Green
     Write-Host "Card mạng: $interfaceAlias ($networkCategory)"
     Write-Host "Web: $webUrl" -ForegroundColor Yellow
+    Write-Host "Patient Login: $webUrl/login" -ForegroundColor Yellow
+    Write-Host "Homepage: $webUrl"
     Write-Host "API health: $apiUrl"
     Write-Host 'Mở Web URL trên thiết bị cùng mạng Wi-Fi/LAN.'
     Write-Host 'Mỗi role nên dùng profile hoặc cửa sổ ẩn danh riêng.'

@@ -65,3 +65,6 @@ MVP imaging adds pydicom==3.0.2 for DICOM parsing and metadata validation; no AI
 Viewer browser compatibility: events==3.3.0 supplies the Node-compatible EventEmitter required by Cornerstone → xmlbuilder2. Vite aliases events to events/. Upstream: https://github.com/browserify/events. Existing framework versions remain unchanged.
 
 httpx==0.28.1 is now a runtime dependency for external HTTP adapters (same pinned version previously used by tests). Celery and Redis existing dependencies power durable job consumption.
+
+## UI Motion additions
+- framer-motion ^14.6.0: cung cấp hệ thống hoạt ảnh cuộn trang (scroll reveal với whileInView), hiệu ứng xuất hiện tuần tự (stagger children) và chuyển cảnh hình ảnh (AnimatePresence) cho Landing Page và các thành phần giao diện bệnh viện số theo yêu cầu nâng cấp trải nghiệm người dùng.

@@ -1,0 +1,139 @@
+{
+  "executed_at": "2026-11-01T17:10:17.969Z",
+  "roles_tested": [
+    "ADMIN",
+    "RECEPTIONIST",
+    "STAFF",
+    "LAB_STAFF",
+    "IMAGING_STAFF",
+    "DOCTOR",
+    "CASHIER",
+    "PHARMACIST",
+    "INPATIENT_STAFF",
+    "PATIENT"
+  ],
+  "hermes_verification": {
+    "encounter_linked_study_id": "0ba88bd9-ced0-4742-8ac5-fc43cc192d0c",
+    "encounter_linked_study_code": "S-8D3007DD169E",
+    "encounter_study_hermes_status": "READY_FOR_REVIEW",
+    "standalone_study_id": "e7490a0f-a352-4649-a6b5-fe7204069fb4",
+    "first_run_missing_data": [
+      {
+        "assessment_id": "71234810-bc12-4c6f-9892-2bf9e91b3513",
+        "field_name": "chief_complaint",
+        "reason": "Demonstration workflow requires a chief complaint.",
+        "is_resolved": false,
+        "id": "b9f24322-93e8-43e4-9700-3f039df71b70",
+        "created_at": "2026-11-01T17:10:47.392522+00:00",
+        "updated_at": "2026-11-01T17:10:47.392530+00:00"
+      }
+    ],
+    "second_run_resolved": [
+      {
+        "assessment_id": "71234810-bc12-4c6f-9892-2bf9e91b3513",
+        "field_name": "chief_complaint",
+        "reason": "Demonstration workflow requires a chief complaint.",
+        "is_resolved": true,
+        "id": "b9f24322-93e8-43e4-9700-3f039df71b70",
+        "created_at": "2026-11-01T17:10:47.392522+00:00",
+        "updated_at": "2026-11-01T17:10:47.780638+00:00"
+      }
+    ],
+    "encounter_cds": {
+      "run": {
+        "encounter_id": "4308d085-2a2b-4321-a8fa-e0371dcdebbf",
+        "requested_by": "6b936438-fd8c-40d6-a85e-f9add892795b",
+        "provider": "development-mock",
+        "provider_version": "rules-v1",
+        "status": "COMPLETED",
+        "input_summary": "RESPIRATORY: Ho đờm, sốt 38.5C, đau ngực nhẹ",
+        "limitations": "GỢI Ý PHÁT TRIỂN / DEVELOPMENT MOCK. Không phải xác suất bệnh, không được dùng thay cho đánh giá của bác sĩ.",
+        "id": "d28fdaea-22bd-43df-a896-6d7472a9f46c",
+        "created_at": "2026-11-01T17:10:56.049478+00:00",
+        "updated_at": "2026-11-01T17:10:56.049487+00:00"
+      },
+      "suggestions": [
+        {
+          "run_id": "d28fdaea-22bd-43df-a896-6d7472a9f46c",
+          "condition": "Bệnh lý hô hấp cần phân biệt",
+          "support_level": "UNASSESSED",
+          "supporting_evidence": "Triệu chứng đã nhập: Ho đờm, sốt 38.5C, đau ngực nhẹ",
+          "missing_evidence": "Cần bác sĩ đánh giá bệnh sử, khám và dữ liệu cận lâm sàng phù hợp.",
+          "suggested_tests": "CBC; CXR",
+          "id": "84f9f5e4-d25b-43f7-9aea-13da6200ae61",
+          "created_at": "2026-11-01T17:10:56.053996+00:00",
+          "updated_at": "2026-11-01T17:10:56.054004+00:00"
+        }
+      ]
+    }
+  },
+  "responsive_viewports": [
+    {
+      "width": 360,
+      "height": 800,
+      "scrollWidth": 360,
+      "clientWidth": 360,
+      "noHorizontalOverflow": true
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "noHorizontalOverflow": true
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "scrollWidth": 753,
+      "clientWidth": 753,
+      "noHorizontalOverflow": true
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "scrollWidth": 1009,
+      "clientWidth": 1009,
+      "noHorizontalOverflow": true
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "scrollWidth": 1425,
+      "clientWidth": 1425,
+      "noHorizontalOverflow": true
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "scrollWidth": 1905,
+      "clientWidth": 1905,
+      "noHorizontalOverflow": true
+    }
+  ],
+  "screenshots": [
+    "verification/final-system-completion/EVIDENCE/00-login-light-healthcare.png",
+    "verification/final-system-completion/EVIDENCE/01-admin-dashboard.png",
+    "verification/final-system-completion/EVIDENCE/02-admin-user-editor-10-roles.png",
+    "verification/final-system-completion/EVIDENCE/03-admin-roles-vi.png",
+    "verification/final-system-completion/EVIDENCE/04-admin-permissions-vi.png",
+    "verification/final-system-completion/EVIDENCE/05-admin-hospital-catalog.png",
+    "verification/final-system-completion/EVIDENCE/06-reception-wizard.png",
+    "verification/final-system-completion/EVIDENCE/07-staff-dashboard.png",
+    "verification/final-system-completion/EVIDENCE/08-doctor-queue.png",
+    "verification/final-system-completion/EVIDENCE/09-doctor-encounter-vitals-bmi-cds.png",
+    "verification/final-system-completion/EVIDENCE/10-lab-queue-rich-inputs.png",
+    "verification/final-system-completion/EVIDENCE/11-imaging-queue-linked-study.png",
+    "verification/final-system-completion/EVIDENCE/12-doctor-study-ai-hermes-panel.png",
+    "verification/final-system-completion/EVIDENCE/13-doctor-encounter-results-and-linked-study.png",
+    "verification/final-system-completion/EVIDENCE/14-cashier-billing-no-nan.png",
+    "verification/final-system-completion/EVIDENCE/15-pharmacist-queue.png",
+    "verification/final-system-completion/EVIDENCE/16-inpatient-admissions-queue.png",
+    "verification/final-system-completion/EVIDENCE/17-patient-today.png",
+    "verification/final-system-completion/EVIDENCE/18-patient-visits-expanded-detail.png",
+    "verification/final-system-completion/EVIDENCE/19-patient-released-reports.png",
+    "verification/final-system-completion/EVIDENCE/20-responsive-doctor-390px.png",
+    "verification/final-system-completion/EVIDENCE/20-responsive-doctor-768px.png",
+    "verification/final-system-completion/EVIDENCE/20-responsive-doctor-1920px.png"
+  ]
+}

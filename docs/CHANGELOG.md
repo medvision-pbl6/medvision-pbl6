@@ -1,5 +1,71 @@
 # Changelog
 
+## 2026-10-20 — Post-audit hardening (in progress)
+
+Added server-side diagnostic service-category and destination-room assignment
+checks for start/result/attachment/imaging-study actions. Diagnostic orders now
+reject incompatible destinations and payments must match the full pending
+invoice total. Added a reception-only patient summary endpoint and workspace
+lookup page that show masked CCCD/BHYT only. The related regression evidence
+and incomplete slices are documented in `POST-AUDIT-HARDENING-2026-10.md`.
+
+## 2026-10-20 — Hospital workflow audit
+
+Performed a non-mutating workflow audit using synthetic, isolated backend test
+databases. The report records completed test evidence and identified diagnostic
+scope, duplicate-identity, diagnostic-routing, staff-assignment, and payment
+policy findings. No hospital business logic was changed by this audit.
+
+## 2026-10-20 — Patient QR login and recovery verification
+
+Added a local QR code to the public homepage for the existing patient login
+route. The code appears only when `VITE_PUBLIC_APP_URL` is a valid non-localhost
+HTTP(S) origin, and contains only `<origin>/login`. `share-lan.ps1` now supplies
+that value while LAN sharing is active, clears it in `-LocalOnly` mode, and
+prints the patient-login URL. LAN mode now disables Swagger/ReDoc/OpenAPI while
+leaving them available locally. Added the maintained `qrcode.react==4.2.0`
+dependency to render QR codes entirely in the browser, without an external QR
+service. The reception recovery panel now shows a pending count and request
+timestamp without exposing raw CCCD values. Password recovery tests now cover
+duplicate requests, one-time completion, revoked old refresh sessions,
+temporary-password sign-in, and forced password change.
+
+## 2026-10-19 — Identity matching and password recovery
+
+Reception search responses now expose a masked CCCD projection only, and the
+reception wizard shows the patient code, name, date of birth, and masked CCCD
+for an in-person identity comparison. Added a password-recovery request queue:
+patients submit username/email, CCCD, and date of birth; reception completes
+recovery only after document verification and receives a one-time temporary
+password. Completion revokes active sessions, requires a password change, and
+creates audit events. The public request response is generic and rate-limited
+to avoid account enumeration.
+
+## 2026-10-19 — Public website and dynamic content slice
+
+Added a responsive Clinical Calm public homepage at `/`, a public article detail route,
+and an Admin content workspace. Hospital identity, contact/opening hours, active clinical
+departments, news, and announcements now come from backend data. Draft, published,
+unpublished, archived, expiry, and plain-text/XSS validation rules are enforced by the
+backend. Public projections omit author/account identifiers and all clinical data.
+
+Added the independent `public_content` backend module and migration
+`0011_public_content`. Admin mutations require `hospital.admin` and create audit records;
+public reads require no session and return only published, non-expired content. Added
+`rfc8785==0.1.4` to backend requirements because existing Case canonicalization imports it
+and the Hermes handoff already pins this exact version; this restores reproducible runtime
+and mypy checks without changing Hermes internals.
+
+Verification: Compose build and startup PASS; Alembic at `0011_public_content`; all 32
+backend tests PASS; Ruff and mypy (91 sources) PASS; frontend typecheck and production
+build PASS; frontend, public API, health and Swagger return HTTP 200. Windows browser
+automation could not initialize because its sandbox helper failed, so automated viewport
+screenshots remain pending. The existing large Vite chunk and Starlette TestClient
+deprecation warnings remain nonblocking. `npm audit --omit=dev` currently reports two
+HIGH denial-of-service advisories in transitive `brace-expansion` and `source-map-js`;
+locked frontend versions were not changed. The configured lint script cannot run because
+ESLint is not declared in this repository.
+
 ## 2026-09-23 — Real AI integration finalized
 
 Integrated the unchanged team DenseNet121 baseline checkpoint (14 labels) through the separate AI service; independent real AI/mock Hermes providers, immutable model provenance and thresholds, protected real Grad-CAM artifacts, and Cornerstone full-image alignment. Added migration 0005 after 0004; no historical migration/result was rewritten.

@@ -40,7 +40,9 @@ api_router.include_router(reports_router)
 from app.modules.admin.routes import router as admin_router
 from app.modules.hospital.care_routes import router as hospital_care_router
 from app.modules.hospital.routes import router as hospital_router
+from app.modules.public_content.routes import router as public_content_router
 
 api_router.include_router(admin_router)
 api_router.include_router(hospital_router)
 api_router.include_router(hospital_care_router)
+api_router.include_router(public_content_router)

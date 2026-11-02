@@ -6,7 +6,7 @@ import { DashboardPage } from '../../features/dashboard/DashboardPage'
 import { AdminDashboard, UsersPage, AccessPage, AuditPage } from '../../features/admin/AdminPages'
 import { lazy, Suspense } from 'react'
 const ViewerPage = lazy(() => import('../../features/imaging/ViewerPage'))
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { Alert } from '@mui/material'
 import { StatusPage } from '../../pages/StatusPage'
 import { LoginPage } from '../../features/auth/LoginPage'
@@ -21,22 +21,29 @@ import { DoctorEncounterPage } from '../../features/hospital/DoctorEncounterPage
 import { ChangePasswordPage } from '../../features/auth/ChangePasswordPage'
 import { HospitalAdminPage } from '../../features/hospital/HospitalAdminPage'
 import { QueueDisplayPage } from '../../features/hospital/QueueDisplayPage'
+import { PublicHomePage } from '../../features/public/PublicHomePage'
+import { PublicPostPage } from '../../features/public/PublicPostPage'
+import { PublicContentAdminPage } from '../../features/public/PublicContentAdminPage'
+import { ReceptionPatientLookupPage } from '../../features/hospital/ReceptionPatientLookupPage'
 
 export const AppRouter = () => <BrowserRouter><Routes>
   <Route path="/dev/status" element={<StatusPage />} />
   <Route path="/login" element={<LoginPage />} />
   <Route path="/queue-display/:roomId" element={<QueueDisplayPage />} />
-  <Route path="/" element={<Navigate to="/login" replace />} />
+  <Route path="/" element={<PublicHomePage />} />
+  <Route path="/news/:slug" element={<PublicPostPage />} />
   <Route element={<Workspace />}>
     <Route path="/change-password" element={<ChangePasswordPage />} />
     <Route path="/admin/dashboard" element={<AdminDashboard />} />
     <Route path="/admin/hospital" element={<HospitalAdminPage />} />
+    <Route path="/admin/public-content" element={<PublicContentAdminPage />} />
     <Route path="/admin/users" element={<UsersPage />} />
     <Route path="/admin/roles" element={<AccessPage />} />
     <Route path="/admin/permissions" element={<AccessPage permissions />} />
     <Route path="/admin/ai-jobs" element={<AIJobsPage />} />
     <Route path="/admin/audit" element={<AuditPage />} />
     <Route path="/reception/dashboard" element={<ReceptionPage />} />
+    <Route path="/reception/patients" element={<ReceptionPatientLookupPage />} />
     <Route path="/reception/queue" element={<QueuePage />} />
     <Route path="/doctor/queue" element={<QueuePage doctor />} />
     <Route path="/doctor/encounters/:id" element={<DoctorEncounterPage />} />

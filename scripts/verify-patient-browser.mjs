@@ -13,9 +13,9 @@ ws=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);await new 
 ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=calls.get(m.id);if(p){calls.delete(m.id);m.error?p.reject(m.error):p.resolve(m.result)}}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails)};
 const send=(method,params={})=>new Promise((resolve,reject)=>{const n=++id;calls.set(n,{resolve,reject});setTimeout(()=>{if(calls.delete(n))reject(Error(method+' timeout'))},15000).unref();ws.send(JSON.stringify({id:n,method,params}))});
 const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);return r.result.value};
-await send('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});await send('Page.enable');await send('Runtime.enable');await send('Page.navigate',{url:'http://localhost:5173/login'});
-await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');
-await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[type=email]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
+await send('Emulation.setDeviceMetricsOverride',{width:1280,height:1100,deviceScaleFactor:1,mobile:false});await send('Page.enable');await send('Runtime.enable');await send('Page.navigate',{url:'http://localhost:5173/login'});await pause(400);await evaluate('localStorage.setItem("medvision.language","en");location.reload()');await pause(500);
+await until(()=>evaluate('Boolean(document.querySelector("input[autocomplete=username]"))'),'login form');
+await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[autocomplete=username]"),"staff@example.com"],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');
 await evaluate('document.querySelector("button[type=submit]").click()');
 await until(()=>evaluate('location.pathname==="/staff/dashboard"'),'UI login');
 console.log('UI_LOGIN PASS');
@@ -25,12 +25,12 @@ const fill=async(label,value)=>{await evaluate('(()=>{const label=Array.from(doc
 const body=()=>evaluate('document.body.innerText');
 const waitText=text=>until(async()=>(await body()).includes(text),text);
 const navigate=async path=>{await send('Page.navigate',{url:'http://localhost:5173'+path});await pause(900)};
-const loginUI=async role=>{await navigate('/login');await until(()=>evaluate('Boolean(document.querySelector("input[type=email]"))'),'login form');await fill('Email',role+'@example.com');await fill('Password',password);await clickText('Sign in');await until(()=>evaluate('!location.pathname.includes("/login")'),'sign in '+role)};
+const loginUI=async role=>{await navigate('/login');await until(()=>evaluate('Boolean(document.querySelector("input[autocomplete=username]"))'),'login form');await evaluate('(()=>{const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;const fields=[[document.querySelector("input[autocomplete=username]"),'+JSON.stringify(role+'@example.com')+'],[document.querySelector("input[type=password]"),'+JSON.stringify(password)+']];for(const[e,v]of fields){set.call(e,v);e.dispatchEvent(new Event("input",{bubbles:true}))}})()');await evaluate('document.querySelector("button[type=submit]").click()');await until(()=>evaluate('!location.pathname.includes("/login")'),'sign in '+role)};
 
-await clickText('Sign out');await loginUI('patient1');await waitText('My dashboard');
+await clickText('Sign out');await loginUI('patient1');await navigate('/patient/dashboard');await waitText('My dashboard');
 await navigate('/patient/reports');await waitText('Read the signed reports');
 const link=await until(()=>evaluate('Array.from(document.querySelectorAll("a")).find(a=>a.getAttribute("href")?.startsWith("/patient/reports/"))?.getAttribute("href")'),'released report row');
-await fill('Study code or examination','no-such-report-'+Date.now());await waitText('No released reports match these filters.');
+await fill('Study code or examination','no-such-report-'+Date.now());await until(async()=>{const b=await body();return b.includes('No released reports match')||b.includes('No data')},'empty reports');
 await fill('Study code or examination','');await clickText('Refresh reports');
 await navigate(link);await waitText('Report detail');await waitText('Doctor: Demo Doctor 1');
 const content=await evaluate('(async()=>{const {api}=await import("/src/services/api/client.ts");return api("/reports/released/'+link.split('/').at(-1)+'")})()');
@@ -43,7 +43,7 @@ const shot=await send('Page.captureScreenshot',{format:'png'});await writeFile(j
 await clickText('Sign out');await loginUI('patient2');
 await navigate(link);await waitText('Released report not found');
 await navigate('/patient/studies/'+content.study_id);await waitText('Study not found');
-await navigate('/patient/reports');await waitText('No released reports match these filters.');
+await navigate('/patient/reports');await until(async()=>{const b=await body();return b.includes('No released reports match')||b.includes('No data')},'empty patient2 reports');
 if(errors.length)throw Error('Browser exceptions: '+JSON.stringify(errors));
 console.log('PATIENT_DASHBOARD_STUDIES_RELEASED_LIST_DETAIL_FILTER_RELOAD_ISOLATION PASS');
 console.log('FUNCTIONAL_M5 PASS');

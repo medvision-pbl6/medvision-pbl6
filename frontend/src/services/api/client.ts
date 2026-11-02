@@ -1,4 +1,31 @@
-﻿const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+function resolveApiBaseUrl(): string {
+  if (typeof window !== 'undefined') {
+    const { hostname, protocol } = window.location
+    // If browsing on localhost or loopback, always connect to localhost backend
+    // to prevent connection timeouts when a stale or unreachable LAN IP is in env.
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return `${protocol}//${hostname}:8000`
+    }
+    const configured = import.meta.env.VITE_API_BASE_URL?.trim()
+    if (configured) {
+      try {
+        const parsed = new URL(configured)
+        // If user is accessing via a LAN IP or domain, but configured is localhost or a different IP address,
+        // dynamically route to the current host on port 8000 so devices on LAN connect reliably.
+        if (parsed.hostname !== hostname && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || /^(\d{1,3}\.){3}\d{1,3}$/.test(parsed.hostname))) {
+          return `${protocol}//${hostname}:${parsed.port || '8000'}`
+        }
+        return configured
+      } catch {
+        return `${protocol}//${hostname}:8000`
+      }
+    }
+    return `${protocol}//${hostname}:8000`
+  }
+  return import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
+}
+
+const baseUrl = resolveApiBaseUrl()
 const TAB_USER_KEY = 'medvision.tab-user-id'
 const SESSION_NOTICE_KEY = 'medvision.session-notice'
 export const SESSION_ACCOUNT_CHANGED_EVENT = 'medvision:session-account-changed'
@@ -77,6 +104,11 @@ export async function signIn(email: string, password: string): Promise<CurrentUs
   accessToken = data.access_token
   rememberUser(data.user)
   return data.user
+}
+export async function requestPasswordRecovery(identity: string, citizen_id: string, date_of_birth: string): Promise<void> {
+  await api('/auth/password-recovery-requests', {
+    method: 'POST', body: JSON.stringify({ identity, citizen_id, date_of_birth }),
+  })
 }
 export async function signOut(): Promise<void> {
   try { await api('/auth/logout', { method: 'POST' }) } finally { accessToken = null; sessionStorage.removeItem(TAB_USER_KEY) }

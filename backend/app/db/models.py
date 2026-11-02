@@ -10,6 +10,7 @@ from app.modules.ai_results.models import (  # noqa: F401
 from app.modules.audit.models import AuditLog  # noqa: F401
 from app.modules.auth.models import (  # noqa: F401
     AuthSession,
+    PasswordRecoveryRequest,
     Permission,
     Role,
     RolePermission,
@@ -71,5 +72,6 @@ from app.modules.patients.models import (  # noqa: F401
     Medication,
     Patient,
 )
+from app.modules.public_content.models import HospitalProfile, PublicPost  # noqa: F401
 from app.modules.reports.models import Report, ReportVersion  # noqa: F401
 from app.modules.studies.models import Study, StudyEvent  # noqa: F401

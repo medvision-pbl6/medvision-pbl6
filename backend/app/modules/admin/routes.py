@@ -29,7 +29,18 @@ from app.repositories.common import get_row, serialize
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 Admin = Annotated[Actor, Depends(require("admin.manage"))]
-RoleName = Literal["PATIENT", "STAFF", "DOCTOR", "ADMIN"]
+RoleName = Literal[
+    "PATIENT",
+    "RECEPTIONIST",
+    "STAFF",
+    "DOCTOR",
+    "LAB_STAFF",
+    "IMAGING_STAFF",
+    "CASHIER",
+    "PHARMACIST",
+    "INPATIENT_STAFF",
+    "ADMIN",
+]
 
 
 class UserInput(BaseModel):
@@ -37,20 +48,30 @@ class UserInput(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     display_name: str = Field(min_length=1, max_length=150)
     password: str = Field(min_length=12, max_length=128)
-    roles: list[RoleName] = Field(min_length=1, max_length=4)
+    roles: list[RoleName] = Field(min_length=1, max_length=10)
 
     @field_validator("email")
     @classmethod
     def email_valid(cls, value: str) -> str:
         return LoginInput.normalize_email(value)
 
+    @field_validator("roles")
+    @classmethod
+    def deduplicate_roles(cls, value: list[RoleName]) -> list[RoleName]:
+        return list(dict.fromkeys(value))
+
 
 class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     display_name: str = Field(min_length=1, max_length=150)
     is_active: bool
-    roles: list[RoleName] = Field(min_length=1, max_length=4)
+    roles: list[RoleName] = Field(min_length=1, max_length=10)
     password: str | None = Field(default=None, min_length=12, max_length=128)
+
+    @field_validator("roles")
+    @classmethod
+    def deduplicate_roles(cls, value: list[RoleName]) -> list[RoleName]:
+        return list(dict.fromkeys(value))
 
 
 async def set_roles(db: Db, user: User, names: list[str]) -> None:

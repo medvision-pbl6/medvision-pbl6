@@ -45,6 +45,7 @@
                 "roles":  "Vai trò",
                 "permissions":  "Quyền truy cập",
                 "aiJobs":  "AI Jobs",
+                "publicContent":  "Nội dung công khai",
                 "audit":  "Nhật ký hệ thống",
                 "workspace":  "Không gian làm việc {{role}}",
                 "workspaceNavigation":  "Điều hướng không gian làm việc"
@@ -166,6 +167,7 @@
                      "doctorQueue":  "Hàng đợi khám",
                      "queue":  "Hàng đợi",
                      "reception":  "Tiếp đón",
+                     "patientLookup": "Tra cứu người bệnh",
                      "pharmacy":  "Cấp thuốc",
                      "admin":  "Cấu hình bệnh viện",
                      "admission":  "Tiếp nhận nội trú",

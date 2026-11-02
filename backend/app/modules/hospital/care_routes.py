@@ -32,6 +32,7 @@ from app.modules.hospital.models import (
     QueueTicket,
     Room,
     ServiceCatalog,
+    StaffAssignment,
 )
 from app.modules.hospital.routes import accessible_encounter, room_ticket
 from app.modules.hospital.schemas import (
@@ -64,6 +65,27 @@ async def encounter_orders(db: Db, encounter_id: UUID) -> list[DiagnosticOrderIt
     return list(await db.scalars(select(DiagnosticOrderItem).join(
         DiagnosticOrder, DiagnosticOrder.id == DiagnosticOrderItem.order_id)
         .where(DiagnosticOrder.encounter_id == encounter_id)))
+
+
+async def ensure_diagnostic_item_access(db: Db, item: DiagnosticOrderItem, actor: Actor) -> ServiceCatalog:
+    """Check service category and the operator's active destination-room assignment."""
+    service = await get_row(db, ServiceCatalog, item.service_id)
+    if "ADMIN" in actor.roles:
+        return service
+    required_role = {"LAB": "LAB_STAFF", "IMAGING": "IMAGING_STAFF"}.get(service.category)
+    if required_role is None or required_role not in actor.roles:
+        raise DomainError("DIAGNOSTIC_SERVICE_SCOPE_DENIED", "Your role cannot process this diagnostic service", 403)
+    assignments = int(await db.scalar(select(func.count()).select_from(StaffAssignment).where(
+        StaffAssignment.user_id == actor.id, StaffAssignment.is_active)) or 0)
+    if assignments:
+        assignment_id = await db.scalar(select(StaffAssignment.id).where(
+            StaffAssignment.user_id == actor.id,
+            StaffAssignment.room_id == item.destination_room_id,
+            StaffAssignment.is_active,
+        ))
+        if assignment_id is None:
+            raise DomainError("ROOM_NOT_ASSIGNED", "You are not assigned to this diagnostic room", 403)
+    return service
 
 
 async def verify_diagnostic_item(db: Db, item: DiagnosticOrderItem, actor_id: UUID, request: Request | None = None) -> None:
@@ -145,10 +167,18 @@ async def create_order(encounter_id: UUID, payload: OrderInput, request: Request
     items = []
     for requested in payload.items:
         service = await get_row(db, ServiceCatalog, requested.service_id)
+        if not service.is_active:
+            raise DomainError("SERVICE_INACTIVE", "Diagnostic service is inactive", 422)
+        expected_room_type = {"LAB": "LAB", "IMAGING": "IMAGING"}.get(service.category)
+        if expected_room_type is None:
+            raise DomainError("INVALID_DIAGNOSTIC_SERVICE", "Service is not a supported diagnostic category", 422)
         room_id = requested.destination_room_id or service.default_room_id
         if room_id is None:
             raise DomainError("ORDER_DESTINATION_REQUIRED", "Diagnostic service has no destination room", 422)
         room = await get_row(db, Room, room_id)
+        if (not room.is_active or room.room_type != expected_room_type
+                or room.department_id != service.default_department_id):
+            raise DomainError("INVALID_ORDER_DESTINATION", "Destination room is incompatible with the diagnostic service", 422)
         item = DiagnosticOrderItem(order_id=order.id, service_id=service.id,
                                    destination_room_id=room.id, priority=requested.priority,
                                    notes=requested.notes, status="WAITING")
@@ -166,23 +196,39 @@ async def create_order(encounter_id: UUID, payload: OrderInput, request: Request
 @router.get("/diagnostic-orders/queue")
 async def diagnostic_queue(db: Db, actor: Annotated[Actor, Depends(require("orders.read"))],
                            category: str | None = None) -> list[dict[str, Any]]:
-    statement = (select(DiagnosticOrderItem, DiagnosticOrder, Encounter, Patient.full_name, ServiceCatalog)
+    allowed_categories: set[str] | None = None
+    if "ADMIN" not in actor.roles and "DOCTOR" not in actor.roles:
+        allowed_categories = set()
+        if "LAB_STAFF" in actor.roles:
+            allowed_categories.add("LAB")
+        if "IMAGING_STAFF" in actor.roles:
+            allowed_categories.add("IMAGING")
+        if category and category.upper() not in allowed_categories:
+            raise DomainError("DIAGNOSTIC_SERVICE_SCOPE_DENIED", "Your role cannot view this diagnostic queue", 403)
+    statement = (select(DiagnosticOrderItem, DiagnosticOrder, Encounter, Patient.full_name, ServiceCatalog, Study, DiagnosticResult)
         .join(DiagnosticOrder, DiagnosticOrder.id == DiagnosticOrderItem.order_id)
         .join(Encounter, Encounter.id == DiagnosticOrder.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
         .join(ServiceCatalog, ServiceCatalog.id == DiagnosticOrderItem.service_id)
+        .outerjoin(Study, Study.diagnostic_order_item_id == DiagnosticOrderItem.id)
+        .outerjoin(DiagnosticResult, DiagnosticResult.order_item_id == DiagnosticOrderItem.id)
         .where(DiagnosticOrderItem.status.in_(["WAITING", "IN_PROGRESS", "COMPLETED"])))
     if category:
-        statement = statement.where(ServiceCatalog.category == category)
+        statement = statement.where(ServiceCatalog.category == category.upper())
+    elif allowed_categories is not None:
+        statement = statement.where(ServiceCatalog.category.in_(allowed_categories or {"__NONE__"}))
     rows = (await db.execute(statement.order_by(DiagnosticOrderItem.created_at))).all()
     return [{**serialize(item), "order": serialize(order), "encounter_code": encounter.code,
-             "patient_name": patient_name, "service": serialize(service)}
-            for item, order, encounter, patient_name, service in rows]
+             "patient_name": patient_name, "service": serialize(service),
+             "study": serialize(study) if study else None,
+             "result": serialize(result) if result else None}
+            for item, order, encounter, patient_name, service, study, result in rows]
 
 
 @router.post("/diagnostic-items/{item_id}/start")
 async def start_diagnostic(item_id: UUID, request: Request, db: Db, actor: ResultWriter) -> dict[str, Any]:
     item = await get_row(db, DiagnosticOrderItem, item_id, lock=True)
+    await ensure_diagnostic_item_access(db, item, actor)
     if item.status != "WAITING":
         raise DomainError("INVALID_ORDER_STATUS", "Only waiting items can start", 409)
     order = await get_row(db, DiagnosticOrder, item.order_id)
@@ -208,12 +254,12 @@ async def start_diagnostic(item_id: UUID, request: Request, db: Db, actor: Resul
 async def complete_result(item_id: UUID, payload: ResultInput, request: Request,
                           db: Db, actor: ResultWriter) -> dict[str, Any]:
     item = await get_row(db, DiagnosticOrderItem, item_id, lock=True)
+    service = await ensure_diagnostic_item_access(db, item, actor)
     if item.status not in {"WAITING", "IN_PROGRESS"}:
         raise DomainError("INVALID_ORDER_STATUS", "Only active diagnostic items can complete", 409)
     existing = await db.scalar(select(DiagnosticResult).where(DiagnosticResult.order_item_id == item.id))
     if existing:
         raise DomainError("RESULT_ALREADY_EXISTS", "Diagnostic result already exists", 409)
-    service = await get_row(db, ServiceCatalog, item.service_id)
     result = DiagnosticResult(order_item_id=item.id, entered_by=actor.id,
                               unit=payload.unit or service.unit,
                               reference_range=payload.reference_range or service.reference_range,
@@ -237,7 +283,7 @@ async def diagnostic_attachments(item_id: UUID, db: Db, actor: ResultReader) -> 
 async def upload_diagnostic_attachment(item_id: UUID, request: Request, db: Db, actor: ResultWriter,
                                        title: Annotated[str, Query(min_length=1, max_length=255)]) -> dict[str, Any]:
     item = await get_row(db, DiagnosticOrderItem, item_id)
-    service = await get_row(db, ServiceCatalog, item.service_id)
+    service = await ensure_diagnostic_item_access(db, item, actor)
     if service.category != "LAB":
         raise DomainError("ATTACHMENT_NOT_ALLOWED", "Attachments are supported for laboratory results", 422)
     mime = request.headers.get("content-type", "").split(";")[0].lower()
@@ -276,7 +322,7 @@ async def download_diagnostic_attachment(document_id: UUID, db: Db, actor: Resul
 async def create_imaging_study(item_id: UUID, request: Request, db: Db,
                                actor: Annotated[Actor, Depends(require("images.write"))]) -> dict[str, Any]:
     item = await get_row(db, DiagnosticOrderItem, item_id, lock=True)
-    service = await get_row(db, ServiceCatalog, item.service_id)
+    service = await ensure_diagnostic_item_access(db, item, actor)
     if service.category != "IMAGING":
         raise DomainError("NOT_IMAGING_ORDER", "This diagnostic item is not imaging", 422)
     order = await get_row(db, DiagnosticOrder, item.order_id)
@@ -289,6 +335,17 @@ async def create_imaging_study(item_id: UUID, request: Request, db: Db,
                   created_by=actor.id, description=service.name_vi,
                   modality="DX", priority=item.priority, status="DRAFT")
     db.add(study); await db.flush()
+    from app.modules.clinical.models import ClinicalInformation
+    existing_clinical = await db.scalar(select(ClinicalInformation).where(ClinicalInformation.study_id == study.id))
+    chief = (encounter.reason_for_visit or order.reason or "").strip()
+    if existing_clinical is None and chief:
+        db.add(ClinicalInformation(
+            study_id=study.id,
+            chief_complaint=chief,
+            history=encounter.initial_symptoms or "",
+            notes=item.notes or encounter.initial_notes or "",
+            updated_by=actor.id,
+        ))
     db.add(StudyEvent(study_id=study.id, actor_id=actor.id, from_state="", to_state="DRAFT", reason="Created from imaging order"))
     record(db, actor.id, "study.create_from_order", "study", study.id, study.id, request)
     await db.commit()
@@ -365,17 +422,19 @@ async def billing_queue(db: Db, actor: Annotated[Actor, Depends(require("billing
                         "ticket_id": ticket.id, "ticket_status": ticket.status}
         items = list(await db.scalars(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
                                       .order_by(InvoiceItem.created_at)))
+        outstanding = max(Decimal(0), invoice.total - invoice.paid_amount)
         output.append({**serialize(invoice), "encounter_code": encounter.code,
                        "patient_name": name, "location": location,
-                       "items": [serialize(item) for item in items]})
+                       "outstanding_amount": str(outstanding),
+                       "items": [{**serialize(item), "amount": str(item.unit_price * item.quantity)} for item in items]})
     return output
 
 @router.post("/invoices/{invoice_id}/pay")
 async def pay_invoice(invoice_id: UUID, payload: PaymentInput, request: Request,
                       db: Db, actor: Cashier) -> dict[str, Any]:
     invoice = await get_row(db, Invoice, invoice_id, lock=True)
-    if invoice.status != "PENDING" or payload.amount < invoice.total:
-        raise DomainError("INVALID_PAYMENT", "Payment must cover the pending invoice total", 422)
+    if invoice.status != "PENDING" or payload.amount != invoice.total:
+        raise DomainError("INVALID_PAYMENT", "Payment must equal the pending invoice total", 422)
     encounter = await get_row(db, Encounter, invoice.encounter_id, lock=True)
     active_billing_ticket = await db.scalar(select(QueueTicket).where(
         QueueTicket.encounter_id == encounter.id, QueueTicket.queue_kind == "BILLING",
@@ -531,6 +590,8 @@ async def request_admission(encounter_id: UUID, payload: AdmissionInput, request
 async def assign_bed(admission_id: UUID, payload: BedAssignmentInput, request: Request,
                      db: Db, actor: AdmissionWriter) -> dict[str, Any]:
     admission = await get_row(db, Admission, admission_id, lock=True)
+    if admission.status not in {"REQUESTED", "BED_ASSIGNMENT"} or admission.bed_id is not None:
+        raise DomainError("ADMISSION_ALREADY_ASSIGNED", "Admission already has a bed or is not awaiting assignment", 409)
     bed = await get_row(db, Bed, payload.bed_id, lock=True)
     if not bed.is_active or bed.status != "AVAILABLE":
         raise DomainError("BED_UNAVAILABLE", "Selected bed is not available", 409)

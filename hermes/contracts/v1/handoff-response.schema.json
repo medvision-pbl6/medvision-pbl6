@@ -1,0 +1,381 @@
+{
+  "$defs": {
+    "CanonicalCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "blocker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocker"
+        },
+        "canonical_mock_ai_result_sha256": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Canonical Mock Ai Result Sha256",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "CANONICAL_MOCK_AI_RESULT_VALIDATED",
+            "CANONICAL_VALIDATION_UNAVAILABLE",
+            "CANONICAL_VALIDATION_FAILED",
+            "NOT_RUN"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "CanonicalCheck",
+      "type": "object"
+    },
+    "FindingDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "class_id": {
+          "title": "Class Id",
+          "type": "integer"
+        },
+        "decision": {
+          "enum": [
+            "POSITIVE",
+            "NEGATIVE"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "provided": {
+          "title": "Provided",
+          "type": "boolean"
+        },
+        "source": {
+          "const": "IMAGE_MODEL",
+          "title": "Source",
+          "type": "string"
+        },
+        "verified": {
+          "title": "Verified",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "class_id",
+        "name",
+        "decision",
+        "provided",
+        "verified",
+        "source"
+      ],
+      "title": "FindingDecision",
+      "type": "object"
+    },
+    "ImageDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "ai_result_id": {
+          "format": "uuid",
+          "title": "Ai Result Id",
+          "type": "string"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/FindingDecision"
+          },
+          "maxItems": 14,
+          "minItems": 14,
+          "title": "Findings",
+          "type": "array"
+        },
+        "image_id": {
+          "format": "uuid",
+          "title": "Image Id",
+          "type": "string"
+        },
+        "image_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Image Sha256",
+          "type": "string"
+        },
+        "is_mock": {
+          "const": true,
+          "default": true,
+          "title": "Is Mock",
+          "type": "boolean"
+        },
+        "result_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Result Sha256",
+          "type": "string"
+        },
+        "study_id": {
+          "format": "uuid",
+          "title": "Study Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "study_id",
+        "image_id",
+        "ai_result_id",
+        "image_sha256",
+        "result_sha256",
+        "findings"
+      ],
+      "title": "ImageDecision",
+      "type": "object"
+    },
+    "StageState": {
+      "additionalProperties": false,
+      "properties": {
+        "image_ids": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "title": "Image Ids",
+          "type": "array"
+        },
+        "reference": {
+          "title": "Reference",
+          "type": "string"
+        },
+        "reference_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Reference Sha256",
+          "type": "string"
+        },
+        "skill_id": {
+          "title": "Skill Id",
+          "type": "string"
+        },
+        "skill_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Skill Sha256",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "PLANNED",
+            "OFFLINE_NATIVE_TOOL_ROUND_TRIP"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "skill_id",
+        "reference",
+        "skill_sha256",
+        "reference_sha256",
+        "image_ids",
+        "status"
+      ],
+      "title": "StageState",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "blockers": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Blockers",
+      "type": "array"
+    },
+    "canonical_validation": {
+      "$ref": "#/$defs/CanonicalCheck"
+    },
+    "case_hermes_run_completed": {
+      "const": false,
+      "default": false,
+      "title": "Case Hermes Run Completed",
+      "type": "boolean"
+    },
+    "case_v2_version": {
+      "const": "2.0",
+      "default": "2.0",
+      "title": "Case V2 Version",
+      "type": "string"
+    },
+    "catalog_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Catalog Sha256"
+    },
+    "clinical_use_allowed": {
+      "const": false,
+      "default": false,
+      "title": "Clinical Use Allowed",
+      "type": "boolean"
+    },
+    "code": {
+      "title": "Code",
+      "type": "string"
+    },
+    "contract_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "display_marker": {
+      "const": "SYNTHETIC — DEMO ONLY — NOT FOR CLINICAL USE",
+      "default": "SYNTHETIC — DEMO ONLY — NOT FOR CLINICAL USE",
+      "title": "Display Marker",
+      "type": "string"
+    },
+    "evidence_trust_state": {
+      "enum": [
+        "MOCK_EXCLUDED",
+        "UNVERIFIED",
+        "INVALID"
+      ],
+      "title": "Evidence Trust State",
+      "type": "string"
+    },
+    "excluded_skills": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Excluded Skills",
+      "type": "object"
+    },
+    "fake_responses_posts": {
+      "default": 0,
+      "title": "Fake Responses Posts",
+      "type": "integer"
+    },
+    "fixture_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Fixture Sha256"
+    },
+    "images": {
+      "items": {
+        "$ref": "#/$defs/ImageDecision"
+      },
+      "title": "Images",
+      "type": "array"
+    },
+    "immutable_evidence_set_created": {
+      "const": false,
+      "default": false,
+      "title": "Immutable Evidence Set Created",
+      "type": "boolean"
+    },
+    "mode": {
+      "enum": [
+        "SYNTHETIC_DEMO",
+        "PRODUCTION_TRUSTED",
+        "INVALID"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "native_skill_view_calls": {
+      "default": 0,
+      "title": "Native Skill View Calls",
+      "type": "integer"
+    },
+    "plan_sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Plan Sha256"
+    },
+    "section_availability": {
+      "additionalProperties": {
+        "enum": [
+          "PRESENT",
+          "MISSING",
+          "UNKNOWN"
+        ],
+        "type": "string"
+      },
+      "title": "Section Availability",
+      "type": "object"
+    },
+    "selected_skills": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Selected Skills",
+      "type": "array"
+    },
+    "signed_or_released_report_created": {
+      "const": false,
+      "default": false,
+      "title": "Signed Or Released Report Created",
+      "type": "boolean"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StageState"
+      },
+      "title": "Stages",
+      "type": "array"
+    },
+    "status": {
+      "enum": [
+        "SYNTHETIC_PLAN_READY",
+        "OFFLINE_SYNTHETIC_REHEARSAL_COMPLETED",
+        "BLOCKED",
+        "INVALID"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "wire_receipts": {
+      "default": 0,
+      "title": "Wire Receipts",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "mode",
+    "status",
+    "code",
+    "evidence_trust_state",
+    "canonical_validation"
+  ],
+  "title": "HandoffResponse",
+  "type": "object"
+}

@@ -1,0 +1,382 @@
+{
+  "blockers": [
+    "M2_PRODUCTION_CASE_V2_BLOCKED",
+    "SKILL_CONTRACT_VERSION_UNSUPPORTED"
+  ],
+  "canonical_validation": {
+    "blocker": null,
+    "canonical_mock_ai_result_sha256": [
+      "3bd0024dc3ae12240a7b1aabc5e1dbe688fe29776823524cf188931f1d249fe1",
+      "914bd3dfdaf9f87757d792ef8c47fb8a1ebd42c58515ac79365ce4207448e516"
+    ],
+    "status": "CANONICAL_MOCK_AI_RESULT_VALIDATED"
+  },
+  "case_hermes_run_completed": false,
+  "case_v2_version": "2.0",
+  "catalog_sha256": "3ad294e7149bb91db512de13ac44e622ebc4d9f33f577d1c3155d820f3d2ba5c",
+  "clinical_use_allowed": false,
+  "code": "OFFLINE_SYNTHETIC_REHEARSAL",
+  "contract_version": "1.0",
+  "display_marker": "SYNTHETIC — DEMO ONLY — NOT FOR CLINICAL USE",
+  "evidence_trust_state": "MOCK_EXCLUDED",
+  "excluded_skills": {
+    "medvision-aortic-enlargement": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-atelectasis": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-calcification": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-ild": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-infiltration": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-nodule-mass": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-other-lesion": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-pleural-thickening": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-pneumothorax": "NO_POSITIVE_IMAGE_DECISION",
+    "medvision-pulmonary-fibrosis": "NO_POSITIVE_IMAGE_DECISION"
+  },
+  "fake_responses_posts": 14,
+  "fixture_sha256": "3b888331fb277b3396cf77855555f83f305ceab22eb972c3581f36df8fbd6752",
+  "images": [
+    {
+      "ai_result_id": "cb6766d2-f89b-58dd-9b37-14442d3f420b",
+      "findings": [
+        {
+          "class_id": 0,
+          "decision": "NEGATIVE",
+          "name": "Aortic enlargement",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 1,
+          "decision": "NEGATIVE",
+          "name": "Atelectasis",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 2,
+          "decision": "NEGATIVE",
+          "name": "Calcification",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 3,
+          "decision": "POSITIVE",
+          "name": "Cardiomegaly",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 4,
+          "decision": "NEGATIVE",
+          "name": "Consolidation",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 5,
+          "decision": "NEGATIVE",
+          "name": "ILD",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 6,
+          "decision": "NEGATIVE",
+          "name": "Infiltration",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 7,
+          "decision": "NEGATIVE",
+          "name": "Lung Opacity",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 8,
+          "decision": "NEGATIVE",
+          "name": "Nodule/Mass",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 9,
+          "decision": "NEGATIVE",
+          "name": "Other lesion",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 10,
+          "decision": "POSITIVE",
+          "name": "Pleural effusion",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 11,
+          "decision": "NEGATIVE",
+          "name": "Pleural thickening",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 12,
+          "decision": "NEGATIVE",
+          "name": "Pneumothorax",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 13,
+          "decision": "NEGATIVE",
+          "name": "Pulmonary fibrosis",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        }
+      ],
+      "image_id": "60a52e11-5242-5c3e-b4ae-c010c050cb80",
+      "image_sha256": "388e779908f214f039af6f27a25eacf1a91c6e0bf0db4ab18472975d7cb2c5ee",
+      "is_mock": true,
+      "result_sha256": "fd6dea4dbf7a2eeabe2b8d724d372e6fe6e11bf83809661cc3faeb489ae79e3e",
+      "study_id": "540a325a-d196-5bc5-a058-c3c82a4b95bb"
+    },
+    {
+      "ai_result_id": "0c255da6-205d-5a5c-afa6-d389d851200f",
+      "findings": [
+        {
+          "class_id": 0,
+          "decision": "NEGATIVE",
+          "name": "Aortic enlargement",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 1,
+          "decision": "NEGATIVE",
+          "name": "Atelectasis",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 2,
+          "decision": "NEGATIVE",
+          "name": "Calcification",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 3,
+          "decision": "NEGATIVE",
+          "name": "Cardiomegaly",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 4,
+          "decision": "POSITIVE",
+          "name": "Consolidation",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 5,
+          "decision": "NEGATIVE",
+          "name": "ILD",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 6,
+          "decision": "NEGATIVE",
+          "name": "Infiltration",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 7,
+          "decision": "POSITIVE",
+          "name": "Lung Opacity",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 8,
+          "decision": "NEGATIVE",
+          "name": "Nodule/Mass",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 9,
+          "decision": "NEGATIVE",
+          "name": "Other lesion",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 10,
+          "decision": "NEGATIVE",
+          "name": "Pleural effusion",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 11,
+          "decision": "NEGATIVE",
+          "name": "Pleural thickening",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 12,
+          "decision": "NEGATIVE",
+          "name": "Pneumothorax",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        },
+        {
+          "class_id": 13,
+          "decision": "NEGATIVE",
+          "name": "Pulmonary fibrosis",
+          "provided": true,
+          "source": "IMAGE_MODEL",
+          "verified": false
+        }
+      ],
+      "image_id": "00302e6f-0f00-5352-88bd-fc2d5e020668",
+      "image_sha256": "0ea2211d4f2b47f80cb82d1acbcc2b29c15367034057d9556e855a2e83d88244",
+      "is_mock": true,
+      "result_sha256": "5701cf73de4828107905ad167a7e1613e24c2c92577d444cc5b29b79209cc608",
+      "study_id": "4439e45c-96e2-54eb-8775-4d66eef54fb0"
+    }
+  ],
+  "immutable_evidence_set_created": false,
+  "mode": "SYNTHETIC_DEMO",
+  "native_skill_view_calls": 7,
+  "plan_sha256": "4fef3de7a247e35e1c4a765ca3bb751616e94e974b7bf30fbc7ddeb459d61bad",
+  "section_availability": {
+    "clinician_request": "PRESENT",
+    "demographics": "PRESENT",
+    "history": "PRESENT",
+    "laboratory": "PRESENT",
+    "risk_factors": "PRESENT",
+    "symptoms": "PRESENT",
+    "vitals": "PRESENT"
+  },
+  "selected_skills": [
+    "medvision-evidence-fusion",
+    "medvision-cardiomegaly",
+    "medvision-consolidation",
+    "medvision-lung-opacity",
+    "medvision-pleural-effusion",
+    "medvision-safety-check",
+    "medvision-disease-analysis"
+  ],
+  "signed_or_released_report_created": false,
+  "stages": [
+    {
+      "image_ids": [
+        "60a52e11-5242-5c3e-b4ae-c010c050cb80",
+        "00302e6f-0f00-5352-88bd-fc2d5e020668"
+      ],
+      "reference": "references/NO_FINDING_POLICY.md",
+      "reference_sha256": "8f7ef38de42cb9328e93d610e91584413815b6a0be9430a4bd02dd145dae8fb4",
+      "skill_id": "medvision-evidence-fusion",
+      "skill_sha256": "74b10336892a3a1c21b032fa056ce72174758902e1ba49c1c8cf5787fb3b4ef9",
+      "status": "OFFLINE_NATIVE_TOOL_ROUND_TRIP"
+    },
+    {
+      "image_ids": [
+        "60a52e11-5242-5c3e-b4ae-c010c050cb80"
+      ],
+      "reference": "references/references.md",
+      "reference_sha256": "fab13291843c5956a2f6316ad109a2ebb209632cde41c2ab2f66c0e3a3281d65",
+      "skill_id": "medvision-cardiomegaly",
+      "skill_sha256": "0191bcf2360b7809e4175b77c375bec57e9b54967d8ecab9aa0a79caf6c0d62e",
+      "status": "OFFLINE_NATIVE_TOOL_ROUND_TRIP"
+    },
+    {
+      "image_ids": [
+        "00302e6f-0f00-5352-88bd-fc2d5e020668"
+      ],
+      "reference": "references/references.md",
+      "reference_sha256": "f10eae54881076bfd36f7a51674c05dc784ba798ea0fba9742a477fb2b7bf423",
+      "skill_id": "medvision-consolidation",
+      "skill_sha256": "524b04d62e5c9eecbd98fe0271c7c7b3939ebd68f1ff424f1149712d8aab0168",
+      "status": "OFFLINE_NATIVE_TOOL_ROUND_TRIP"
+    },
+    {
+      "image_ids": [
+        "00302e6f-0f00-5352-88bd-fc2d5e020668"
+      ],
+      "reference": "references/references.md",
+      "reference_sha256": "84aec4e0c79215f61e3068618e80f21a7e988e4bdbb8d5ca53574f6359db8b61",
+      "skill_id": "medvision-lung-opacity",
+      "skill_sha256": "d6f70ae26e3865078d050484b966287754e3fc53f3e0583c342abbb5f6a0156d",
+      "status": "OFFLINE_NATIVE_TOOL_ROUND_TRIP"
+    },
+    {
+      "image_ids": [
+        "60a52e11-5242-5c3e-b4ae-c010c050cb80"
+      ],
+      "reference": "references/references.md",
+      "reference_sha256": "7fe10c5139fc131d0ddf50327bf88494bdfee315f99d1046f02bb364237ca940",
+      "skill_id": "medvision-pleural-effusion",
+      "skill_sha256": "1cb9a3f3ab7bd366edbfb81efde1ae82acbb52d50a849ac2896bd61ad774e5c3",
+      "status": "OFFLINE_NATIVE_TOOL_ROUND_TRIP"
+    },
+    {
+      "image_ids": [
+        "60a52e11-5242-5c3e-b4ae-c010c050cb80",
+        "00302e6f-0f00-5352-88bd-fc2d5e020668"
+      ],
+      "reference": "SKILL.md",
+      "reference_sha256": "6f7a7fb6e241f8d5676cb039082f91461d8ca4dd7242d177f84462a529628857",
+      "skill_id": "medvision-safety-check",
+      "skill_sha256": "6f7a7fb6e241f8d5676cb039082f91461d8ca4dd7242d177f84462a529628857",
+      "status": "OFFLINE_NATIVE_TOOL_ROUND_TRIP"
+    },
+    {
+      "image_ids": [
+        "60a52e11-5242-5c3e-b4ae-c010c050cb80",
+        "00302e6f-0f00-5352-88bd-fc2d5e020668"
+      ],
+      "reference": "SKILL.md",
+      "reference_sha256": "2f1063cfc5ada47bae050e1d5c456deb61722fce9367789ba88749bda90f1bb8",
+      "skill_id": "medvision-disease-analysis",
+      "skill_sha256": "2f1063cfc5ada47bae050e1d5c456deb61722fce9367789ba88749bda90f1bb8",
+      "status": "OFFLINE_NATIVE_TOOL_ROUND_TRIP"
+    }
+  ],
+  "status": "OFFLINE_SYNTHETIC_REHEARSAL_COMPLETED",
+  "wire_receipts": 14
+}

@@ -64,11 +64,25 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
     cds = post(client, f"/encounters/{encounter['id']}/decision-support", doctor)
     assert cds["run"]["provider"] == "development-mock"
     assert cds["suggestions"][0]["support_level"] == "UNASSESSED"
+    wrong_destination = client.post(f"/api/v1/encounters/{encounter['id']}/orders", headers=doctor, json={
+        "reason": "Không được điều đến phòng khám", "items": [{"service_id": service["id"], "destination_room_id": clinic_room["id"]}],
+    })
+    assert wrong_destination.status_code == 422
+    assert wrong_destination.json()["error"]["code"] == "INVALID_ORDER_DESTINATION"
     order = post(client, f"/encounters/{encounter['id']}/orders", doctor, {
         "reason": "Đánh giá nhiễm trùng", "items": [{"service_id": service["id"]}],
     })
+    users = client.get("/api/v1/admin/users?q=lab_staff", headers=admin).json()["items"]
+    lab_user = next(row for row in users if row["email"].startswith("lab_staff"))
+    post(client, "/admin/staff-assignments", admin, {
+        "user_id": lab_user["id"], "department_id": laboratory["id"], "room_id": lab_room["id"], "role_context": "LAB",
+    })
     lab_staff = login(client, "lab_staff")
     item = order["items"][0]
+    imaging_staff = login(client, "imaging_staff")
+    cross_access = client.post(f"/api/v1/diagnostic-items/{item['id']}/start", headers=imaging_staff)
+    assert cross_access.status_code == 403
+    assert cross_access.json()["error"]["code"] == "DIAGNOSTIC_SERVICE_SCOPE_DENIED"
     post(client, f"/diagnostic-items/{item['id']}/start", lab_staff)
     attachment = client.post(f"/api/v1/diagnostic-items/{item['id']}/attachments?title=result.pdf", headers={**lab_staff, "Content-Type": "application/pdf"}, content=b"%PDF-1.4 test")
     assert attachment.status_code == 201
@@ -103,6 +117,11 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
 
     cashier = login(client, "cashier")
     invoice = treatment["invoice"]
+    overpayment = client.post(f"/api/v1/invoices/{invoice['id']}/pay", headers=cashier, json={
+        "amount": str(int(invoice["total"]) + 1),
+    })
+    assert overpayment.status_code == 422
+    assert overpayment.json()["error"]["code"] == "INVALID_PAYMENT"
     post(client, f"/invoices/{invoice['id']}/pay", cashier, {"amount": invoice["total"]})
     pharmacist = login(client, "pharmacist")
     queue = client.get("/api/v1/pharmacy/queue", headers=pharmacist)
@@ -210,3 +229,350 @@ def test_priority_patient_ownership_and_admission_branch(client: TestClient) -> 
     assert transferred["bed_id"] == second_bed["id"]
     discharged = post(client, f"/admissions/{admission['id']}/discharge", inpatient_staff)
     assert discharged["status"] == "DISCHARGED"
+
+
+def test_reception_can_view_minimum_necessary_patient_summary(client: TestClient) -> None:
+    receptionist = login(client, "receptionist")
+    created = post(client, "/reception/patients", receptionist, {
+        "full_name": "Synthetic Summary Patient", "date_of_birth": "1992-02-02", "sex": "OTHER",
+        "phone": "0900000002", "citizen_id": "TEST-SUMMARY-0002", "insurance_number": "BHYT-SUMMARY-1234",
+    })["patient"]
+    patients = client.get("/api/v1/patients?q=TEST-SUMMARY-0002", headers=receptionist)
+    assert patients.status_code == 200
+    patient = next(row for row in patients.json()["items"] if row["id"] == created["id"])
+    assert "citizen_id" not in patient
+
+    summary = client.get(f"/api/v1/reception/patients/{patient['id']}/summary", headers=receptionist)
+    assert summary.status_code == 200
+    body = summary.json()
+    assert body["code"] == created["code"]
+    assert body["citizen_id_masked"].endswith("0002")
+    assert body["insurance_number_masked"].endswith("1234")
+    assert "citizen_id" not in body
+    assert "medical_history" not in body
+    assert "medications" not in body
+
+
+    duplicate_cccd = client.post("/api/v1/reception/patients", headers=receptionist, json={
+        "full_name": "Duplicate CCCD Patient", "date_of_birth": "1993-03-03", "sex": "MALE",
+        "phone": "0900000009", "citizen_id": "TEST-SUMMARY-0002",
+    })
+    assert duplicate_cccd.status_code == 409
+    assert duplicate_cccd.json()["error"]["code"] == "DUPLICATE_CITIZEN_ID"
+
+    duplicate_bhyt = client.post("/api/v1/reception/patients", headers=receptionist, json={
+        "full_name": "Duplicate BHYT Patient", "date_of_birth": "1993-03-03", "sex": "MALE",
+        "phone": "0900000010", "insurance_number": "BHYT-SUMMARY-1234",
+    })
+    assert duplicate_bhyt.status_code == 409
+    assert duplicate_bhyt.json()["error"]["code"] == "DUPLICATE_INSURANCE_NUMBER"
+
+
+def test_role_queue_scoping_bed_double_assign_and_admin_all_roles(client: TestClient) -> None:
+    admin = login(client, "admin")
+    floor = post(client, "/admin/floors", admin, {"code": "GUARD-F1", "name": "Tầng bảo vệ", "sort_order": 20})
+    clinic = post(client, "/admin/departments", admin, {
+        "code": "GUARD-CL", "name_vi": "Khoa khám bảo vệ", "name_en": "Guard clinic", "kind": "CLINICAL",
+    })
+    inpatient = post(client, "/admin/departments", admin, {
+        "code": "GUARD-WD", "name_vi": "Khoa nội trú bảo vệ", "name_en": "Guard ward", "kind": "INPATIENT",
+    })
+    imaging_dept = post(client, "/admin/departments", admin, {
+        "code": "GUARD-IM", "name_vi": "Chẩn đoán hình ảnh bảo vệ", "name_en": "Guard imaging", "kind": "DIAGNOSTIC",
+    })
+    clinic_room = post(client, "/admin/rooms", admin, {
+        "department_id": clinic["id"], "floor_id": floor["id"], "code": "PK-G", "name": "Phòng khám G", "room_type": "CONSULTATION",
+    })
+    imaging_room = post(client, "/admin/rooms", admin, {
+        "department_id": imaging_dept["id"], "floor_id": floor["id"], "code": "CD-G", "name": "Phòng XQ G", "room_type": "IMAGING",
+    })
+    ward_room = post(client, "/admin/rooms", admin, {
+        "department_id": inpatient["id"], "floor_id": floor["id"], "code": "NT-G", "name": "Phòng nội trú G", "room_type": "WARD",
+    })
+    auto_service = post(client, "/admin/services", admin, {
+        "code": "XR-GUARD", "name_vi": "X-quang ngực bảo vệ", "name_en": "Guard CXR",
+        "category": "IMAGING", "default_room_id": imaging_room["id"], "price": "150000",
+    })
+    assert auto_service["default_department_id"] == imaging_dept["id"]
+
+    bed_a = post(client, "/admin/beds", admin, {"room_id": ward_room["id"], "code": "G-01"})
+    bed_b = post(client, "/admin/beds", admin, {"room_id": ward_room["id"], "code": "G-02"})
+
+    lab_staff = login(client, "lab_staff")
+    imaging_staff = login(client, "imaging_staff")
+    assert client.get("/api/v1/diagnostic-orders/queue?category=IMAGING", headers=lab_staff).status_code == 403
+    assert client.get("/api/v1/diagnostic-orders/queue?category=LAB", headers=imaging_staff).status_code == 403
+
+    receptionist = login(client, "receptionist")
+    reg = post(client, "/reception/patients", receptionist, {
+        "full_name": "Bệnh Nhân Bảo Vệ", "date_of_birth": "1988-08-08", "sex": "MALE",
+        "citizen_id": "GUARD-CCCD-8888",
+    })
+    patient_id = reg["patient"]["id"]
+    enc = post(client, "/encounters", receptionist, {
+        "patient_id": patient_id, "reason_for_visit": "Đau ngực", "priority": "URGENT",
+    })
+    dup_enc = client.post("/api/v1/encounters", headers=receptionist, json={
+        "patient_id": patient_id, "reason_for_visit": "Bấm nhầm lần 2", "priority": "URGENT",
+    })
+    assert dup_enc.status_code == 409
+    assert dup_enc.json()["error"]["code"] == "ACTIVE_ENCOUNTER_EXISTS"
+
+    post(client, f"/encounters/{enc['id']}/intake", receptionist, {
+        "department_id": clinic["id"], "room_id": clinic_room["id"], "priority": "URGENT",
+    })
+    doctor = login(client, "doctor")
+    called = post(client, f"/queue/rooms/{clinic_room['id']}/call-next", doctor)
+    post(client, f"/queue/tickets/{called['id']}/start", doctor)
+    adm = post(client, f"/encounters/{enc['id']}/admission", doctor, {
+        "department_id": inpatient["id"], "reason": "Theo dõi nội trú",
+    })
+    inpatient_staff = login(client, "inpatient_staff")
+    post(client, f"/admissions/{adm['id']}/assign-bed", inpatient_staff, {"bed_id": bed_a["id"]})
+    double_assign = client.post(
+        f"/api/v1/admissions/{adm['id']}/assign-bed",
+        headers=inpatient_staff,
+        json={"bed_id": bed_b["id"]},
+    )
+    assert double_assign.status_code == 409
+    assert double_assign.json()["error"]["code"] == "ADMISSION_ALREADY_ASSIGNED"
+
+    all_roles_user = client.post("/api/v1/admin/users", headers=admin, json={
+        "email": "hospital-ops-multi@example.com",
+        "display_name": "Hospital Ops Multi Role",
+        "password": "Test-only-password-2026!",
+        "roles": ["RECEPTIONIST", "CASHIER", "PHARMACIST", "INPATIENT_STAFF", "LAB_STAFF", "IMAGING_STAFF"],
+    })
+    assert all_roles_user.status_code == 201, all_roles_user.text
+    assert set(all_roles_user.json()["roles"]) == {
+        "RECEPTIONIST", "CASHIER", "PHARMACIST", "INPATIENT_STAFF", "LAB_STAFF", "IMAGING_STAFF",
+    }
+
+
+def test_phase2_backend_hardening_edge_cases(client: TestClient) -> None:
+    admin = login(client, "admin")
+    receptionist = login(client, "receptionist")
+    doctor = login(client, "doctor")
+    imaging_staff = login(client, "imaging_staff")
+    cashier = login(client, "cashier")
+    inpatient_staff = login(client, "inpatient_staff")
+
+    # 1. Admin RoleName: single role, duplicate role deduplication, and invalid role rejection
+    for role_name in ("RECEPTIONIST", "IMAGING_STAFF", "INPATIENT_STAFF", "PHARMACIST", "ADMIN"):
+        res = client.post("/api/v1/admin/users", headers=admin, json={
+            "email": f"single-{role_name.lower()}@example.com",
+            "display_name": f"Single {role_name}",
+            "password": "Test-only-password-2026!",
+            "roles": [role_name, role_name],
+        })
+        assert res.status_code == 201, res.text
+        assert res.json()["roles"] == [role_name]
+
+    invalid_role = client.post("/api/v1/admin/users", headers=admin, json={
+        "email": "invalid-role@example.com",
+        "display_name": "Invalid Role",
+        "password": "Test-only-password-2026!",
+        "roles": ["SUPER_ROOT"],
+    })
+    assert invalid_role.status_code == 422
+
+    empty_roles = client.post("/api/v1/admin/users", headers=admin, json={
+        "email": "empty-roles@example.com",
+        "display_name": "Empty Roles",
+        "password": "Test-only-password-2026!",
+        "roles": [],
+    })
+    assert empty_roles.status_code == 422
+
+    # 2. Patient Registration & Update: multiple empty CCCD/BHYT allowed, case/space normalized duplicate rejected
+    no_bhyt_1 = post(client, "/reception/patients", receptionist, {
+        "full_name": "Bệnh Nhân Không BHYT 1", "date_of_birth": "1995-01-01", "sex": "FEMALE",
+        "citizen_id": "", "insurance_number": "",
+    })
+    no_bhyt_2 = post(client, "/reception/patients", receptionist, {
+        "full_name": "Bệnh Nhân Không BHYT 2", "date_of_birth": "1996-02-02", "sex": "MALE",
+        "citizen_id": "   ", "insurance_number": "   ",
+    })
+    assert no_bhyt_1["patient"]["id"] != no_bhyt_2["patient"]["id"]
+    assert no_bhyt_1["insurance_policy"] is None
+    assert no_bhyt_2["insurance_policy"] is None
+
+    with_ids = post(client, "/reception/patients", receptionist, {
+        "full_name": "Bệnh Nhân Có CCCD BHYT", "date_of_birth": "1990-05-10", "sex": "FEMALE",
+        "citizen_id": "  079090009999  ", "insurance_number": "  dn479090009999  ",
+    })
+    assert with_ids["patient"]["citizen_id"] == "079090009999"
+    assert with_ids["patient"]["insurance_number"] == "DN479090009999"
+    assert with_ids["insurance_policy"]["policy_number"] == "DN479090009999"
+
+    dup_bhyt_case = client.post("/api/v1/reception/patients", headers=receptionist, json={
+        "full_name": "Trùng BHYT Khác Hoa Thường", "date_of_birth": "1991-01-01", "sex": "MALE",
+        "insurance_number": "DN479090009999",
+    })
+    assert dup_bhyt_case.status_code == 409
+    assert dup_bhyt_case.json()["error"]["code"] == "DUPLICATE_INSURANCE_NUMBER"
+
+    patch_dup = client.patch(f"/api/v1/patients/{no_bhyt_1['patient']['id']}", headers=receptionist, json={
+        "full_name": "Bệnh Nhân Không BHYT 1", "citizen_id": "079090009999", "insurance_number": "",
+    })
+    assert patch_dup.status_code == 409
+    assert patch_dup.json()["error"]["code"] == "DUPLICATE_CITIZEN_ID"
+
+    # 3. Setup rooms/services for Encounter + ClinicalInformation + Cashier + Inpatient checks
+    floor = post(client, "/admin/floors", admin, {"code": "P2-F1", "name": "Tầng P2", "sort_order": 30})
+    clinic = post(client, "/admin/departments", admin, {
+        "code": "P2-CL", "name_vi": "Khoa Nội P2", "name_en": "P2 Clinic", "kind": "CLINICAL",
+    })
+    imaging_dept = post(client, "/admin/departments", admin, {
+        "code": "P2-IM", "name_vi": "Khoa CĐHA P2", "name_en": "P2 Imaging", "kind": "DIAGNOSTIC",
+    })
+    billing_dept = post(client, "/admin/departments", admin, {
+        "code": "P2-BL", "name_vi": "Tài chính P2", "name_en": "P2 Billing", "kind": "ADMIN",
+    })
+    inpatient_dept = post(client, "/admin/departments", admin, {
+        "code": "P2-IP", "name_vi": "Nội trú P2", "name_en": "P2 Inpatient", "kind": "INPATIENT",
+    })
+    clinic_room = post(client, "/admin/rooms", admin, {
+        "department_id": clinic["id"], "floor_id": floor["id"], "code": "P2-PK", "name": "Phòng khám P2", "room_type": "CONSULTATION",
+    })
+    imaging_room = post(client, "/admin/rooms", admin, {
+        "department_id": imaging_dept["id"], "floor_id": floor["id"], "code": "P2-XQ", "name": "Phòng XQ P2", "room_type": "IMAGING",
+    })
+    post(client, "/admin/rooms", admin, {
+        "department_id": billing_dept["id"], "floor_id": floor["id"], "code": "P2-VP", "name": "Viện phí P2", "room_type": "BILLING",
+    })
+    ward_room = post(client, "/admin/rooms", admin, {
+        "department_id": inpatient_dept["id"], "floor_id": floor["id"], "code": "P2-NT", "name": "Buồng bệnh P2", "room_type": "WARD",
+    })
+    bed_1 = post(client, "/admin/beds", admin, {"room_id": ward_room["id"], "code": "P2-B01"})
+    bed_2 = post(client, "/admin/beds", admin, {"room_id": ward_room["id"], "code": "P2-B02"})
+    xr_service = post(client, "/admin/services", admin, {
+        "code": "P2-CXR", "name_vi": "Chụp X-quang ngực P2", "name_en": "P2 CXR",
+        "category": "IMAGING", "default_room_id": imaging_room["id"], "price": "175000.00",
+    })
+
+    # 4. Encounter creation -> intake -> consultation -> imaging study with exact ClinicalInformation linkage
+    enc1 = post(client, "/encounters", receptionist, {
+        "patient_id": with_ids["patient"]["id"],
+        "reason_for_visit": "Ho kéo dài và khó thở khi gắng sức",
+        "initial_symptoms": "Ho khan 10 ngày, tức ngực nhẹ",
+        "initial_notes": "Không sốt",
+        "priority": "ROUTINE",
+    })
+    intake1 = post(client, f"/encounters/{enc1['id']}/intake", receptionist, {
+        "department_id": clinic["id"], "room_id": clinic_room["id"], "priority": "ROUTINE",
+    })
+    assert intake1["encounter"]["status"] == "WAITING_CONSULTATION"
+    assert intake1["ticket"]["status"] == "WAITING"
+
+    called1 = post(client, f"/queue/rooms/{clinic_room['id']}/call-next", doctor)
+    post(client, f"/queue/tickets/{called1['id']}/start", doctor)
+    order1 = post(client, f"/encounters/{enc1['id']}/orders", doctor, {
+        "reason": "Đánh giá nhu mô phổi",
+        "items": [{"service_id": xr_service["id"], "priority": "URGENT", "notes": "Tư thế thẳng PA"}],
+    })
+    item1_id = order1["items"][0]["id"]
+    study1 = post(client, f"/diagnostic-items/{item1_id}/imaging-study", imaging_staff)
+    assert study1["patient_id"] == with_ids["patient"]["id"]
+    assert study1["encounter_id"] == enc1["id"]
+    assert study1["diagnostic_order_item_id"] == item1_id
+
+    study1_clinical = client.get(f"/api/v1/studies/{study1['id']}/clinical", headers=doctor)
+    assert study1_clinical.status_code == 200
+    clinical_info = study1_clinical.json()
+    assert clinical_info["chief_complaint"] == "Ho kéo dài và khó thở khi gắng sức"
+    assert clinical_info["history"] == "Ho khan 10 ngày, tức ngực nhẹ"
+    assert clinical_info["notes"] == "Tư thế thẳng PA"
+
+    # Calling create_imaging_study again returns existing study without overwriting ClinicalInformation
+    study1_again = post(client, f"/diagnostic-items/{item1_id}/imaging-study", imaging_staff)
+    assert study1_again["id"] == study1["id"]
+
+    # Complete imaging item so doctor can reconsult, diagnose, plan treatment, and bill
+    img_called = post(client, f"/queue/rooms/{imaging_room['id']}/call-next", imaging_staff)
+    post(client, f"/queue/tickets/{img_called['id']}/start", imaging_staff)
+    post(client, f"/diagnostic-items/{item1_id}/start", imaging_staff)
+    post(client, f"/diagnostic-items/{item1_id}/result", imaging_staff, {
+        "value": "Không thấy tổn thương đông đặc nhu mô phổi", "flag": "NORMAL", "notes": "Đã chụp PA",
+    })
+    re_called = post(client, f"/queue/rooms/{clinic_room['id']}/call-next", doctor)
+    post(client, f"/queue/tickets/{re_called['id']}/start", doctor)
+    post(client, f"/encounters/{enc1['id']}/diagnosis", doctor, {
+        "code": "J20", "name": "Viêm phế quản cấp", "notes": "Điều trị ngoại trú",
+    })
+    treatment1 = post(client, f"/encounters/{enc1['id']}/treatment", doctor, {
+        "prescriptions": [],
+        "activity_advice": "Nghỉ ngơi",
+        "follow_up": "Tái khám sau 5 ngày",
+    })
+    invoice1 = treatment1["invoice"]
+    assert float(invoice1["total"]) == 175000.0
+    assert float(invoice1["paid_amount"]) == 0.0
+
+    # 5. Cashier queue Decimal precision, under/over payment rejection, and duplicate payment protection
+    b_queue = client.get("/api/v1/billing/queue", headers=cashier).json()
+    queued_inv = next(row for row in b_queue if row["id"] == invoice1["id"])
+    assert float(queued_inv["total"]) == 175000.0
+    assert float(queued_inv["paid_amount"]) == 0.0
+    assert queued_inv["outstanding_amount"] == "175000.00"
+    assert float(queued_inv["items"][0]["unit_price"]) == 175000.0
+    assert queued_inv["items"][0]["quantity"] == 1
+    assert queued_inv["items"][0]["amount"] == "175000.00"
+
+    if queued_inv.get("location"):
+        b_room_id = queued_inv["location"]["room_id"]
+        b_called = post(client, f"/queue/rooms/{b_room_id}/call-next", cashier)
+        post(client, f"/queue/tickets/{b_called['id']}/start", cashier)
+
+    wrong_amount = client.post(f"/api/v1/invoices/{invoice1['id']}/pay", headers=cashier, json={
+        "amount": "100000.00", "payment_method": "CASH",
+    })
+    assert wrong_amount.status_code == 422
+    assert wrong_amount.json()["error"]["code"] == "INVALID_PAYMENT"
+
+    paid_inv = post(client, f"/invoices/{invoice1['id']}/pay", cashier, {
+        "amount": "175000.00", "payment_method": "TRANSFER", "reference": "TXN-P2-001",
+    })
+    assert paid_inv["status"] == "PAID"
+    assert float(paid_inv["paid_amount"]) == 175000.0
+
+    duplicate_pay = client.post(f"/api/v1/invoices/{invoice1['id']}/pay", headers=cashier, json={
+        "amount": "175000.00", "payment_method": "TRANSFER",
+    })
+    assert duplicate_pay.status_code == 422
+    assert duplicate_pay.json()["error"]["code"] == "INVALID_PAYMENT"
+
+    # 6. Subsequent encounter for same patient after completion + Inpatient assign/transfer/discharge bed states
+    enc2 = post(client, "/encounters", receptionist, {
+        "patient_id": with_ids["patient"]["id"],
+        "reason_for_visit": "Khó thở tăng, xin nhập viện theo dõi",
+        "priority": "URGENT",
+    })
+    assert enc2["id"] != enc1["id"]
+    post(client, f"/encounters/{enc2['id']}/intake", receptionist, {
+        "department_id": clinic["id"], "room_id": clinic_room["id"], "priority": "URGENT",
+    })
+    called2 = post(client, f"/queue/rooms/{clinic_room['id']}/call-next", doctor)
+    post(client, f"/queue/tickets/{called2['id']}/start", doctor)
+    adm2 = post(client, f"/encounters/{enc2['id']}/admission", doctor, {
+        "department_id": inpatient_dept["id"], "reason": "Theo dõi hô hấp nội trú",
+    })
+    assigned = post(client, f"/admissions/{adm2['id']}/assign-bed", inpatient_staff, {"bed_id": bed_1["id"]})
+    assert assigned["status"] == "ADMITTED"
+    assert assigned["bed_id"] == bed_1["id"]
+
+    transferred = post(client, f"/admissions/{adm2['id']}/transfer-bed", inpatient_staff, {"bed_id": bed_2["id"]})
+    assert transferred["bed_id"] == bed_2["id"]
+
+    # After transfer, bed_1 is AVAILABLE again and bed_2 is OCCUPIED
+    adm_queue = client.get("/api/v1/admissions/queue", headers=inpatient_staff).json()
+    current_adm = next(row for row in adm_queue if row["id"] == adm2["id"])
+    available_bed_ids = {b["id"] for b in current_adm["available_beds"]}
+    assert bed_1["id"] in available_bed_ids
+    assert bed_2["id"] not in available_bed_ids
+
+    discharged = post(client, f"/admissions/{adm2['id']}/discharge", inpatient_staff)
+    assert discharged["status"] == "DISCHARGED"
+    enc2_after = client.get(f"/api/v1/encounters/{enc2['id']}", headers=doctor).json()
+    assert enc2_after["status"] == "COMPLETED"
+

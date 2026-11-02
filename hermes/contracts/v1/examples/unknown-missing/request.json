@@ -1,0 +1,291 @@
+{
+  "case_v2_version": "2.0",
+  "claimed_evidence_set_digest": null,
+  "claimed_evidence_set_id": null,
+  "contract_version": "1.0",
+  "fixture": {
+    "case_id": "e13daab5-89fa-5fdd-8174-3320e010492d",
+    "fixture_sha256": "e069e8912a5e3417a528413da85c2a9673be50e565b58df499a7c4d67892b523",
+    "images": [
+      {
+        "ai_result_id": "973c2fc1-177e-55a1-b391-4b382ed40e5b",
+        "ai_run_id": "41ad63ea-6c4c-5d22-b902-d6f95e2e6ee9",
+        "case_id": "e13daab5-89fa-5fdd-8174-3320e010492d",
+        "findings": [
+          {
+            "class_id": 0,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Aortic enlargement",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 1,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Atelectasis",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 2,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Calcification",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 3,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Cardiomegaly",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 4,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Consolidation",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 5,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "ILD",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 6,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Infiltration",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 7,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Lung Opacity",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 8,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Nodule/Mass",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 9,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Other lesion",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 10,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Pleural effusion",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 11,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Pleural thickening",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 12,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Pneumothorax",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          },
+          {
+            "class_id": 13,
+            "confidence_band": "CLEAR_NEGATIVE",
+            "decision": "NEGATIVE",
+            "margin": -0.4,
+            "name": "Pulmonary fibrosis",
+            "provided": true,
+            "score": 0.1,
+            "source": "IMAGE_MODEL",
+            "threshold": 0.5,
+            "verified": false,
+            "visualizations": []
+          }
+        ],
+        "image_id": "e240b79a-1e55-5f68-88b7-b9e95857dcde",
+        "image_sha256": "687ecbdb0410be9c3dd94dee5aa545e381370cd04d68f7c5b5b76b10ed9d140c",
+        "is_mock": true,
+        "model": {
+          "name": "SYNTHETIC_MODEL",
+          "preprocessing_version": "synthetic-1",
+          "score_calibrated_as_probability": false,
+          "threshold_version": "synthetic-1",
+          "version": "offline-1",
+          "weights_sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+        },
+        "no_finding_policy": {
+          "disease_exclusion_supported": false,
+          "state": "NO_FINDING_MISSING"
+        },
+        "patient_id": "e0e45692-a18a-5674-9adc-c4838f4e036d",
+        "result_sha256": "63c8c0011bf47a6b3d6410511a3a9c912dd78fcec26634d37352194d5cfed121",
+        "schema_version": "2.0",
+        "status": "COMPLETED",
+        "study_id": "62deb132-68d4-50cb-aa04-9d60456e115e"
+      }
+    ],
+    "marker": "SYNTHETIC_DEMO_ONLY",
+    "patient_id": "e0e45692-a18a-5674-9adc-c4838f4e036d",
+    "schema_version": "2.0",
+    "sections": {
+      "clinician_request": {
+        "availability": "PRESENT",
+        "observed_at": null,
+        "provided": true,
+        "record_refs": [],
+        "source": "USER_PROVIDED",
+        "value": "SYNTHETIC_DEMO_ONLY",
+        "verified": false
+      },
+      "demographics": {
+        "availability": "PRESENT",
+        "observed_at": null,
+        "provided": true,
+        "record_refs": [],
+        "source": "USER_PROVIDED",
+        "value": "SYNTHETIC_DEMO_ONLY",
+        "verified": false
+      },
+      "history": {
+        "availability": "PRESENT",
+        "observed_at": null,
+        "provided": true,
+        "record_refs": [],
+        "source": "USER_PROVIDED",
+        "value": "SYNTHETIC_DEMO_ONLY",
+        "verified": false
+      },
+      "laboratory": {
+        "availability": "MISSING",
+        "observed_at": null,
+        "provided": false,
+        "record_refs": [],
+        "source": "USER_PROVIDED",
+        "value": null,
+        "verified": false
+      },
+      "risk_factors": {
+        "availability": "PRESENT",
+        "observed_at": null,
+        "provided": true,
+        "record_refs": [],
+        "source": "USER_PROVIDED",
+        "value": "SYNTHETIC_DEMO_ONLY",
+        "verified": false
+      },
+      "symptoms": {
+        "availability": "UNKNOWN",
+        "observed_at": null,
+        "provided": false,
+        "record_refs": [],
+        "source": "USER_PROVIDED",
+        "value": null,
+        "verified": false
+      },
+      "vitals": {
+        "availability": "PRESENT",
+        "observed_at": null,
+        "provided": true,
+        "record_refs": [],
+        "source": "USER_PROVIDED",
+        "value": "SYNTHETIC_DEMO_ONLY",
+        "verified": false
+      }
+    }
+  },
+  "mode": "SYNTHETIC_DEMO",
+  "run_offline": true
+}
