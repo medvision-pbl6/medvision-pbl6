@@ -1,26 +1,37 @@
 function resolveApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
     const { hostname, protocol } = window.location
+    const configured = import.meta.env.VITE_API_BASE_URL?.trim()
+    let port = '8000'
+    if (configured) {
+      try {
+        const parsed = new URL(configured)
+        if (parsed.port) {
+          port = parsed.port
+        }
+      } catch {
+        // fallback to default port
+      }
+    }
     // If browsing on localhost or loopback, always connect to localhost backend
     // to prevent connection timeouts when a stale or unreachable LAN IP is in env.
     if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      return `${protocol}//${hostname}:8000`
+      return `${protocol}//${hostname}:${port}`
     }
-    const configured = import.meta.env.VITE_API_BASE_URL?.trim()
     if (configured) {
       try {
         const parsed = new URL(configured)
         // If user is accessing via a LAN IP or domain, but configured is localhost or a different IP address,
-        // dynamically route to the current host on port 8000 so devices on LAN connect reliably.
+        // dynamically route to the current host on configured port so devices on LAN connect reliably.
         if (parsed.hostname !== hostname && (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || /^(\d{1,3}\.){3}\d{1,3}$/.test(parsed.hostname))) {
-          return `${protocol}//${hostname}:${parsed.port || '8000'}`
+          return `${protocol}//${hostname}:${parsed.port || port}`
         }
         return configured
       } catch {
-        return `${protocol}//${hostname}:8000`
+        return `${protocol}//${hostname}:${port}`
       }
     }
-    return `${protocol}//${hostname}:8000`
+    return `${protocol}//${hostname}:${port}`
   }
   return import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000'
 }
