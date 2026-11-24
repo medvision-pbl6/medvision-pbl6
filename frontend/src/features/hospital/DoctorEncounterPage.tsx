@@ -8,9 +8,9 @@ import {
   Card,
   CardContent,
   Chip,
-  CircularProgress,
   MenuItem,
   Paper,
+  Skeleton,
   Stack,
   Tab,
   Tabs,
@@ -130,10 +130,19 @@ export function DoctorEncounterPage() {
 
   if (encounter.isPending) {
     return (
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '50vh', gap: 2 }}>
-        <CircularProgress size={32} />
-        <Typography sx={{ fontWeight: 600, color: 'text.secondary' }}>Đang tải hồ sơ khám lâm sàng…</Typography>
-      </Box>
+      <Stack spacing={2.5} aria-busy="true" aria-label="Đang tải hồ sơ khám lâm sàng">
+        <Paper elevation={0} sx={{ p: 3, borderRadius: 3.5, border: '1px solid', borderColor: 'divider' }}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+            <Skeleton variant="circular" width={52} height={52} />
+            <Box sx={{ flex: 1 }}>
+              <Skeleton variant="text" width={240} height={34} />
+              <Skeleton variant="text" width={320} height={22} />
+            </Box>
+          </Stack>
+        </Paper>
+        <Skeleton variant="rounded" height={54} sx={{ borderRadius: 3 }} />
+        <Skeleton variant="rounded" height={280} sx={{ borderRadius: 3 }} />
+      </Stack>
     )
   }
 
@@ -226,7 +235,7 @@ export function DoctorEncounterPage() {
             </Avatar>
             <Box>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                <Typography variant="h5" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                <Typography variant="h5" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
                   {row.patient?.full_name || 'Bệnh nhân'}
                 </Typography>
                 <Chip
