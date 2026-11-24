@@ -1,0 +1,9 @@
+# ADR-0010 — Vòng tái đánh giá Hermes cho ca E2 tổng hợp
+
+**Status:** Accepted for local school demo only. Extends ADR-0009.
+
+The one-turn E2 demo could show a guarded Hermes response but could not represent a doctor's choice of additional data or a second assessment. The existing `NEED_MORE_DATA` study state and `MissingDataRequest` belong to the clinical workflow; using them for the Plus demo would make synthetic results look like clinical orders or evidence.
+
+For the single pinned generated study, the backend now stores a separate `HermesDemoWorkup` with candidate `HermesDemoRequest` rows. The first guarded Hermes turn receives only numeric E2 findings. A deterministic educational rule flags near-threshold scores (within 0.05 of the E2 decision threshold) or positive nonspecific image classes. The rule lists five **examples for doctor review**, not medically indicated tests. A doctor chooses a subset, enters synthetic result categories, and explicitly launches a second guarded Hermes turn. Its input includes the exact first-turn E2 digest and the approved result categories. Each turn requires its own verified two-response native `skill_view` path. The backend stores both messages separately and checks the original E2 digest before round two.
+
+Only the development-only, pinned synthetic study may use these routes. The UI labels every choice and result as a demo. No hospital `DiagnosticOrder`, clinical `HermesAssessment`, `EvidenceSet`, report, sign/release, patient record, or study state is changed. The clinical provider and worker gates remain closed. The E2 score margin is a UI trigger, not a calibrated disease probability or a clinical threshold. Future clinical work requires a separately approved data/provider policy, trusted Case V2 evidence and clinical test-order rules.

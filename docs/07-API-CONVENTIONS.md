@@ -1,5 +1,9 @@
 # API Conventions
 
+## Hermes workup handoff
+
+`GET /api/v1/studies/{study_id}/hermes-workup` returns the latest structured proposal and its gate status to a doctor. `POST /api/v1/studies/{study_id}/hermes-workup/approve` accepts `{ "assessment_id": "<UUID>", "service_codes": ["CBC", "CHEST_CT"] }` and returns a newly created hospital order, its items and the still-closed reassessment gate. Missing catalog service/destination yields `HERMES_WORKUP_SERVICE_UNCONFIGURED` (422); stale/mock/unapproved source yields `HERMES_WORKUP_SOURCE_NOT_APPROVED` (409). The call is not a Hermes inference endpoint. See [handoff](HERMES-CLINICAL-WORKUP-HANDOFF.md).
+
 ## Base Path
 
 All API endpoints are prefixed with:

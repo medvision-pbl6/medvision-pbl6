@@ -26,6 +26,10 @@ from app.modules.doctor_review.models import (  # noqa: F401
 from app.modules.hermes.models import (  # noqa: F401
     HermesAssessment,
     HermesCitation,
+    HermesClinicalWorkup,
+    HermesClinicalWorkupTest,
+    HermesDemoRequest,
+    HermesDemoWorkup,
     HermesEvidence,
     HermesRun,
     MissingDataRequest,

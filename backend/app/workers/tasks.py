@@ -34,6 +34,8 @@ from app.modules.clinical.models import ClinicalInformation, Symptom
 from app.modules.hermes.models import (
     HermesAssessment,
     HermesCitation,
+    HermesClinicalWorkup,
+    HermesClinicalWorkupTest,
     HermesEvidence,
     HermesRun,
     MissingDataRequest,
@@ -205,13 +207,23 @@ async def process_hermes(db: AsyncSession) -> bool:
     study = await db.scalar(select(Study).where(Study.id == run.study_id).with_for_update())
     if study is None:
         raise ValueError("Missing study")
+    ai = await db.get(AIResult, run.ai_result_id) if run.ai_result_id else None
+    if ai is not None and not ai.is_mock:
+        run.status = "FAILED"
+        run.error_code = "HERMES_CLINICAL_PROVIDER_NOT_APPROVED"
+        run.completed_at = utcnow()
+        transition(db, study, "AI_COMPLETED", None, reason="Clinical Hermes provider and evidence binding are not approved")
+        record(db, None, "hermes.failed", "hermes_run", run.id, study.id)
+        await db.commit()
+        return True
     try:
         async with db.begin_nested():
             payload = await clinical_payload(db, study)
-            ai = await db.get(AIResult, run.ai_result_id)
             findings = await db.scalars(select(AIFinding).where(AIFinding.result_id == run.ai_result_id))
             payload["ai_result"] = {**serialize(ai), "findings": [serialize(f) for f in findings]} if ai else None
             output = await get_hermes_adapter().assess(payload, str(run.id))
+            if output.workup_tests and (ai is None or ai.is_mock or study.encounter_id is None):
+                raise ValueError("Clinical workup requires a real AI result and encounter-linked study")
             assessment = HermesAssessment(run_id=run.id, study_id=study.id, assessment=output.assessment,
                                           draft_report=output.draft_report, service_version=output.service_version,
                                           is_mock=output.is_mock)
@@ -225,6 +237,16 @@ async def process_hermes(db: AsyncSession) -> bool:
                     db.add(HermesCitation(evidence_id=row.id, title=citation.title, url=str(citation.url)))
             for missing in output.missing_data:
                 db.add(MissingDataRequest(assessment_id=assessment.id, **missing.model_dump()))
+            if output.workup_tests:
+                workup = HermesClinicalWorkup(assessment_id=assessment.id, study_id=study.id,
+                                              ai_result_id=ai.id, encounter_id=study.encounter_id,
+                                              status="PROPOSED")
+                db.add(workup)
+                await db.flush()
+                for suggested in output.workup_tests:
+                    db.add(HermesClinicalWorkupTest(workup_id=workup.id,
+                                                    service_code=suggested.service_code,
+                                                    reason=suggested.reason, status="CANDIDATE"))
             await db.flush()
     except (httpx.HTTPError, ValueError, OSError, SQLAlchemyError):
         run.status = "FAILED"
@@ -233,7 +255,8 @@ async def process_hermes(db: AsyncSession) -> bool:
         record(db, None, "hermes.failed", "hermes_run", run.id, study.id)
     else:
         run.status = "COMPLETED"
-        transition(db, study, "NEED_MORE_DATA" if output.missing_data else "READY_FOR_REVIEW", None)
+        transition(db, study, "NEED_MORE_DATA" if output.missing_data or output.workup_tests
+                   else "READY_FOR_REVIEW", None)
         record(db, None, "hermes.completed", "hermes_assessment", assessment.id, study.id)
     run.completed_at = utcnow()
     await db.commit()

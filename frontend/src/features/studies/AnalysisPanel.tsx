@@ -1,5 +1,7 @@
 import { findingLabel } from './findingLabel'
 import { HermesEvidence } from './HermesEvidence'
+import { HermesE2Demo } from './HermesE2Demo'
+import { HermesClinicalWorkup } from './HermesClinicalWorkup'
 import { Alert, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../services/api/client'
@@ -25,6 +27,8 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
   const cache = useQueryClient()
   const ai = useQuery({ queryKey: ['ai', id], queryFn: () => api<AIData>('/studies/' + id + '/ai'), refetchInterval: 5000 })
   const hermes = useQuery({ queryKey: ['hermes', id], queryFn: () => api<HermesData>('/studies/' + id + '/hermes'), refetchInterval: 5000 })
+  const hasRealAi = ai.data?.results[0]?.is_mock === false
+  const hasMockAi = ai.data?.results[0]?.is_mock === true
   const action = useMutation({ mutationFn: (path: string) => api('/studies/' + id + path, {
     method: 'POST', ...(path === '/ai-jobs' ? { body: JSON.stringify({ idempotency_key: crypto.randomUUID() }) } : {}),
   }), onSuccess: () => { for (const key of ['study','ai','hermes','timeline']) void cache.invalidateQueries({ queryKey: [key, id] }) } })
@@ -57,7 +61,8 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
       <Typography variant="h6">{t('analysis.hermesTitle')}</Typography>
       <QueryState pending={hermes.isPending} error={hermes.error} retry={hermes.refetch} />
       {hermes.data?.runs.map(run => run.error_code ? <Alert key={run.id} severity={'error'}>{t('analysis.jobError', { status: statusI18n(run.status), error: translateError(run.error_code) })}</Alert> : <Typography key={run.id}>{t('analysis.run', { status: statusI18n(run.status) })}</Typography>)}
-      {canQueue && ['AI_COMPLETED','NEED_MORE_DATA'].includes(status) && <Button disabled={action.isPending} onClick={() => action.mutate('/hermes-runs')}>{status === 'NEED_MORE_DATA' ? t('analysis.resubmit') : t('analysis.requestHermes')}</Button>}
+      {canQueue && hasRealAi && ['AI_COMPLETED','NEED_MORE_DATA'].includes(status) && <Alert severity="info">{t('analysis.hermesClinicalBlocked')}</Alert>}
+      {canQueue && hasMockAi && ['AI_COMPLETED','NEED_MORE_DATA'].includes(status) && <Button disabled={action.isPending} onClick={() => action.mutate('/hermes-runs')}>{status === 'NEED_MORE_DATA' ? t('analysis.resubmit') : t('analysis.requestHermes')}</Button>}
       {canReview && status === 'AI_COMPLETED' && <Button disabled={action.isPending} onClick={() => action.mutate('/review-without-hermes')}>{t('analysis.reviewWithout')}</Button>}
       {hermes.data?.assessments.length === 0 && <Typography color="text.secondary">{t('analysis.noHermes')}</Typography>}
       {hermes.data?.assessments.map(row => <Stack key={row.id} spacing={1} sx={{ mt: 2 }}>
@@ -69,5 +74,7 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
         
       </Stack>)}
     </Paper>
+    {canReview && hasRealAi && <HermesE2Demo studyId={id} />}
+    {canReview && hasRealAi && <HermesClinicalWorkup studyId={id} />}
   </Stack>
 }

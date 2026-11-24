@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     INTEGRATION_MODE: Literal["mock", "http"] = "http"
     AI_PROVIDER: Literal["mock", "http", ""] | None = None
     HERMES_PROVIDER: Literal["mock", "http", ""] | None = None
+    HERMES_CLINICAL_WORKUP_ORDERS_ENABLED: bool = False
     AI_READ_TIMEOUT_SECONDS: int = 120
     AI_JOB_LEASE_SECONDS: int = 180
     AI_MAX_ATTEMPTS: int = 3
@@ -56,6 +57,9 @@ class Settings(BaseSettings):
     INTEGRATION_API_TOKEN: str = ""
     AI_SERVICE_BASE_URL: str = ""
     HERMES_SERVICE_BASE_URL: str = ""
+    HERMES_DEMO_BASE_URL: str = ""
+    HERMES_DEMO_STUDY_ID: str = ""
+    HERMES_DEMO_TOKEN_FILE: str = ""
 
     @property
     def ai_provider(self) -> str:

@@ -135,11 +135,18 @@ class NativeResponsesPolicy:
             or (self.tool_schema_digest is not None and
                 (len(self.tool_schema_digest) != 64 or self.tool_namespace !=
                  ("medvision_synthetic" if self.live_synthetic else "medvision_clinical")))
-            or (self.live_synthetic and
-                (plan.plan_version != "p7-live-synthetic-v1"
-                 or plan.frozen_skill.skill_id != "medvision-synthetic-probe"
+            or (self.live_synthetic and plan.plan_version not in
+                {"p7-live-synthetic-v1", "e2-live-synthetic-v1"})
+            or (self.live_synthetic and plan.plan_version == "p7-live-synthetic-v1" and
+                (plan.frozen_skill.skill_id != "medvision-synthetic-probe"
                  or plan.allowed_file.relative_path !=
                     "medvision-synthetic-probe/references/SYNTHETIC_ONLY.txt"))
+            or (self.live_synthetic and plan.plan_version == "e2-live-synthetic-v1" and
+                (plan.frozen_skill.skill_id != "medvision-evidence-fusion"
+                 or plan.allowed_file.relative_path !=
+                    "medvision-evidence-fusion/references/NO_FINDING_POLICY.md"
+                 or not self.system_text.startswith("SYNTHETIC_E2_DEMO_ONLY\n")
+                 or not self.user_text.startswith("SYNTHETIC_E2_DEMO_ONLY.")))
             or (case_offline and (self.live_synthetic or
                 "SYNTHETIC_DEMO_ONLY" not in self.user_text))
             or not time.monotonic() < self.expires_monotonic
@@ -200,10 +207,11 @@ class NativePlan:
             if (self.followup_api_request_id is None) == (self.responses_policy.tool_schema_digest is not None):
                 raise NativeBoundaryError("NATIVE_RESPONSES_PLAN_INVALID")
             if self.responses_policy.tool_schema_digest is not None and self.plan_version not in (
-                "p7-offline-v1", "p7-live-synthetic-v1", "m2-case-v2-offline-v1"
+                "p7-offline-v1", "p7-live-synthetic-v1", "e2-live-synthetic-v1",
+                "m2-case-v2-offline-v1"
             ):
                 raise NativeBoundaryError("NATIVE_RESPONSES_PLAN_INVALID")
-            if self.responses_policy.tool_schema_digest is not None and self.responses_policy.live_synthetic != (self.plan_version == "p7-live-synthetic-v1"):
+            if self.responses_policy.tool_schema_digest is not None and self.responses_policy.live_synthetic != (self.plan_version in {"p7-live-synthetic-v1", "e2-live-synthetic-v1"}):
                 raise NativeBoundaryError("NATIVE_RESPONSES_PLAN_INVALID")
             self.responses_policy.validate(self)
 

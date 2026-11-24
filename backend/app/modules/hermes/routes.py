@@ -44,9 +44,15 @@ async def assessments(study_id: UUID, db: Db, actor: Reader) -> dict[str, Any]:
 @router.post("/{study_id}/hermes-runs", status_code=202)
 async def queue(study_id: UUID, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
     study = await accessible_study(db, study_id, actor, lock=True)
-    pending = await db.scalar(select(HermesRun).where(HermesRun.study_id == study_id, HermesRun.status == "QUEUED"))
-    if pending:
-        return serialize(pending)
+    result = await db.scalar(select(AIResult).where(AIResult.study_id == study_id).order_by(AIResult.created_at.desc()))
+    if result is None:
+        raise DomainError("AI_REQUIRED", "AI result is required before Hermes", 422)
+    if not result.is_mock:
+        raise DomainError(
+            "HERMES_CLINICAL_PROVIDER_NOT_APPROVED",
+            "A verified clinical Hermes provider and immutable evidence binding are required for real AI results",
+            409,
+        )
     if study.status == "NEED_MORE_DATA":
         clinical = await db.scalar(select(ClinicalInformation).where(ClinicalInformation.study_id == study_id))
         assessment_ids = select(HermesAssessment.id).where(HermesAssessment.study_id == study_id)
@@ -56,9 +62,9 @@ async def queue(study_id: UUID, request: Request, db: Db, actor: Writer) -> dict
             if clinical is None or not getattr(clinical, field.field_name, "").strip():
                 raise DomainError("MISSING_CLINICAL_DATA", "Complete the requested clinical fields first", 422)
             field.is_resolved = True
-    result = await db.scalar(select(AIResult).where(AIResult.study_id == study_id).order_by(AIResult.created_at.desc()))
-    if result is None:
-        raise DomainError("AI_REQUIRED", "AI result is required before Hermes", 422)
+    pending = await db.scalar(select(HermesRun).where(HermesRun.study_id == study_id, HermesRun.status == "QUEUED"))
+    if pending:
+        return serialize(pending)
     transition(db, study, "HERMES_PROCESSING", actor.id, request=request)
     run = HermesRun(study_id=study_id, ai_result_id=result.id, adapter=settings.hermes_provider, status="QUEUED")
     db.add(run)

@@ -121,6 +121,10 @@ async def verify_diagnostic_item(db: Db, item: DiagnosticOrderItem, actor_id: UU
     else:
         if encounter.status == "DIAGNOSTIC_IN_PROGRESS":
             transition_encounter(db, encounter, "RESULTS_PENDING", actor_id, request=request)
+    # A doctor-approved Hermes workup becomes locally ready only when every
+    # selected item has an application-verified result. This never calls an LLM.
+    from app.modules.hermes.workup_handoff import mark_application_results_verified
+    await mark_application_results_verified(db, order.id, actor_id)
 
 
 @router.post("/encounters/{encounter_id}/decision-support", status_code=201)
@@ -155,10 +159,9 @@ async def decision_support_history(encounter_id: UUID, db: Db, actor: CurrentAct
         output.append({"run": serialize(run), "suggestions": [serialize(row) for row in suggestions]})
     return output
 
-@router.post("/encounters/{encounter_id}/orders", status_code=201)
-async def create_order(encounter_id: UUID, payload: OrderInput, request: Request,
-                       db: Db, actor: OrderWriter) -> dict[str, Any]:
-    encounter = await accessible_encounter(db, encounter_id, actor, lock=True)
+async def place_diagnostic_order(db: Db, encounter: Encounter, payload: OrderInput,
+                                 actor: Actor, request: Request | None = None) -> tuple[DiagnosticOrder, list[DiagnosticOrderItem]]:
+    """Create an order and queue tickets in the caller's transaction."""
     if encounter.status not in {"IN_CONSULTATION", "IN_RECONSULTATION"}:
         raise DomainError("CONSULTATION_NOT_ACTIVE", "Diagnostic orders require an active consultation", 409)
     order = DiagnosticOrder(encounter_id=encounter.id, ordered_by=actor.id,
@@ -189,6 +192,14 @@ async def create_order(encounter_id: UUID, payload: OrderInput, request: Request
     transition_encounter(db, encounter, "WAITING_DIAGNOSTIC", actor.id, request=request)
     order.status = "WAITING"
     record(db, actor.id, "diagnostic_order.create", "diagnostic_order", order.id, request=request)
+    return order, items
+
+
+@router.post("/encounters/{encounter_id}/orders", status_code=201)
+async def create_order(encounter_id: UUID, payload: OrderInput, request: Request,
+                       db: Db, actor: OrderWriter) -> dict[str, Any]:
+    encounter = await accessible_encounter(db, encounter_id, actor, lock=True)
+    order, items = await place_diagnostic_order(db, encounter, payload, actor, request)
     await db.commit()
     return {"order": serialize(order), "items": [serialize(item) for item in items]}
 
