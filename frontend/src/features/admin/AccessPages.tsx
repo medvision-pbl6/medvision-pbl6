@@ -20,9 +20,9 @@ export function AccessPage({ permissions = false }: { permissions?: boolean }) {
       title={permissions ? (isVi ? 'Quyền truy cập (Permissions)' : 'Permissions') : (isVi ? 'Vai trò hệ thống (Roles)' : 'Roles')}
       subtitle={isVi ? 'Danh sách phân quyền bảo mật RBAC hiện hành. Gán vai trò cho tài khoản tại mục Người dùng.' : 'Configured access grants. Assign these roles from the Users page.'}
     />
-    <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
-      <TextField size="small" label={permissions ? (isVi ? 'Tìm quyền truy cập' : 'Search permissions') : (isVi ? 'Tìm vai trò' : 'Search roles')} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
-      <Button onClick={() => query.refetch()} disabled={query.isFetching}>{isVi ? 'Làm mới phân quyền' : 'Refresh access grants'}</Button>
+    <Stack direction="row" useFlexGap sx={{ mb: 3, flexWrap: 'wrap', gap: 2, alignItems: 'center' }}>
+      <TextField size="small" spellCheck={false} label={permissions ? (isVi ? 'Tìm quyền truy cập' : 'Search permissions') : (isVi ? 'Tìm vai trò' : 'Search roles')} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+      <Button variant="outlined" onClick={() => query.refetch()} disabled={query.isFetching}>{isVi ? 'Làm mới phân quyền' : 'Refresh access grants'}</Button>
     </Stack>
     <DataTable rows={rows.slice((page - 1) * 50, page * 50)} pageSize={50} total={rows.length} page={page} onPage={setPage} pending={query.isPending} error={query.error} retry={query.refetch}
       columns={[{ label: permissions ? (isVi ? 'Mã quyền (Permission)' : 'Permission') : (isVi ? 'Vai trò (Role)' : 'Role'), render: r => r.name }, { label: permissions ? (isVi ? 'Cấp cho các vai trò' : 'Granted to roles') : (isVi ? 'Danh sách quyền' : 'Permissions'), render: r => r.grants.join(' · ') || (isVi ? 'Chưa có quyền' : 'No grants') }]} />

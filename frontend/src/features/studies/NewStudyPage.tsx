@@ -19,7 +19,7 @@ export function NewStudyPage() {
   const create = useMutation({ mutationFn: () => api<Study>('/studies', { method: 'POST', body: JSON.stringify(form) }),
     onSuccess: study => navigate('/staff/studies/' + study.id + '/setup') })
   return <><PageTitle title={t('new.title')} subtitle={t('new.subtitle')} />
-    <Paper sx={{ p: 4, maxWidth: 720 }}><form onSubmit={e => { e.preventDefault(); create.mutate() }}><Stack spacing={3}>
+    <Paper variant="outlined" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 720, borderRadius: 3 }}><form onSubmit={e => { e.preventDefault(); create.mutate() }}><Stack spacing={3}>
       <TextField label={t('new.searchPatient')} value={search} onChange={e => setSearch(e.target.value)} helperText={t('new.searchHelper')} />
       <QueryState pending={patients.isPending} error={patients.error || selected.error} retry={patients.refetch} />
       {patients.data?.items.length === 0 && <Alert severity="info">{t('new.noPatients')}</Alert>}

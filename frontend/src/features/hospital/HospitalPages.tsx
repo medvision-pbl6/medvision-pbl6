@@ -23,6 +23,8 @@ import { workflowLabel } from './labels'
 import { useTranslation } from 'react-i18next'
 import {
   IconBed,
+  IconBell,
+  IconBellOff,
   IconCheck,
   IconClock,
   IconFlask,
@@ -121,7 +123,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
             {doctor ? <IconStethoscope sx={{ fontSize: 24 }} /> : <IconHospital sx={{ fontSize: 24 }} />}
           </Box>
           <Box>
-            <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+            <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
               {doctor ? 'Hàng đợi phòng khám' : 'Điều phối hàng đợi bệnh viện'}
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -132,7 +134,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
 
         {roomId && (
           <Chip
-            icon={<PulseDot color="#15B8C8" />}
+            icon={<PulseDot color="#0E7490" />}
             label={`Đang trực tiếp: ${queue.data?.length || 0} bệnh nhân`}
             sx={{ fontWeight: 700, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}
           />
@@ -207,8 +209,8 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                 borderRadius: 3,
                 border: '1px solid',
                 borderColor: ticket.status === 'CALLED' ? 'primary.main' : 'divider',
-                boxShadow: ticket.status === 'CALLED' ? '0 8px 24px -4px rgba(36, 120, 207, 0.15)' : 'none',
-                transition: 'all 0.2s ease',
+                boxShadow: ticket.status === 'CALLED' ? '0 8px 24px -4px rgba(27, 110, 194, 0.16)' : 'none',
+                transition: 'border-color 180ms ease, box-shadow 180ms ease',
               }}
             >
               <CardContent sx={{ p: 2.5 }}>
@@ -221,19 +223,18 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                       <Box
                         sx={{
-                          width: 50,
-                          height: 50,
+                          minWidth: 52,
+                          height: 52,
+                          px: 1,
                           borderRadius: 2.5,
-                          background: ticket.priority === 'EMERGENCY'
-                            ? 'linear-gradient(135deg, #d32f2f, #f44336)'
-                            : 'linear-gradient(135deg, #2478CF, #15B8C8)',
+                          bgcolor: ticket.priority === 'EMERGENCY' ? 'error.main' : 'primary.main',
                           color: 'white',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontWeight: 900,
-                          fontSize: '1.25rem',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                          fontWeight: 800,
+                          fontSize: '1.2rem',
+                          fontVariantNumeric: 'tabular-nums',
                         }}
                       >
                         {ticket.ticket_number}
@@ -424,8 +425,8 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
             width: 44,
             height: 44,
             borderRadius: 3,
-            bgcolor: category === 'LAB' ? 'rgba(21, 184, 200, 0.1)' : 'rgba(86, 207, 174, 0.12)',
-            color: category === 'LAB' ? '#15B8C8' : '#56CFAE',
+            bgcolor: category === 'LAB' ? 'rgba(14, 116, 144, 0.10)' : 'rgba(5, 150, 105, 0.10)',
+            color: category === 'LAB' ? '#0E7490' : '#059669',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -434,7 +435,7 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
           {category === 'LAB' ? <IconFlask sx={{ fontSize: 24 }} /> : <IconRadiology sx={{ fontSize: 24 }} />}
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             {category === 'LAB' ? 'Hàng đợi Xét nghiệm y khoa' : 'Hàng đợi Chẩn đoán hình ảnh'}
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -687,7 +688,7 @@ export function BillingPage() {
           <IconReceipt sx={{ fontSize: 24 }} />
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Thanh toán viện phí & Quyết toán
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -885,8 +886,8 @@ export function PharmacyPage() {
             width: 44,
             height: 44,
             borderRadius: 3,
-            bgcolor: 'rgba(86, 207, 174, 0.12)',
-            color: '#56CFAE',
+            bgcolor: 'rgba(5, 150, 105, 0.10)',
+            color: '#059669',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -895,7 +896,7 @@ export function PharmacyPage() {
           <IconPill sx={{ fontSize: 24 }} />
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Quầy Dược & Cấp phát thuốc
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -1043,7 +1044,7 @@ export function AdmissionPage() {
           <IconBed sx={{ fontSize: 24 }} />
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Tiếp nhận nội trú & Điều phối giường bệnh
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -1169,7 +1170,7 @@ export function PatientVisitsPage() {
           <IconUser sx={{ fontSize: 24 }} />
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Lịch sử các lần khám của tôi
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -1402,7 +1403,7 @@ export function PatientTodayPage() {
     <Stack spacing={3}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Hôm nay tôi cần làm gì?
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -1411,16 +1412,19 @@ export function PatientTodayPage() {
         </Box>
 
         <Button
-          variant="outlined"
+          variant={soundEnabled ? 'contained' : 'outlined'}
+          color={soundEnabled ? 'primary' : 'inherit'}
           size="small"
+          aria-pressed={soundEnabled}
+          startIcon={soundEnabled ? <IconBell sx={{ fontSize: 18 }} /> : <IconBellOff sx={{ fontSize: 18 }} />}
           onClick={() => {
             const enabled = !soundEnabled
             setSoundEnabled(enabled)
             localStorage.setItem('medvision-queue-sound', enabled ? 'on' : 'off')
           }}
-          sx={{ fontWeight: 700, borderRadius: 2 }}
+          sx={{ fontWeight: 700, borderRadius: 2.5 }}
         >
-          {soundEnabled ? '🔔 Đã bật âm báo' : '🔕 Bật âm báo số'}
+          {soundEnabled ? 'Đã bật âm báo' : 'Bật âm báo số'}
         </Button>
       </Box>
 
@@ -1435,30 +1439,32 @@ export function PatientTodayPage() {
         <Card
           sx={{
             borderRadius: 4,
-            border: step.is_your_turn ? '3px solid' : '1px solid',
+            border: step.is_your_turn ? '2px solid' : '1px solid',
             borderColor: step.is_your_turn ? 'success.main' : 'divider',
             background: step.is_your_turn
-              ? 'linear-gradient(135deg, rgba(86, 207, 174, 0.12) 0%, rgba(255, 255, 255, 0.95) 100%)'
-              : 'linear-gradient(135deg, rgba(231, 245, 255, 0.7) 0%, rgba(255, 255, 255, 0.95) 100%)',
+              ? 'linear-gradient(135deg, rgba(5, 150, 105, 0.08) 0%, rgba(255, 255, 255, 0.98) 100%)'
+              : 'linear-gradient(135deg, rgba(230, 241, 250, 0.6) 0%, rgba(255, 255, 255, 0.98) 100%)',
             boxShadow: step.is_your_turn
-              ? '0 16px 40px -8px rgba(86, 207, 174, 0.3)'
-              : '0 8px 30px -4px rgba(18, 59, 93, 0.06)',
+              ? '0 14px 36px -8px rgba(5, 150, 105, 0.22)'
+              : '0 6px 24px -4px rgba(15, 52, 84, 0.06)',
             position: 'relative',
             overflow: 'hidden',
           }}
         >
           <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-              <PulseDot color={step.is_your_turn ? '#56CFAE' : '#2478CF'} />
-              <Typography variant="overline" sx={{ letterSpacing: 1.2, fontWeight: 800, color: 'primary.dark' }}>
-                ĐIỂM ĐẾN TIẾP THEO
-              </Typography>
-            </Box>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
+              <PulseDot color={step.is_your_turn ? '#059669' : '#1B6EC2'} ping={step.is_your_turn} />
+              <Chip
+                size="small"
+                color={step.is_your_turn ? 'success' : 'primary'}
+                label="Điểm đến tiếp theo"
+              />
+            </Stack>
 
-            <Typography variant="h3" sx={{ fontWeight: 900, color: 'primary.dark', mb: 0.5 }}>
+            <Typography variant="h3" component="h2" sx={{ fontWeight: 800, color: 'primary.dark', mb: 0.5 }}>
               {step.room}
             </Typography>
-            <Typography variant="h6" color="text.secondary" sx={{ fontWeight: 600 }}>
+            <Typography variant="h6" component="p" color="text.secondary" sx={{ fontWeight: 600 }}>
               {step.department} · {step.floor}
             </Typography>
 
@@ -1512,10 +1518,8 @@ export function PatientTodayPage() {
       {query.data?.inpatient && (
         <Card sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
           <CardContent sx={{ p: 3 }}>
-            <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 800 }}>
-              THÔNG TIN ĐIỀU TRỊ NỘI TRÚ
-            </Typography>
-            <Typography variant="h5" sx={{ fontWeight: 800, mt: 0.5 }}>
+            <Chip size="small" variant="outlined" label="Thông tin điều trị nội trú" sx={{ mb: 1 }} />
+            <Typography variant="h5" component="h2" sx={{ fontWeight: 800, mt: 0.5 }}>
               {query.data.inpatient.status === 'REQUESTED'
                 ? 'Đang chờ xếp giường nội trú'
                 : query.data.inpatient.status === 'ADMITTED'
@@ -1559,9 +1563,16 @@ export function PatientTodayPage() {
                     borderRadius: 2,
                   }}
                 >
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                    {item.status === 'VERIFIED' ? '✓ ' : '○ '} {item.name}
-                  </Typography>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    {item.status === 'VERIFIED' ? (
+                      <IconCheck sx={{ fontSize: 18, color: 'success.main' }} />
+                    ) : (
+                      <PulseDot color="#1B6EC2" size={8} />
+                    )}
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                      {item.name}
+                    </Typography>
+                  </Stack>
                   <StateBadge value={item.status} />
                 </Box>
               ))}

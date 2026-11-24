@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../../services/api/client'
 import { IconShield } from '../../components/common/MedicalIcons'
 import { AmbientOrbs } from '../../components/common/LivingMotion'
+import { SeoHead } from '../../components/common/SeoHead'
 
 export function ChangePasswordPage() {
   const cache = useQueryClient()
@@ -21,7 +22,8 @@ export function ChangePasswordPage() {
   })
 
   return (
-    <Box sx={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', p: { xs: 2, sm: 4 }, position: 'relative' }}>
+    <Box sx={{ minHeight: '78vh', display: 'flex', alignItems: 'center', justifyContent: 'center', p: { xs: 2, sm: 4 }, position: 'relative' }}>
+      <SeoHead title="Đổi mật khẩu bảo mật — MedVision" noindex />
       <AmbientOrbs />
       <Card
         sx={{
@@ -29,41 +31,40 @@ export function ChangePasswordPage() {
           width: '100%',
           position: 'relative',
           zIndex: 2,
-          p: { xs: 2, sm: 3 },
+          p: { xs: 1, sm: 2 },
           borderRadius: 4,
-          boxShadow: '0 20px 48px -12px rgba(18, 59, 93, 0.12)',
-          border: '1px solid',
-          borderColor: 'divider',
+          boxShadow: '0 16px 44px -12px rgba(15, 52, 84, 0.10)',
         }}
       >
         <CardContent>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
             <Box
               sx={{
-                width: 44,
-                height: 44,
-                borderRadius: 3,
-                bgcolor: '#E7F5FF',
+                width: 46,
+                height: 46,
+                borderRadius: 2.5,
+                bgcolor: 'rgba(27, 110, 194, 0.10)',
                 color: 'primary.main',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
-              <IconShield sx={{ fontSize: 26 }} />
+              <IconShield sx={{ fontSize: 24 }} />
             </Box>
             <Box>
-              <Typography variant="h5" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+              <Typography variant="h5" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
                 Đổi mật khẩu bảo mật
               </Typography>
               <Typography variant="caption" color="text.secondary">
-                Yêu cầu cập nhật định kỳ cho tài khoản y tế
+                Xác thực bắt buộc đối với mật khẩu tạm
               </Typography>
             </Box>
           </Box>
 
-          <Typography color="text.secondary" sx={{ mb: 3, fontSize: '0.95rem', lineHeight: 1.5 }}>
-            Tài khoản mới hoặc mật khẩu tạm phải được thay đổi sang mật khẩu cá nhân an toàn trước khi truy cập hồ sơ bệnh án.
+          <Typography color="text.secondary" sx={{ mb: 3, fontSize: '0.975rem', lineHeight: 1.55 }}>
+            Tài khoản mới cấp hoặc mật khẩu tạm phải được chuyển sang mật khẩu cá nhân an toàn trước khi xem hồ sơ bệnh án.
           </Typography>
 
           <Box
@@ -77,22 +78,26 @@ export function ChangePasswordPage() {
               <TextField
                 name="current_password"
                 type="password"
+                autoComplete="current-password"
                 label="Mật khẩu hiện tại / Mật khẩu tạm"
+                placeholder="Nhập hoặc dán mật khẩu tạm…"
                 required
                 fullWidth
               />
               <TextField
                 name="new_password"
                 type="password"
+                autoComplete="new-password"
                 label="Mật khẩu mới (ít nhất 12 ký tự)"
-                helperText="Nên kết hợp chữ hoa, chữ thường, số và ký tự đặc biệt"
+                placeholder="Tối thiểu 12 ký tự…"
+                helperText="Nên kết hợp chữ hoa, chữ thường, chữ số và ký tự đặc biệt."
                 required
                 fullWidth
                 slotProps={{ htmlInput: { minLength: 12 } }}
               />
 
               {change.error instanceof Error && (
-                <Alert severity="error" sx={{ borderRadius: 2 }}>
+                <Alert severity="error" role="alert" aria-live="polite">
                   {change.error.message}
                 </Alert>
               )}
@@ -102,7 +107,7 @@ export function ChangePasswordPage() {
                 size="large"
                 type="submit"
                 disabled={change.isPending}
-                sx={{ py: 1.4, fontWeight: 700 }}
+                sx={{ fontWeight: 700 }}
               >
                 {change.isPending ? 'Đang cập nhật…' : 'Xác nhận đổi mật khẩu'}
               </Button>
@@ -113,4 +118,3 @@ export function ChangePasswordPage() {
     </Box>
   )
 }
-

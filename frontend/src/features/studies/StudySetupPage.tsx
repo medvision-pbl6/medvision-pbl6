@@ -21,10 +21,10 @@ export function StudySetupPage() {
       <Stepper activeStep={step} alternativeLabel sx={{ mb: 3 }}>{[t('setup.steps.clinical'), t('setup.steps.labs'), t('setup.steps.dicom')].map(label => <Step key={label}><StepLabel>{label}</StepLabel></Step>)}</Stepper>
       <Alert severity="info" sx={{ mb: 3 }}>{t('setup.infoAlert')}</Alert>
       {step < 2 ? <ClinicalPanel key={step} id={id} editable={editable} section={step === 0 ? 'clinical' : 'labs'} onSaved={step === 0 ? () => setStep(1) : undefined} /> : <DicomPanel id={id} editable={['DRAFT', 'UPLOADING'].includes(study.data.status)} />}
-      <Stack direction="row" spacing={2} sx={{ mt: 3 }}>
-        {step > 0 && <Button onClick={() => setStep(step - 1)}>{t('setup.prevStep')}</Button>}
+      <Stack direction="row" useFlexGap sx={{ mt: 3, flexWrap: 'wrap', gap: 1.5 }}>
+        {step > 0 && <Button variant="outlined" onClick={() => setStep(step - 1)}>{t('setup.prevStep')}</Button>}
         {step === 1 && <Button variant="contained" onClick={() => setStep(2)}>{t('setup.continueDicom')}</Button>}
-        <Button component={Link} to={'/staff/studies/' + id}>{step === 2 ? t('setup.openDetail') : t('setup.returnToStudy')}</Button>
+        <Button variant="outlined" component={Link} to={'/staff/studies/' + id}>{step === 2 ? t('setup.openDetail') : t('setup.returnToStudy')}</Button>
       </Stack>
     </>}
   </>

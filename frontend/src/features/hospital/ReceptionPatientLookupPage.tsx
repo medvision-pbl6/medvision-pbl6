@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   Alert, Box, Button, Chip, Divider, Grid, IconButton, InputAdornment,
-  Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+  Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../../services/api/client'
@@ -42,11 +42,13 @@ export function ReceptionPatientLookupPage() {
         subtitle="Xác minh hồ sơ trước khi tiếp nhận. CCCD và BHYT luôn được che trên màn hình này."
       />
 
-      <Paper sx={{ p: 3, mb: 3, borderRadius: 3 }}>
+      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
         <TextField
           fullWidth
-          autoFocus
           label="Tìm theo mã người bệnh, họ tên, điện thoại, CCCD hoặc BHYT"
+          placeholder="Nhập hoặc dán mã người bệnh, SĐT, số CCCD, mã BHYT…"
+          autoComplete="off"
+          spellCheck={false}
           value={query}
           onChange={event => {
             setQuery(event.target.value)
@@ -85,13 +87,27 @@ export function ReceptionPatientLookupPage() {
 
         {/* Empty state guidance when no search has been entered */}
         {query.trim().length === 0 && (
-          <Box sx={{ py: 6, textAlign: 'center', color: 'text.secondary' }}>
-            <IconUser sx={{ fontSize: 44, mb: 1, opacity: 0.35, color: '#38BDF8' }} />
-            <Typography variant="body1" sx={{ fontWeight: 650, color: 'text.primary' }}>
+          <Box sx={{ py: 5, textAlign: 'center', color: 'text.secondary' }}>
+            <Box
+              sx={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                bgcolor: 'rgba(27, 110, 194, 0.10)',
+                color: 'primary.main',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                mb: 1.5,
+              }}
+            >
+              <IconUser sx={{ fontSize: 28 }} />
+            </Box>
+            <Typography variant="body1" sx={{ fontWeight: 700, color: 'text.primary' }}>
               Nhập từ khóa để tra cứu hồ sơ người bệnh
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              Hỗ trợ tìm kiếm nhanh theo Mã người bệnh (VD: P001), Họ và tên, Số điện thoại, CCCD hoặc Mã BHYT.
+              Hỗ trợ tìm kiếm hoặc dán nhanh theo Mã người bệnh (VD: P001), Họ và tên, Số điện thoại, CCCD hoặc Mã BHYT.
             </Typography>
           </Box>
         )}
@@ -107,7 +123,8 @@ export function ReceptionPatientLookupPage() {
 
         {/* Results Table */}
         {hasSearchTerm && patients.data && patients.data.items.length > 0 && (
-          <Table size="small" sx={{ mt: 3 }}>
+          <TableContainer sx={{ mt: 3 }}>
+            <Table size="small">
             <TableHead>
               <TableRow>
                 <TableCell sx={{ fontWeight: 700 }}>Họ và tên người bệnh</TableCell>
@@ -150,6 +167,7 @@ export function ReceptionPatientLookupPage() {
               })}
             </TableBody>
           </Table>
+          </TableContainer>
         )}
 
         {/* No results notice */}
@@ -249,28 +267,30 @@ export function ReceptionPatientLookupPage() {
                   Chưa có lịch sử lượt khám nào được ghi nhận cho người bệnh này.
                 </Alert>
               ) : (
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ fontWeight: 700 }}>Mã ca khám</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>Lý do khám</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>Trạng thái</TableCell>
-                      <TableCell sx={{ fontWeight: 700 }}>Thời gian</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {summary.data.recent_encounters.map(encounter => (
-                      <TableRow key={encounter.id} hover>
-                        <TableCell sx={{ fontWeight: 650 }}>{encounter.code}</TableCell>
-                        <TableCell>{encounter.reason_for_visit}</TableCell>
-                        <TableCell>
-                          <Chip label={encounter.status} size="small" variant="outlined" />
-                        </TableCell>
-                        <TableCell>{new Date(encounter.created_at).toLocaleString('vi-VN')}</TableCell>
+                <TableContainer>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 700 }}>Mã ca khám</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Lý do khám</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Trạng thái</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Thời gian</TableCell>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHead>
+                    <TableBody>
+                      {summary.data.recent_encounters.map(encounter => (
+                        <TableRow key={encounter.id} hover>
+                          <TableCell sx={{ fontWeight: 650 }}>{encounter.code}</TableCell>
+                          <TableCell>{encounter.reason_for_visit}</TableCell>
+                          <TableCell>
+                            <Chip label={encounter.status} size="small" variant="outlined" />
+                          </TableCell>
+                          <TableCell>{new Date(encounter.created_at).toLocaleString('vi-VN')}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
               )}
             </Paper>
           )}

@@ -41,7 +41,7 @@ export function PublicContentAdminPage() {
   const error = saveProfile.error || savePost.error || transition.error
 
   return <Stack spacing={4}>
-    <Box><Typography variant="h4">Nội dung website công khai</Typography><Typography color="text.secondary">Cập nhật thông tin bệnh viện, soạn bản nháp và kiểm soát thời điểm nội dung xuất hiện trên trang chủ.</Typography></Box>
+    <Box><Typography variant="h4" component="h1" sx={{ fontWeight: 800 }}>Nội dung website công khai</Typography><Typography color="text.secondary">Cập nhật thông tin bệnh viện, soạn bản nháp và kiểm soát thời điểm nội dung xuất hiện trên trang chủ.</Typography></Box>
     {error instanceof Error && <Alert severity="error">{error.message}</Alert>}
     <Card><CardContent><Typography variant="h6" gutterBottom>Thông tin bệnh viện</Typography><Grid container spacing={2}>
       <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth label="Tên bệnh viện (VI)" value={profile.name_vi} onChange={e => setProfile({ ...profile, name_vi: e.target.value })} required /></Grid>
@@ -49,14 +49,14 @@ export function PublicContentAdminPage() {
       <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth multiline minRows={3} label="Giới thiệu (VI)" value={profile.summary_vi} onChange={e => setProfile({ ...profile, summary_vi: e.target.value })} /></Grid>
       <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth multiline minRows={3} label="Introduction (EN)" value={profile.summary_en} onChange={e => setProfile({ ...profile, summary_en: e.target.value })} /></Grid>
       <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth label="Địa chỉ" value={profile.address} onChange={e => setProfile({ ...profile, address: e.target.value })} /></Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 3 }}><TextField fullWidth label="Điện thoại" value={profile.phone} onChange={e => setProfile({ ...profile, phone: e.target.value })} /></Grid>
-      <Grid size={{ xs: 12, sm: 6, md: 3 }}><TextField fullWidth label="Email" value={profile.email} onChange={e => setProfile({ ...profile, email: e.target.value })} /></Grid>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}><TextField fullWidth type="tel" autoComplete="tel" slotProps={{ htmlInput: { inputMode: 'tel' } }} label="Điện thoại" value={profile.phone} onChange={e => setProfile({ ...profile, phone: e.target.value })} /></Grid>
+      <Grid size={{ xs: 12, sm: 6, md: 3 }}><TextField fullWidth type="email" spellCheck={false} label="Email" value={profile.email} onChange={e => setProfile({ ...profile, email: e.target.value })} /></Grid>
       <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth label="Giờ làm việc (VI)" value={profile.opening_hours_vi} onChange={e => setProfile({ ...profile, opening_hours_vi: e.target.value })} /></Grid>
       <Grid size={{ xs: 12, md: 6 }}><TextField fullWidth label="Opening hours (EN)" value={profile.opening_hours_en} onChange={e => setProfile({ ...profile, opening_hours_en: e.target.value })} /></Grid>
     </Grid><Button variant="contained" sx={{ mt: 2 }} disabled={saveProfile.isPending || !profile.name_vi.trim()} onClick={() => saveProfile.mutate()}>Lưu thông tin</Button></CardContent></Card>
 
     <Card><CardContent><Typography variant="h6" gutterBottom>{editingId ? 'Chỉnh sửa nội dung' : 'Tạo nội dung mới'}</Typography><Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Chỉ hỗ trợ văn bản thuần. Nội dung mới luôn được lưu dưới dạng bản nháp.</Typography><Grid container spacing={2}>
-      <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth label="Đường dẫn (slug)" value={post.slug} onChange={e => setPost({ ...post, slug: e.target.value.toLowerCase() })} helperText="Chữ thường, số và dấu gạch ngang" required /></Grid>
+      <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth spellCheck={false} label="Đường dẫn (slug)" value={post.slug} onChange={e => setPost({ ...post, slug: e.target.value.toLowerCase() })} helperText="Chữ thường, số và dấu gạch ngang" required /></Grid>
       <Grid size={{ xs: 6, md: 2 }}><TextField select fullWidth label="Loại" value={post.kind} onChange={e => setPost({ ...post, kind: e.target.value })}><MenuItem value="NEWS">Tin tức</MenuItem><MenuItem value="ANNOUNCEMENT">Thông báo</MenuItem></TextField></Grid>
       <Grid size={{ xs: 6, md: 2 }}><TextField select fullWidth label="Mức độ" value={post.priority} onChange={e => setPost({ ...post, priority: e.target.value })}><MenuItem value="NORMAL">Bình thường</MenuItem><MenuItem value="IMPORTANT">Quan trọng</MenuItem><MenuItem value="URGENT">Khẩn</MenuItem></TextField></Grid>
       <Grid size={{ xs: 12, md: 4 }}><TextField fullWidth type="datetime-local" label="Hết hiệu lực" value={post.expires_at} onChange={e => setPost({ ...post, expires_at: e.target.value })} slotProps={{ inputLabel: { shrink: true } }} required={post.kind === 'ANNOUNCEMENT'} /></Grid>

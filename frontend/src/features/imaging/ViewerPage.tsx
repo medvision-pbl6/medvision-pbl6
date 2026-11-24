@@ -1,6 +1,6 @@
 import { ViewerOverlays } from './ViewerOverlays'
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router-dom'
 import { RenderingEngine, Enums, imageLoader, init, cache, metaData, utilities, type StackViewport, type Types } from '@cornerstonejs/core'
@@ -100,23 +100,25 @@ export default function ViewerPage() {
   return <>
     <PageTitle title={t('viewer.title')} subtitle={t('viewer.subtitle')} />
     <QueryState pending={images.isPending} error={images.error || error} retry={images.refetch} />
-    {images.data && !total && <Alert severity="info">{t('viewer.empty')}</Alert>}
-    <Stack direction="row" useFlexGap spacing={1} sx={{ mb: 2, flexWrap: "wrap" }}>
-      <Button disabled={!ready || index === 0} onClick={() => changeImage(index - 1)}>{t('viewer.previous')}</Button>
-      <Typography sx={{ alignSelf: 'center' }}>{total ? index + 1 : 0} / {total}</Typography>
-      <Button disabled={!ready || index >= total - 1} onClick={() => changeImage(index + 1)}>{t('viewer.next')}</Button>
-      <Button disabled={!ready} onClick={() => zoom(1.2)}>{t('viewer.zoomIn')}</Button><Button disabled={!ready} onClick={() => zoom(1 / 1.2)}>{t('viewer.zoomOut')}</Button>
-      <Button disabled={!ready} onClick={() => pan(-30, 0)}>{t('viewer.left')}</Button><Button disabled={!ready} onClick={() => pan(30, 0)}>{t('viewer.right')}</Button>
-      <Button disabled={!ready} onClick={() => pan(0, -30)}>{t('viewer.up')}</Button><Button disabled={!ready} onClick={() => pan(0, 30)}>{t('viewer.down')}</Button>
-      <Button disabled={!ready} onClick={() => { viewport.current?.resetCamera(); viewport.current?.resetProperties(); viewport.current?.render() }}>{t('viewer.reset')}</Button>
-    </Stack>
-    <Stack direction="row" spacing={2} sx={{ mb: 2 }}>
-      <TextField size="small" label={t('viewer.windowCenter')} type="number" value={center} onChange={e => setCenter(Number(e.target.value))} />
-      <TextField size="small" label={t('viewer.windowWidth')} type="number" value={width} onChange={e => setWidth(Math.max(1, Number(e.target.value)))} />
-      <Button disabled={!ready} onClick={applyWindow}>{t('viewer.applyWindow')}</Button>
-      <Button disabled={!ready} onClick={() => { setInvert(!invert); viewport.current?.setProperties({ invert: !invert }); viewport.current?.render() }}>{t('viewer.invert')}</Button>
-    </Stack>
-    <Box sx={{ height: '65vh', minHeight: 350, bgcolor: 'black', position: 'relative' }}>
+    {images.data && !total && <Alert severity="info" sx={{ mb: 2 }}>{t('viewer.empty')}</Alert>}
+    <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: 3 }}>
+      <Stack direction="row" useFlexGap spacing={1} sx={{ mb: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Button variant="outlined" size="small" disabled={!ready || index === 0} onClick={() => changeImage(index - 1)}>{t('viewer.previous')}</Button>
+        <Typography sx={{ alignSelf: 'center', px: 1.5, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{total ? index + 1 : 0} / {total}</Typography>
+        <Button variant="outlined" size="small" disabled={!ready || index >= total - 1} onClick={() => changeImage(index + 1)}>{t('viewer.next')}</Button>
+        <Button variant="outlined" size="small" disabled={!ready} onClick={() => zoom(1.2)}>{t('viewer.zoomIn')}</Button><Button variant="outlined" size="small" disabled={!ready} onClick={() => zoom(1 / 1.2)}>{t('viewer.zoomOut')}</Button>
+        <Button variant="outlined" size="small" disabled={!ready} onClick={() => pan(-30, 0)}>{t('viewer.left')}</Button><Button variant="outlined" size="small" disabled={!ready} onClick={() => pan(30, 0)}>{t('viewer.right')}</Button>
+        <Button variant="outlined" size="small" disabled={!ready} onClick={() => pan(0, -30)}>{t('viewer.up')}</Button><Button variant="outlined" size="small" disabled={!ready} onClick={() => pan(0, 30)}>{t('viewer.down')}</Button>
+        <Button variant="outlined" size="small" disabled={!ready} onClick={() => { viewport.current?.resetCamera(); viewport.current?.resetProperties(); viewport.current?.render() }}>{t('viewer.reset')}</Button>
+      </Stack>
+      <Stack direction="row" useFlexGap spacing={1.5} sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        <TextField size="small" label={t('viewer.windowCenter')} type="number" sx={{ width: { xs: '100%', sm: 170 } }} value={center} onChange={e => setCenter(Number(e.target.value))} />
+        <TextField size="small" label={t('viewer.windowWidth')} type="number" sx={{ width: { xs: '100%', sm: 170 } }} value={width} onChange={e => setWidth(Math.max(1, Number(e.target.value)))} />
+        <Button variant="contained" size="small" disabled={!ready} onClick={applyWindow}>{t('viewer.applyWindow')}</Button>
+        <Button variant="outlined" size="small" disabled={!ready} onClick={() => { setInvert(!invert); viewport.current?.setProperties({ invert: !invert }); viewport.current?.render() }}>{t('viewer.invert')}</Button>
+      </Stack>
+    </Paper>
+    <Box sx={{ height: { xs: '56vh', md: '68vh' }, minHeight: 360, bgcolor: '#050B14', position: 'relative', borderRadius: 3, overflow: 'hidden', border: '1px solid rgba(15, 52, 84, 0.24)', boxShadow: '0 12px 32px rgba(9, 30, 52, 0.16)' }}>
       <Box ref={element} sx={{ width: '100%', height: '100%' }} />
       <ViewerOverlays id={id} viewport={viewport} element={element} ready={ready} />
     </Box>

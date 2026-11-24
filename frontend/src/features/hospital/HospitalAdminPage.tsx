@@ -35,7 +35,7 @@ export function HospitalAdminPage() {
   const form = (event: React.FormEvent<HTMLFormElement>, path: string) => { event.preventDefault(); setSavedNotice(''); save.mutate({ path, form: new FormData(event.currentTarget) }) }
   const rooms = departments.data?.flatMap(d => d.rooms.map(room => ({ ...room, departmentName: d.name_vi }))) || []
   const wardRooms = rooms.filter(r => r.room_type === 'WARD')
-  return <Stack spacing={3}><Box><Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>Cấu hình bệnh viện</Typography><Typography color="text.secondary">Danh mục khoa, tầng, phòng, giường nội trú, dịch vụ CLS và phân công nhân sự; mọi thay đổi đều được ghi nhật ký audit.</Typography></Box>
+  return <Stack spacing={3}><Box><Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>Cấu hình bệnh viện</Typography><Typography color="text.secondary">Danh mục khoa, tầng, phòng, giường nội trú, dịch vụ CLS và phân công nhân sự; mọi thay đổi đều được ghi nhật ký audit.</Typography></Box>
     <Tabs value={tab} onChange={(_, value) => { setTab(value); setSavedNotice('') }} variant="scrollable"><Tab label="Khoa & tầng" /><Tab label="Phòng & giường" /><Tab label="Dịch vụ" /><Tab label="Hệ cơ quan" /><Tab label="Phân công" /></Tabs>
     {savedNotice && <Alert severity="success">{savedNotice}</Alert>}
     {save.error instanceof Error && <Alert severity="error">{save.error.message}</Alert>}
