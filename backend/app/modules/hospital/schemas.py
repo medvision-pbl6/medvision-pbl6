@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Priority = Literal["ROUTINE", "URGENT", "EMERGENCY"]
 
@@ -51,11 +51,19 @@ class OrderInput(BaseModel):
 
 class ResultInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    value: str = Field(default="", max_length=500)
+    value: str = Field(min_length=1, max_length=500)
     unit: str = Field(default="", max_length=50)
     reference_range: str = Field(default="", max_length=120)
     flag: str = Field(default="", max_length=30)
     notes: str = Field(default="", max_length=10000)
+
+    @field_validator("value")
+    @classmethod
+    def require_non_blank_value(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Diagnostic result value must not be blank")
+        return cleaned
 
 
 class DiagnosisInput(BaseModel):

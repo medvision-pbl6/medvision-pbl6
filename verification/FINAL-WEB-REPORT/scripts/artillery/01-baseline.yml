@@ -1,0 +1,47 @@
+config:
+  target: "http://localhost:8000"
+  phases:
+    - duration: 15
+      arrivalRate: 5
+      name: "Baseline low load (5 VUs/sec)"
+  http:
+    timeout: 15
+  defaults:
+    headers:
+      Origin: "http://localhost:5173"
+
+scenarios:
+  - name: "Baseline Hospital API Mix"
+    flow:
+      - get:
+          url: "/api/v1/health"
+      - get:
+          url: "/api/v1/public/content"
+      - get:
+          url: "/api/v1/hospital/departments"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.DOCTOR_TOKEN }}"
+      - get:
+          url: "/api/v1/patients?page=1&page_size=20"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.DOCTOR_TOKEN }}"
+      - get:
+          url: "/api/v1/encounters"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.DOCTOR_TOKEN }}"
+      - get:
+          url: "/api/v1/diagnostic-orders/queue?category=LAB"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.LAB_TOKEN }}"
+      - get:
+          url: "/api/v1/studies"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.DOCTOR_TOKEN }}"
+      - get:
+          url: "/api/v1/patient/today"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.PATIENT_TOKEN }}"
+      - get:
+          url: "/api/v1/admin/dashboard"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.ADMIN_TOKEN }}"

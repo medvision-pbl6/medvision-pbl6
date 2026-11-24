@@ -45,6 +45,7 @@ def decode_access(token: str) -> tuple[UUID, UUID]:
     try:
         data = jwt.decode(token, settings.AUTH_SECRET_KEY, algorithms=["HS256"],
                           issuer="medvision", audience="medvision-web",
+                          leeway=timedelta(seconds=5),
                           options={"require": ["exp", "iat", "sub", "sid", "type"]})
         if data["type"] != "access":
             raise ValueError("Wrong token type")

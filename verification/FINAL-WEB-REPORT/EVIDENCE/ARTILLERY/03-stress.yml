@@ -1,0 +1,41 @@
+config:
+  target: "http://localhost:8000"
+  phases:
+    - duration: 15
+      arrivalRate: 20
+      name: "Warm-up (20 VUs/sec)"
+    - duration: 15
+      arrivalRate: 20
+      rampTo: 50
+      name: "Ramp up to 50 VUs/sec"
+    - duration: 15
+      arrivalRate: 50
+      rampTo: 80
+      name: "Stress ramp to 80 VUs/sec"
+  http:
+    timeout: 15
+  defaults:
+    headers:
+      Origin: "http://localhost:5173"
+
+scenarios:
+  - name: "Stress Read Endpoints"
+    flow:
+      - get:
+          url: "/api/v1/health"
+      - get:
+          url: "/api/v1/hospital/services"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.DOCTOR_TOKEN }}"
+      - get:
+          url: "/api/v1/patients?page=1&page_size=20"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.DOCTOR_TOKEN }}"
+      - get:
+          url: "/api/v1/patient/today"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.PATIENT_TOKEN }}"
+      - get:
+          url: "/api/v1/admin/dashboard"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.ADMIN_TOKEN }}"

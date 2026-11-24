@@ -576,3 +576,13 @@ def test_phase2_backend_hardening_edge_cases(client: TestClient) -> None:
     enc2_after = client.get(f"/api/v1/encounters/{enc2['id']}", headers=doctor).json()
     assert enc2_after["status"] == "COMPLETED"
 
+
+
+def test_blank_diagnostic_result_value_is_rejected() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    from app.modules.hospital.schemas import ResultInput
+
+    with pytest.raises(ValidationError):
+        ResultInput(value="   ", unit="G/L", reference_range="4.0 - 10.0", flag="NORMAL")

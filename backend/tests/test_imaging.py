@@ -44,7 +44,7 @@ def synthetic_dicom() -> bytes:
 
 def test_dicom_original_pixels_permissions_and_lock(client: TestClient, tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(routes, "storage", LocalStorage(str(tmp_path)))
-    staff = login(client)
+    staff = login(client, "imaging_staff")
     patient = client.get("/api/v1/patients", headers=staff).json()["items"][0]
     study = client.post("/api/v1/studies", headers=staff, json={
         "patient_id": patient["id"], "description": "Synthetic imaging test",
@@ -79,7 +79,7 @@ def test_upload_limits_and_document_access(client: TestClient, tmp_path: Path, m
     local = LocalStorage(str(tmp_path))
     monkeypatch.setattr(documents, "storage", local)
     monkeypatch.setattr(settings, "MAX_UPLOAD_BYTES", 32)
-    staff = login(client)
+    staff = login(client, "imaging_staff")
     patient = client.get("/api/v1/patients", headers=staff).json()["items"][0]
     study = client.post("/api/v1/studies", headers=staff, json={
         "patient_id": patient["id"], "description": "Synthetic document test",

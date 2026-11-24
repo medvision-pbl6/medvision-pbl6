@@ -62,3 +62,31 @@ def test_argon2_hash_and_verify() -> None:
     assert encoded.startswith("$argon2id$")
     assert asyncio.run(verify_password(TEST_PASSWORD, encoded))
     assert not asyncio.run(verify_password("incorrect", encoded))
+
+
+def test_decode_access_tolerates_minor_clock_skew() -> None:
+    from datetime import timedelta
+
+    import jwt
+
+    from app.core.config import settings
+    from app.db.base import utcnow
+    from app.modules.auth.security import decode_access
+
+    now = utcnow()
+    uid, sid = uuid4(), uuid4()
+    skewed_token = jwt.encode(
+        {
+            "sub": str(uid),
+            "sid": str(sid),
+            "iat": now + timedelta(seconds=2),
+            "exp": now + timedelta(minutes=15),
+            "iss": "medvision",
+            "aud": "medvision-web",
+            "type": "access",
+        },
+        settings.AUTH_SECRET_KEY,
+        algorithm="HS256",
+    )
+    decoded_uid, decoded_sid = decode_access(skewed_token)
+    assert decoded_uid == uid and decoded_sid == sid

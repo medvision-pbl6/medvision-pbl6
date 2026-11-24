@@ -156,12 +156,14 @@ async def room_ticket(db: Db, encounter: Encounter, room: Room, actor_id: UUID,
 
 @router.get("/hospital/departments")
 async def departments(db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
-    rows = list(await db.scalars(select(Department).where(Department.is_active).order_by(Department.name_vi)))
-    output = []
-    for row in rows:
-        rooms = await db.scalars(select(Room).where(Room.department_id == row.id, Room.is_active).order_by(Room.code))
-        output.append({**serialize(row), "rooms": [serialize(room) for room in rooms]})
-    return output
+    from collections import defaultdict
+
+    dept_rows = list(await db.scalars(select(Department).where(Department.is_active).order_by(Department.name_vi)))
+    room_rows = list(await db.scalars(select(Room).where(Room.is_active).order_by(Room.code)))
+    rooms_by_dept: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
+    for room in room_rows:
+        rooms_by_dept[room.department_id].append(serialize(room))
+    return [{**serialize(row), "rooms": rooms_by_dept.get(row.id, [])} for row in dept_rows]
 
 
 @router.get("/hospital/floors")

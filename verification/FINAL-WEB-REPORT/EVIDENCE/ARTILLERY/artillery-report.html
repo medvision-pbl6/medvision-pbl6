@@ -1,0 +1,9 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>MedVision Artillery Load Test Report</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#123B5D}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:8px;text-align:right}th{background:#123B5D;color:#fff}td:first-child,th:first-child{text-align:left}</style></head>
+<body><h1>MedVision AI Platform — Artillery Load Test Report</h1><p>Executed at: 2026-11-17T03:57:59.223532 | Target: http://localhost:8000</p>
+<table><thead><tr><th>Scenario</th><th>VUs</th><th>Total Reqs</th><th>RPS</th><th>HTTP 200</th><th>Errors</th><th>Mean (ms)</th><th>p50 (ms)</th><th>p95 (ms)</th><th>p99 (ms)</th><th>Error Rate</th></tr></thead><tbody><tr><td>01-baseline</td><td>75</td><td>675</td><td>39</td><td>675</td><td>0</td><td>634.4</td><td>699.4</td><td>1107.9</td><td>1436.8</td><td>0.0%</td></tr>
+<tr><td>02-load</td><td>500</td><td>2037</td><td>36</td><td>1956</td><td>81</td><td>7495.6</td><td>7117</td><td>14332.3</td><td>14917.2</td><td>3.976%</td></tr>
+<tr><td>03-stress</td><td>1800</td><td>4242</td><td>89</td><td>2516</td><td>1726</td><td>1949.5</td><td>301.9</td><td>10832</td><td>13230.3</td><td>40.688%</td></tr>
+<tr><td>04-spike</td><td>1200</td><td>2160</td><td>60</td><td>1058</td><td>1102</td><td>6158.6</td><td>6976.1</td><td>14048.5</td><td>14917.2</td><td>51.019%</td></tr>
+</tbody></table>
+<h2>Auth Login Rate-Limit Probe</h2><p>{"name": "Auth Login Rate-Limit Verification (15 sequential attempts)", "codes": [401, 401, 401, 401, 401, 401, 401, 401, 401, 401, 429, 429, 429, 429, 429], "http_401_count": 10, "http_429_count": 5, "avg_ms": 131.4}</p></body></html>

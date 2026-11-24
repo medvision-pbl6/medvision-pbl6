@@ -42,7 +42,7 @@ def setup_job(client, monkeypatch, tmp_path):
     local=LocalStorage(str(tmp_path))
     for module in [tasks, imaging_routes, ai_routes]: monkeypatch.setattr(module,"storage",local)
     monkeypatch.setattr(settings,"INTEGRATION_MODE","mock")
-    staff=login(client)
+    staff=login(client, "imaging_staff")
     patient=client.get("/api/v1/patients",headers=staff).json()["items"][0]
     study=client.post("/api/v1/studies",headers=staff,json={"patient_id":patient["id"],"description":"Synthetic recovery test"}).json()["id"]
     prefix="/api/v1/studies/"+study

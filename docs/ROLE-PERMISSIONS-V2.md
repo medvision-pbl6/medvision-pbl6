@@ -8,12 +8,12 @@ Permissions enforce actions; routes and navigation reflect the logical role but 
 | PATIENT | own encounters, own notifications, own studies and released reports |
 | DOCTOR | encounters, consultations, diagnostic orders/results read, room queues, imaging review and reports |
 | LAB_STAFF | diagnostic order queue, result verification, queues |
-| IMAGING_STAFF | imaging order queue, DICOM/Study read/write, AI job request, queues |
+| IMAGING_STAFF | imaging order queue, DICOM/Study read/write, pre-scan clinical notes, AI job request, queues |
 | CASHIER | billing read/write and encounter read |
 | PHARMACIST | pharmacy read/write and encounter read |
 | INPATIENT_STAFF | admission read/write, patient and encounter read |
 | ADMIN | hospital catalogs, assignments, audit, user/RBAC administration and operational read/write |
-| STAFF | retained compatibility role for reception and the earlier Study workflow |
+| STAFF | read-only patient guidance and lobby support (`patients.read`, `encounters.read`, `queues.read`) |
 
 Patient-owned endpoints resolve the authenticated user's Patient record and return 404 for another patient's encounter. Raw AI/Hermes internals, doctor notes and audit logs are not exposed through patient workflow endpoints.
 

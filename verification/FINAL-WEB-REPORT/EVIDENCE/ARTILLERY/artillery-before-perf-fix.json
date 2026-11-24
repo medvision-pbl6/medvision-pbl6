@@ -1,0 +1,349 @@
+{
+  "executed_at": "2026-11-17T03:28:27.716662",
+  "target": "http://localhost:8000",
+  "baseline_stats": [
+    {
+      "container": "medvision_backend",
+      "cpu": "12.64%",
+      "mem": "130.4MiB / 11.36GiB",
+      "mem_pct": "1.12%"
+    },
+    {
+      "container": "medvision-worker-1",
+      "cpu": "0.21%",
+      "mem": "181.6MiB / 11.36GiB",
+      "mem_pct": "1.56%"
+    },
+    {
+      "container": "medvision_frontend",
+      "cpu": "19.14%",
+      "mem": "281.6MiB / 11.36GiB",
+      "mem_pct": "2.42%"
+    },
+    {
+      "container": "medvision_pgadmin",
+      "cpu": "0.05%",
+      "mem": "293.8MiB / 11.36GiB",
+      "mem_pct": "2.53%"
+    },
+    {
+      "container": "medvision_postgres",
+      "cpu": "0.03%",
+      "mem": "110.1MiB / 11.36GiB",
+      "mem_pct": "0.95%"
+    },
+    {
+      "container": "medvision_redis",
+      "cpu": "0.53%",
+      "mem": "15.77MiB / 11.36GiB",
+      "mem_pct": "0.14%"
+    },
+    {
+      "container": "medvision-ai-service-1",
+      "cpu": "0.20%",
+      "mem": "341.7MiB / 11.36GiB",
+      "mem_pct": "2.94%"
+    }
+  ],
+  "scenarios": [
+    {
+      "scenario": "01-baseline",
+      "duration_s": 58.33,
+      "metrics": {
+        "vus_created": 75,
+        "vus_completed": 73,
+        "vus_failed": 2,
+        "total_requests": 663,
+        "total_responses": 661,
+        "http_200": 661,
+        "http_401": 0,
+        "http_429": 0,
+        "http_5xx": 0,
+        "network_errors": 2,
+        "error_rate_pct": 0.302,
+        "rps_mean": 20,
+        "downloaded_bytes": 9378522,
+        "rt_min_ms": 11,
+        "rt_mean_ms": 3275.4,
+        "rt_p50_ms": 1826.6,
+        "rt_p95_ms": 10832,
+        "rt_p99_ms": 13230.3,
+        "rt_max_ms": 15007
+      },
+      "container_stats": [
+        {
+          "container": "medvision_backend",
+          "cpu": "19.97%",
+          "mem": "139.6MiB / 11.36GiB",
+          "mem_pct": "1.20%"
+        },
+        {
+          "container": "medvision-worker-1",
+          "cpu": "0.09%",
+          "mem": "181.6MiB / 11.36GiB",
+          "mem_pct": "1.56%"
+        },
+        {
+          "container": "medvision_frontend",
+          "cpu": "21.66%",
+          "mem": "281.8MiB / 11.36GiB",
+          "mem_pct": "2.42%"
+        },
+        {
+          "container": "medvision_pgadmin",
+          "cpu": "0.03%",
+          "mem": "294.8MiB / 11.36GiB",
+          "mem_pct": "2.53%"
+        },
+        {
+          "container": "medvision_postgres",
+          "cpu": "0.07%",
+          "mem": "110.1MiB / 11.36GiB",
+          "mem_pct": "0.95%"
+        },
+        {
+          "container": "medvision_redis",
+          "cpu": "0.58%",
+          "mem": "15.77MiB / 11.36GiB",
+          "mem_pct": "0.14%"
+        },
+        {
+          "container": "medvision-ai-service-1",
+          "cpu": "0.27%",
+          "mem": "341.7MiB / 11.36GiB",
+          "mem_pct": "2.94%"
+        }
+      ]
+    },
+    {
+      "scenario": "02-load",
+      "duration_s": 61.95,
+      "metrics": {
+        "vus_created": 500,
+        "vus_completed": 3,
+        "vus_failed": 497,
+        "total_requests": 707,
+        "total_responses": 210,
+        "http_200": 210,
+        "http_401": 0,
+        "http_429": 0,
+        "http_5xx": 0,
+        "network_errors": 497,
+        "error_rate_pct": 70.297,
+        "rps_mean": 20,
+        "downloaded_bytes": 3397533,
+        "rt_min_ms": 30,
+        "rt_mean_ms": 2271.5,
+        "rt_p50_ms": 179.5,
+        "rt_p95_ms": 11050.8,
+        "rt_p99_ms": 12968.3,
+        "rt_max_ms": 13662
+      },
+      "container_stats": [
+        {
+          "container": "medvision_backend",
+          "cpu": "89.35%",
+          "mem": "170.9MiB / 11.36GiB",
+          "mem_pct": "1.47%"
+        },
+        {
+          "container": "medvision-worker-1",
+          "cpu": "0.11%",
+          "mem": "181.6MiB / 11.36GiB",
+          "mem_pct": "1.56%"
+        },
+        {
+          "container": "medvision_frontend",
+          "cpu": "28.37%",
+          "mem": "283.4MiB / 11.36GiB",
+          "mem_pct": "2.44%"
+        },
+        {
+          "container": "medvision_pgadmin",
+          "cpu": "0.05%",
+          "mem": "294.8MiB / 11.36GiB",
+          "mem_pct": "2.53%"
+        },
+        {
+          "container": "medvision_postgres",
+          "cpu": "5.10%",
+          "mem": "135.9MiB / 11.36GiB",
+          "mem_pct": "1.17%"
+        },
+        {
+          "container": "medvision_redis",
+          "cpu": "0.66%",
+          "mem": "15.77MiB / 11.36GiB",
+          "mem_pct": "0.14%"
+        },
+        {
+          "container": "medvision-ai-service-1",
+          "cpu": "0.25%",
+          "mem": "341.7MiB / 11.36GiB",
+          "mem_pct": "2.94%"
+        }
+      ]
+    },
+    {
+      "scenario": "03-stress",
+      "duration_s": 82.82,
+      "metrics": {
+        "vus_created": 1800,
+        "vus_completed": 83,
+        "vus_failed": 1717,
+        "total_requests": 4316,
+        "total_responses": 2599,
+        "http_200": 2599,
+        "http_401": 0,
+        "http_429": 0,
+        "http_5xx": 0,
+        "network_errors": 1717,
+        "error_rate_pct": 39.782,
+        "rps_mean": 85,
+        "downloaded_bytes": 11906359,
+        "rt_min_ms": 8,
+        "rt_mean_ms": 2126.3,
+        "rt_p50_ms": 391.6,
+        "rt_p95_ms": 10407.3,
+        "rt_p99_ms": 14048.5,
+        "rt_max_ms": 14942
+      },
+      "container_stats": [
+        {
+          "container": "medvision_backend",
+          "cpu": "72.55%",
+          "mem": "252.9MiB / 11.36GiB",
+          "mem_pct": "2.17%"
+        },
+        {
+          "container": "medvision-worker-1",
+          "cpu": "0.03%",
+          "mem": "181.6MiB / 11.36GiB",
+          "mem_pct": "1.56%"
+        },
+        {
+          "container": "medvision_frontend",
+          "cpu": "22.73%",
+          "mem": "281.6MiB / 11.36GiB",
+          "mem_pct": "2.42%"
+        },
+        {
+          "container": "medvision_pgadmin",
+          "cpu": "0.04%",
+          "mem": "294.8MiB / 11.36GiB",
+          "mem_pct": "2.53%"
+        },
+        {
+          "container": "medvision_postgres",
+          "cpu": "0.09%",
+          "mem": "129.6MiB / 11.36GiB",
+          "mem_pct": "1.11%"
+        },
+        {
+          "container": "medvision_redis",
+          "cpu": "0.54%",
+          "mem": "16.03MiB / 11.36GiB",
+          "mem_pct": "0.14%"
+        },
+        {
+          "container": "medvision-ai-service-1",
+          "cpu": "35.65%",
+          "mem": "351.5MiB / 11.36GiB",
+          "mem_pct": "3.02%"
+        }
+      ]
+    },
+    {
+      "scenario": "04-spike",
+      "duration_s": 66.41,
+      "metrics": {
+        "vus_created": 1200,
+        "vus_completed": 77,
+        "vus_failed": 1123,
+        "total_requests": 2014,
+        "total_responses": 891,
+        "http_200": 891,
+        "http_401": 0,
+        "http_429": 0,
+        "http_5xx": 0,
+        "network_errors": 1123,
+        "error_rate_pct": 55.76,
+        "rps_mean": 27,
+        "downloaded_bytes": 533451,
+        "rt_min_ms": 131,
+        "rt_mean_ms": 6958.7,
+        "rt_p50_ms": 8186.6,
+        "rt_p95_ms": 13770.3,
+        "rt_p99_ms": 14917.2,
+        "rt_max_ms": 14958
+      },
+      "container_stats": [
+        {
+          "container": "medvision_backend",
+          "cpu": "101.01%",
+          "mem": "248.6MiB / 11.36GiB",
+          "mem_pct": "2.14%"
+        },
+        {
+          "container": "medvision-worker-1",
+          "cpu": "0.27%",
+          "mem": "181.6MiB / 11.36GiB",
+          "mem_pct": "1.56%"
+        },
+        {
+          "container": "medvision_frontend",
+          "cpu": "24.07%",
+          "mem": "281.6MiB / 11.36GiB",
+          "mem_pct": "2.42%"
+        },
+        {
+          "container": "medvision_pgadmin",
+          "cpu": "0.06%",
+          "mem": "294.8MiB / 11.36GiB",
+          "mem_pct": "2.53%"
+        },
+        {
+          "container": "medvision_postgres",
+          "cpu": "21.72%",
+          "mem": "147.5MiB / 11.36GiB",
+          "mem_pct": "1.27%"
+        },
+        {
+          "container": "medvision_redis",
+          "cpu": "1.85%",
+          "mem": "16.09MiB / 11.36GiB",
+          "mem_pct": "0.14%"
+        },
+        {
+          "container": "medvision-ai-service-1",
+          "cpu": "42.01%",
+          "mem": "341.7MiB / 11.36GiB",
+          "mem_pct": "2.94%"
+        }
+      ]
+    }
+  ],
+  "auth_ratelimit_probe": {
+    "name": "Auth Login Rate-Limit Verification (15 sequential attempts)",
+    "codes": [
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      429,
+      429,
+      429,
+      429,
+      429
+    ],
+    "http_401_count": 10,
+    "http_429_count": 5,
+    "avg_ms": 140.4
+  }
+}

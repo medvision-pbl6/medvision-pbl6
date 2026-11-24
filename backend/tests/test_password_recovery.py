@@ -83,3 +83,31 @@ def test_patient_list_masks_citizen_identifier(client: TestClient) -> None:
     assert item["citizen_id_masked"] == "********8901"
     assert "citizen_id" not in item
     assert "012345678901" not in listing.text
+
+
+def test_patient_phone_login_and_recovery_by_phone(client: TestClient) -> None:
+    receptionist = login(client, "receptionist")
+    registered = client.post("/api/v1/reception/patients", headers=receptionist, json={
+        "full_name": "Trần Bệnh Nhân SĐT", "date_of_birth": "1995-05-20", "sex": "FEMALE",
+        "phone": "0987654321", "citizen_id": "079095009876",
+        "portal_email": "patient-phone-test@example.com",
+    })
+    assert registered.status_code == 201, registered.text
+    account = registered.json()
+    temp_pw = account["temporary_password"]
+
+    login_local = client.post("/api/v1/auth/login", json={"email": "0987654321", "password": temp_pw})
+    assert login_local.status_code == 200, login_local.text
+    assert login_local.json()["user"]["display_name"] == "Trần Bệnh Nhân SĐT"
+
+    login_intl = client.post("/api/v1/auth/login", json={"email": "+84987654321", "password": temp_pw})
+    assert login_intl.status_code == 200, login_intl.text
+    assert login_intl.json()["user"]["display_name"] == "Trần Bệnh Nhân SĐT"
+
+    bad_login = client.post("/api/v1/auth/login", json={"email": "0987654321", "password": "WrongPassword123!"})
+    assert bad_login.status_code == 401
+
+    recovery_req = client.post("/api/v1/auth/password-recovery-requests", json={
+        "identity": "0987654321", "citizen_id": "079095009876", "date_of_birth": "1995-05-20",
+    })
+    assert recovery_req.status_code == 202, recovery_req.text

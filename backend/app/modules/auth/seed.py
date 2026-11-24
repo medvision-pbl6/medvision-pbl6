@@ -21,9 +21,7 @@ ROLE_GRANTS = {
         "queues.read", "queues.write",
     },
     "STAFF": {
-        "patients.read", "patients.write", "encounters.read", "encounters.write",
-        "queues.read", "queues.write", "studies.read", "studies.write",
-        "clinical.read", "clinical.write", "images.read", "images.write", "jobs.write",
+        "patients.read", "encounters.read", "queues.read",
     },
     "DOCTOR": {
         "patients.read", "encounters.read", "consultations.write", "orders.read",
@@ -38,7 +36,7 @@ ROLE_GRANTS = {
     "IMAGING_STAFF": {
         "patients.read", "encounters.read", "orders.read", "results.write",
         "queues.read", "queues.write", "studies.read", "studies.write",
-        "images.read", "images.write", "jobs.write",
+        "clinical.read", "clinical.write", "images.read", "images.write", "jobs.write",
     },
     "CASHIER": {"encounters.read", "billing.read", "billing.write", "queues.read", "queues.write"},
     "PHARMACIST": {"encounters.read", "pharmacy.read", "pharmacy.write"},

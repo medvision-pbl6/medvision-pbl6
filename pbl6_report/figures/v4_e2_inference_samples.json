@@ -1,0 +1,116 @@
+[
+  {
+    "file": "061_POSITIVE_Cardiomegaly_7610eb1f29002104c258f17b432e8d52.dcm",
+    "target_finding": "Cardiomegaly",
+    "target_score": 0.8298,
+    "target_threshold": 0.6414,
+    "target_positive": true,
+    "pseudo_bboxes": [
+      {
+        "x1": 177,
+        "y1": 187,
+        "x2": 341,
+        "y2": 303,
+        "area": 14950,
+        "area_ratio": 0.10138617621527778
+      },
+      {
+        "x1": 18,
+        "y1": 215,
+        "x2": 133,
+        "y2": 330,
+        "area": 10394,
+        "area_ratio": 0.07048882378472222
+      }
+    ],
+    "top5": [
+      {
+        "finding": "Cardiomegaly",
+        "score": 0.8298,
+        "threshold": 0.6414,
+        "positive": true
+      },
+      {
+        "finding": "Aortic enlargement",
+        "score": 0.7424,
+        "threshold": 0.6769,
+        "positive": true
+      },
+      {
+        "finding": "Other lesion",
+        "score": 0.541,
+        "threshold": 0.5208,
+        "positive": true
+      },
+      {
+        "finding": "Pulmonary fibrosis",
+        "score": 0.5313,
+        "threshold": 0.6025,
+        "positive": false
+      },
+      {
+        "finding": "Pleural thickening",
+        "score": 0.3968,
+        "threshold": 0.6005,
+        "positive": false
+      }
+    ]
+  },
+  {
+    "file": "046_POSITIVE_Pleural_effusion_942df4c44fdc6ffe0111740028a25581.dcm",
+    "target_finding": "Pleural effusion",
+    "target_score": 0.9734,
+    "target_threshold": 0.645,
+    "target_positive": true,
+    "pseudo_bboxes": [
+      {
+        "x1": 0,
+        "y1": 232,
+        "x2": 107,
+        "y2": 340,
+        "area": 9411,
+        "area_ratio": 0.06382242838541667
+      },
+      {
+        "x1": 282,
+        "y1": 261,
+        "x2": 349,
+        "y2": 343,
+        "area": 4851,
+        "area_ratio": 0.03289794921875
+      }
+    ],
+    "top5": [
+      {
+        "finding": "Pneumothorax",
+        "score": 0.9819,
+        "threshold": 0.7274,
+        "positive": true
+      },
+      {
+        "finding": "Pleural effusion",
+        "score": 0.9734,
+        "threshold": 0.645,
+        "positive": true
+      },
+      {
+        "finding": "Pleural thickening",
+        "score": 0.6221,
+        "threshold": 0.6005,
+        "positive": true
+      },
+      {
+        "finding": "Other lesion",
+        "score": 0.4782,
+        "threshold": 0.5208,
+        "positive": false
+      },
+      {
+        "finding": "Lung Opacity",
+        "score": 0.4132,
+        "threshold": 0.5997,
+        "positive": false
+      }
+    ]
+  }
+]

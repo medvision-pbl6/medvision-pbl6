@@ -1,0 +1,33 @@
+config:
+  target: "http://localhost:8000"
+  phases:
+    - duration: 10
+      arrivalRate: 10
+      name: "Pre-spike baseline (10 VUs/sec)"
+    - duration: 10
+      arrivalRate: 100
+      name: "Morning clinic rush spike (100 VUs/sec)"
+    - duration: 10
+      arrivalRate: 10
+      name: "Post-spike recovery (10 VUs/sec)"
+  http:
+    timeout: 15
+  defaults:
+    headers:
+      Origin: "http://localhost:5173"
+
+scenarios:
+  - name: "Spike Patient & Queue Polling"
+    flow:
+      - get:
+          url: "/api/v1/ready"
+      - get:
+          url: "/api/v1/patient/today"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.PATIENT_TOKEN }}"
+      - get:
+          url: "/api/v1/public/content"
+      - get:
+          url: "/api/v1/diagnostic-orders/queue?category=LAB"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.LAB_TOKEN }}"

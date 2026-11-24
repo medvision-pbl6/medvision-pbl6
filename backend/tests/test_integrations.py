@@ -45,7 +45,7 @@ def test_ai_hermes_missing_data_and_provenance(client: TestClient, test_database
             return response
 
     monkeypatch.setattr(tasks, "get_hermes_adapter", CategorizedHermes)
-    staff = login(client)
+    staff = login(client, "imaging_staff")
     patient = next(p for p in client.get("/api/v1/patients", headers=staff).json()["items"] if p["code"] == "DEMO-P001")
     study = client.post("/api/v1/studies", headers=staff, json={
         "patient_id": patient["id"], "description": "Synthetic integration test",
@@ -179,7 +179,7 @@ def test_ai_failure_is_bounded_and_worker_imports_standalone(client: TestClient,
     monkeypatch.setattr(settings, "INTEGRATION_MODE", "http")
     monkeypatch.setattr(settings, "AI_SERVICE_BASE_URL", "http://127.0.0.1:1")
     monkeypatch.setattr(ai_routes, "dicom_compatibility_code", lambda path: None)
-    staff = login(client)
+    staff = login(client, "imaging_staff")
     patient = client.get("/api/v1/patients", headers=staff).json()["items"][0]
     study = client.post("/api/v1/studies", headers=staff, json={
         "patient_id": patient["id"], "description": "Synthetic failure test",

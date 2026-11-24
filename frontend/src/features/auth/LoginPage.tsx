@@ -157,8 +157,8 @@ export function LoginPage() {
 
               <TextField
                 label={t('identity')}
-                placeholder="email@hospital.vn hoặc tên đăng nhập"
-                type="email"
+                placeholder="Email, SĐT (09xx) hoặc tên đăng nhập"
+                type="text"
                 autoComplete="username"
                 required
                 fullWidth
@@ -305,10 +305,10 @@ export function LoginPage() {
               MEDVISION LIVING HEALTHCARE PLATFORM
             </Typography>
           </Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, lineHeight: 1.3 }}>
+          <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, lineHeight: 1.3, color: '#FFFFFF' }}>
             Chăm sóc toàn diện, chẩn đoán chính xác và liền mạch
           </Typography>
-          <Typography sx={{ opacity: 0.9, fontSize: '0.95rem', lineHeight: 1.6 }}>
+          <Typography sx={{ fontSize: '0.95rem', lineHeight: 1.6, color: 'rgba(255, 255, 255, 0.92)' }}>
             Nền tảng số hóa quy trình bệnh viện thông minh, kết nối bác sĩ, bệnh nhân, điều dưỡng và các khoa cận lâm sàng trên một hệ thống bảo mật cao cấp.
           </Typography>
         </Box>
@@ -335,11 +335,12 @@ export function LoginPage() {
         <DialogContent>
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             <Typography color="text.secondary" sx={{ fontSize: '0.95rem' }}>
-              Nhập tên đăng nhập hoặc email, CCCD và ngày sinh. Yêu cầu hợp lệ được gửi đến quầy tiếp nhận; nhân viên sẽ đối chiếu giấy tờ và cấp mật khẩu tạm.
+              Nhập email, số điện thoại hoặc tên đăng nhập, số CCCD và ngày sinh. Yêu cầu hợp lệ được gửi đến quầy tiếp nhận; nhân viên sẽ đối chiếu giấy tờ và cấp mật khẩu tạm.
             </Typography>
 
             <TextField
-              label="Tên đăng nhập hoặc email"
+              label="Email, SĐT hoặc tên đăng nhập"
+              placeholder="VD: 0901234567, email@domain.com, username"
               value={recoveryIdentity}
               onChange={(event) => setRecoveryIdentity(event.target.value)}
               autoComplete="username"

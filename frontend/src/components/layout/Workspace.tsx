@@ -44,11 +44,8 @@ const navigation: Record<string, [string, string][]> = {
   ],
   STAFF: [
     ['nav.dashboard', '/staff/dashboard'],
-    ['hospital.reception', '/reception/dashboard'],
     ['hospital.patientLookup', '/reception/patients'],
     ['hospital.queue', '/reception/queue'],
-    ['nav.patients', '/staff/patients'],
-    ['nav.studies', '/staff/studies'],
   ],
   DOCTOR: [
     ['nav.dashboard', '/doctor/dashboard'],
@@ -167,7 +164,14 @@ export function Workspace() {
   }
 
   const section = location.pathname.split('/')[1]
-  const allowed = !pathRoles[section] || pathRoles[section].some((role) => me.data.roles.includes(role))
+  const baseAllowed = !pathRoles[section] || pathRoles[section].some((role) => me.data.roles.includes(role))
+  const receptionWriteBlocked =
+    location.pathname === '/reception/dashboard' && !me.data.permissions.includes('encounters.write')
+  const staffClinicalBlocked =
+    section === 'staff' &&
+    location.pathname !== '/staff/dashboard' &&
+    !me.data.permissions.includes('studies.read')
+  const allowed = baseAllowed && !receptionWriteBlocked && !staffClinicalBlocked
 
   // Render sidebar menu groups
   const renderNavLinks = () => (
