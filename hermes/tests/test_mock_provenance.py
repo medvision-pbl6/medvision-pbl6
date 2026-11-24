@@ -1,36 +1,34 @@
+"""Current backend mock provenance checks after the legacy dev stub was removed."""
+
 import unittest
+from pathlib import Path
 
 from pydantic import ValidationError
-from fastapi.testclient import TestClient
 
-from hermes.dev_stub.routes import assess, health_check
-from hermes.dev_stub.main import app
-from hermes.dev_stub.contracts import HermesRequestV1, HermesResponseV1
+from backend.app.integrations.contracts import HermesResponse
 
 
 class MockProvenanceTests(unittest.TestCase):
-    def test_stub_cannot_masquerade_as_live(self):
-        request = HermesRequestV1(study_id="study", clinical={}, symptoms=[], laboratory=[], ai_result={})
-        response = assess(request)
+    def test_mock_marker_is_explicit_and_extra_response_fields_are_rejected(self):
+        response = HermesResponse(
+            service_version="mock-1", is_mock=True,
+            assessment="DEVELOPMENT MOCK", draft_report="DEVELOPMENT MOCK DRAFT",
+        )
         self.assertTrue(response.is_mock)
-        self.assertEqual(health_check()["status"], "degraded")
-        client = TestClient(app)
-        self.assertEqual(client.get("/api/v1/health/live").status_code, 200)
-        ready = client.get("/api/v1/health/ready")
-        self.assertEqual(ready.status_code, 503)
-        self.assertEqual(ready.json()["status"], "degraded")
-        self.assertFalse(ready.json()["provider_ready"])
-        self.assertFalse(ready.json()["real_bridge_ready"])
         with self.assertRaises(ValidationError):
-            HermesResponseV1(service_version="stub", assessment="synthetic", draft_report="synthetic",
-                             is_mock=False)
+            HermesResponse.model_validate({**response.model_dump(), "clinical_approval": True})
 
-    def test_worker_request_shape_is_accepted_but_plural_field_is_rejected(self):
-        HermesRequestV1.model_validate({"study_id":"study","clinical":{},"symptoms":[],
-                                        "laboratory":[],"ai_result":{}})
-        with self.assertRaises(ValidationError):
-            HermesRequestV1.model_validate({"study_id":"study","clinical":{},"symptoms":[],
-                                            "laboratory":[],"ai_results":[]})
+    def test_current_backend_keeps_mock_local_and_real_ai_clinical_gate_closed(self):
+        root = Path(__file__).resolve().parents[2]
+        adapter = (root / "backend/app/integrations/hermes/client.py").read_text()
+        service = (root / "backend/app/modules/hermes/routes.py").read_text()
+        worker = (root / "backend/app/workers/tasks.py").read_text()
+        self.assertIn('settings.APP_ENV != "development"', adapter)
+        self.assertIn('is_mock=True', adapter)
+        self.assertIn('if not result.is_mock:', service)
+        self.assertIn('"HERMES_CLINICAL_PROVIDER_NOT_APPROVED"', service)
+        self.assertIn('if ai is not None and not ai.is_mock:', worker)
+        self.assertIn('run.error_code = "HERMES_CLINICAL_PROVIDER_NOT_APPROVED"', worker)
 
 
 if __name__ == "__main__":

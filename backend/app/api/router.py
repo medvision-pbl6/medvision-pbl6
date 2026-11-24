@@ -26,10 +26,14 @@ from app.modules.laboratory.documents import router as documents_router
 api_router.include_router(documents_router)
 
 from app.modules.ai_results.routes import router as ai_router
+from app.modules.hermes.demo_routes import router as hermes_demo_router
 from app.modules.hermes.routes import router as hermes_router
+from app.modules.hermes.workup_routes import router as hermes_workup_router
 
 api_router.include_router(ai_router)
 api_router.include_router(hermes_router)
+api_router.include_router(hermes_demo_router)
+api_router.include_router(hermes_workup_router)
 
 from app.modules.doctor_review.routes import router as review_router
 from app.modules.reports.routes import router as reports_router

@@ -214,7 +214,8 @@ def _run_parent(scenario: str, doctor: bool) -> tuple[int, dict[str, object]]:
 
 
 def _validated_live_child(child: subprocess.CompletedProcess[str],
-                          ledger: AttemptLedger, expected_oauth: int = 1) -> dict[str, object] | None:
+                          ledger: AttemptLedger, expected_oauth: int = 1,
+                          e2_demo: bool = False) -> dict[str, object] | None:
     """Accept only the controlled summary from the one synthetic child."""
     try:
         from hermes.app.llm.live_ledger import valid_telemetry
@@ -227,6 +228,8 @@ def _validated_live_child(child: subprocess.CompletedProcess[str],
                "agent_completed", "classifier_code", "first_failing_check",
                "output_item_kinds", "output_telemetry", "second_output_telemetry",
                "run_id", "epoch", "ledger_revision", "ledger_digest"}
+    if e2_demo:
+        allowed.add("demo_message")
     if (not isinstance(value, dict) or not set(value).issubset(allowed)
             or set(value) != allowed
             or value.get("mode") != "live-synthetic"
@@ -262,7 +265,9 @@ def _validated_live_child(child: subprocess.CompletedProcess[str],
             or len(value["output_item_kinds"]) > 8
             or any(not isinstance(kind, str)
                    or kind not in {"message", "reasoning", "function_call", "other"}
-                   for kind in value["output_item_kinds"])):
+                   for kind in value["output_item_kinds"])
+            or (e2_demo and (not isinstance(value.get("demo_message"), str)
+                             or len(value["demo_message"]) > 2400))):
         return None
     return value
 
@@ -289,13 +294,14 @@ def _unknown_live(ledger: AttemptLedger | None, reason: str,
 
 
 def _reconcile_live_child(child: subprocess.CompletedProcess[str],
-                          ledger: AttemptLedger, expected_oauth: int = 1) -> tuple[int, dict[str, object]]:
+                          ledger: AttemptLedger, expected_oauth: int = 1,
+                          e2_demo: bool = False) -> tuple[int, dict[str, object]]:
     try:
         snapshot = ledger.snapshot()
         counts = ledger.counts()
     except (LedgerError, OSError, ValueError):
         return _unknown_live(ledger, "LEDGER_INVALID")
-    value = _validated_live_child(child, ledger, expected_oauth)
+    value = _validated_live_child(child, ledger, expected_oauth, e2_demo)
     if value is None:
         return _unknown_live(ledger, "CHILD_SUMMARY_INVALID")
     kinds = [event["kind"] for event in snapshot["events"]]
@@ -356,14 +362,16 @@ def _reconcile_live_child(child: subprocess.CompletedProcess[str],
     return _unknown_live(ledger, "INCOMPLETE_OR_INCONSISTENT_TURN", value["code"])
 
 
-def _run_live_parent() -> tuple[int, dict[str, object]]:
-    """Saved sessions skip OPEN; every one-shot still requires local RUN."""
+def _run_live_parent(e2_demo_input: object | None = None) -> tuple[int, dict[str, object]]:
+    """Run one guarded turn; the web path requires a saved session and no OAuth UI."""
     import httpx
     from hermes.app.llm.siwc_local_oauth import (OAuthStop, authorize_once,
         authorize_persistent, load_registration, verify_model_catalog)
     from hermes.app.llm.siwc_session import SessionStore, acquire_grant
+    from hermes.app.e2_demo_input import E2DemoInput
     progress: dict[str, int] = {}
     ledger: AttemptLedger | None = None
+    demo = E2DemoInput.model_validate(e2_demo_input) if e2_demo_input is not None else None
 
     def stopped(code: str, *, oauth: int = 0, catalog: int = 0,
                 posts: int | str = 0) -> tuple[int, dict[str, object]]:
@@ -377,13 +385,13 @@ def _run_live_parent() -> tuple[int, dict[str, object]]:
         _readiness()
         registration = load_registration()
         store = SessionStore(registration)
-        if not sys.stdin.isatty():
+        if demo is None and not sys.stdin.isatty():
             return stopped("LIVE_INTERACTIVE_TTY_REQUIRED")
         with tempfile.TemporaryDirectory(prefix=TMP_PREFIX, dir=_private_temp_root()) as name:
             base = Path(name)
             os.chmod(base, 0o700)
             pinned = _prepare_copy(base)
-            frozen = _create_synthetic_fixture(base)
+            frozen = FROZEN if demo is not None else _create_synthetic_fixture(base)
             saved = store.read_optional()
             grant = None
             if saved is not None and saved.state == "CONNECTED":
@@ -398,6 +406,8 @@ def _run_live_parent() -> tuple[int, dict[str, object]]:
                     if error.code != "SIWC_REAUTH_REQUIRED":
                         raise
             if grant is None:
+                if demo is not None:
+                    return stopped("SIWC_REAUTH_REQUIRED")
                 print(json.dumps({"mode": "live-synthetic", "code": "WAITING_FOR_OPEN",
                                   "model": "gpt-6.1-sol", "maximum_posts": 2,
                                   "input": "SYNTHETIC_ONLY", "registration": "REUSED"}), flush=True)
@@ -406,14 +416,15 @@ def _run_live_parent() -> tuple[int, dict[str, object]]:
                 grant = (authorize_persistent(registration, store, progress)
                          if saved is not None else authorize_once(registration, progress))
                 session_code = "RETURNING_SIGN_IN"
-            print(json.dumps({"mode": "live-synthetic", "code": "WAITING_FOR_RUN",
+            if demo is None:
+                print(json.dumps({"mode": "live-synthetic", "code": "WAITING_FOR_RUN",
                               "model": "gpt-6.1-sol", "maximum_posts": 2,
                               "input": "SYNTHETIC_ONLY", "fixture": SYNTHETIC_SKILL,
                               "tool": "medvision_synthetic.skill_view", "tool_choice": "auto",
                               "store": False, "stream": True, "previous_run_posts": "UNKNOWN_0_TO_2",
                               "registration": "REUSED", "scope": "VERIFIED",
                               "model_catalog": "LISTED", "session": session_code}), flush=True)
-            if input("Type RUN to send at most two synthetic Responses POSTs: ").strip() != "RUN":
+            if demo is None and input("Type RUN to send at most two synthetic Responses POSTs: ").strip() != "RUN":
                 del grant
                 return stopped("LIVE_NOT_RUN_OWNER_RUN_REQUIRED",
                                oauth=progress.get("oauth_authorize_attempts", 0), catalog=1)
@@ -421,6 +432,7 @@ def _run_live_parent() -> tuple[int, dict[str, object]]:
             payload = json.dumps({"bearer": grant.bearer, "scopes": sorted(grant.scopes),
                                   "expires_at": grant.expires_at.isoformat(),
                                   "oauth_authorize_attempts": progress.get("oauth_authorize_attempts", 0),
+                                  "e2_demo_input": demo.model_dump(mode="json") if demo else None,
                                   "ledger": {"path": str(ledger.path), "run_id": ledger.run_id,
                                              "nonce": ledger.nonce, "turn_id": ledger.turn_id,
                                              "epoch": ledger.epoch, "profile": ledger.profile}},
@@ -437,7 +449,8 @@ def _run_live_parent() -> tuple[int, dict[str, object]]:
                 return _unknown_live(ledger, "CHILD_TIMEOUT")
             del payload
             return _reconcile_live_child(child, ledger,
-                                         progress.get("oauth_authorize_attempts", 0))
+                                         progress.get("oauth_authorize_attempts", 0),
+                                         demo is not None)
     except OAuthStop as error:
         return stopped(error.code, oauth=progress.get("oauth_authorize_attempts", 0),
                        catalog=progress.get("model_catalog_gets", 0))
@@ -511,10 +524,13 @@ def _worker(scenario: str, pinned: Path, frozen: Path,
     from hermes.app.llm.observation import FrozenFile, StageBinding, sha256
     from hermes.app.llm.siwc import AccessGrant, SYNTHETIC_FORMAT
     from hermes.app.native_boundary import NativePlan, NativeResponsesPolicy, native_scope, payload_digest
+    from hermes.app.e2_demo_input import E2DemoInput
     import hermes.app.llm.native_responses as bridge
 
     live = live_payload is not None
     test_live = bool(live and live_payload.get("mock_test") is True)
+    demo_raw = live_payload.get("e2_demo_input") if live else None
+    demo = E2DemoInput.model_validate(demo_raw) if demo_raw is not None else None
     if test_live and live_payload.get("bearer") != "DUMMY_LIVE_SYNTHETIC_ONLY":
         raise LocalError("LIVE_MOCK_GRANT_INVALID")
     ledger = None
@@ -581,27 +597,33 @@ def _worker(scenario: str, pinned: Path, frozen: Path,
 
         if not Path(api_call.__file__).resolve().is_relative_to(pinned):
             raise LocalError("WRONG_PINNED_SOURCE")
-        skill_id = SYNTHETIC_SKILL if live else SKILL
-        reference_path = SYNTHETIC_REFERENCE if live else REFERENCE
+        skill_id = SYNTHETIC_SKILL if live and demo is None else SKILL
+        reference_path = SYNTHETIC_REFERENCE if live and demo is None else REFERENCE
         skill_bytes = (frozen / skill_id / "SKILL.md").read_bytes()
         ref_bytes = (frozen / skill_id / reference_path).read_bytes()
+        if demo is not None and (sha256(skill_bytes) != SKILL_SHA or sha256(ref_bytes) != REFERENCE_SHA):
+            raise LocalError("E2_DEMO_FROZEN_SKILL_CHANGED")
         with patch.object(skill_tool, "_skill_search_dirs", return_value=([frozen], [frozen], frozen)):
             preload, loaded, missing = commands.build_preloaded_skills_prompt([skill_id], task_id="SYN-TASK")
         raw_skill = skill_bytes.decode("utf-8", "strict")
         if loaded != [skill_id] or missing or preload.count(raw_skill) != 1:
             raise LocalError("PRELOAD_NOT_EXACT")
-        system = "SYNTHETIC_TEST_ONLY\n" + preload
-        user = ("SYNTHETIC_USER_ONLY: call skill_view for the synthetic reference, then return JSON with status ok and a short message."
+        system = ("SYNTHETIC_E2_DEMO_ONLY\n" if demo is not None else "SYNTHETIC_TEST_ONLY\n") + preload
+        user = (demo.prompt() if demo is not None else
+                "SYNTHETIC_USER_ONLY: call skill_view for the synthetic reference, then return JSON with status ok and a short message."
                 if live else "SYNTHETIC_USER_ONLY: read the approved reference, then return two-field JSON.")
         tool_definition = {"type": "function", "function": skill_tool.SKILL_VIEW_SCHEMA}
-        binding = StageBinding("SYN-RUN", "SYN-ATTEMPT", "SYN-STAGE", "a" * 64, "b" * 64, 1)
+        binding = (StageBinding("SYN-E2-RUN", "SYN-E2-ATTEMPT", skill_id,
+                                demo.digest(), demo.digest(), 1) if demo is not None else
+                   StageBinding("SYN-RUN", "SYN-ATTEMPT", "SYN-STAGE", "a" * 64, "b" * 64, 1))
         turn = "SYN-SESSION:SYN-TASK:12345678"
-        policy = NativeResponsesPolicy(system, user, time.monotonic() + (55 if live else 35),
+        policy = NativeResponsesPolicy(system, user, time.monotonic() + (75 if live else 35),
                                        tool_schema_digest=payload_digest([tool_definition]),
                                        tool_namespace="medvision_synthetic" if live else "medvision_clinical",
                                        live_synthetic=live)
         plan = NativePlan(
-            binding, "p7-live-synthetic-v1" if live else "p7-offline-v1",
+            binding, ("e2-live-synthetic-v1" if demo is not None else
+                      "p7-live-synthetic-v1" if live else "p7-offline-v1"),
             turn, turn + ":api:1", None, (raw_skill,), frozen,
             FrozenFile(skill_id, f"{skill_id}/SKILL.md", sha256(skill_bytes)),
             FrozenFile(skill_id, f"{skill_id}/{reference_path}", sha256(ref_bytes)),
@@ -861,13 +883,41 @@ def _worker(scenario: str, pinned: Path, frozen: Path,
                 transport.close()
 
     completed = bool(result and result.get("completed"))
-    try:
-        final = json.loads(result.get("final_response", "")) if result else None
-    except (TypeError, ValueError):
-        final = None
+    raw_final = result.get("final_response", "") if result else ""
+    if demo is not None and isinstance(raw_final, str):
+        demo_text = ""
+        stripped = raw_final.strip()
+        if stripped.startswith("```"):
+            lines = stripped.splitlines()
+            if len(lines) >= 2 and lines[-1].strip() == "```":
+                stripped = "\n".join(lines[1:-1]).strip()
+        try:
+            parsed = json.loads(stripped)
+        except (TypeError, ValueError):
+            parsed = None
+            start, end = stripped.find("{"), stripped.rfind("}")
+            if 0 <= start < end:
+                try:
+                    parsed = json.loads(stripped[start:end + 1])
+                except (TypeError, ValueError):
+                    parsed = None
+        if isinstance(parsed, dict) and "message" in parsed:
+            msg = parsed["message"]
+            if isinstance(msg, list):
+                demo_text = "\n".join(str(item) for item in msg if str(item).strip()).strip()
+            elif isinstance(msg, str):
+                demo_text = msg.strip()
+        elif stripped:
+            demo_text = stripped
+        final = {"status": "ok", "message": demo_text[:2400]} if demo_text else None
+    else:
+        try:
+            final = json.loads(raw_final) if result else None
+        except (TypeError, ValueError):
+            final = None
     valid = (isinstance(final, dict) and set(final) == {"status", "message"}
              and final["status"] == "ok" and isinstance(final["message"], str)
-             and bool(final["message"]))
+             and bool(final["message"]) and (demo is None or len(final["message"]) <= 2400))
     post_count = egress_posts if live else len(calls)
     success = (scenario in {"success", "reasoning-valid", "done-terminal-empty",
                             "both-terminal-empty",
@@ -910,7 +960,7 @@ def _worker(scenario: str, pinned: Path, frozen: Path,
             classification = "UNOBSERVED"
         safe_kinds = [kind if kind in {"message", "reasoning", "function_call"} else "other"
                       for kind in item_types[:8]] if isinstance(item_types, (list, tuple)) else []
-        return (0 if success else EXIT_REJECTED), {
+        summary = {
             "mode": "live-synthetic", "code": result_code,
             "provenance": ("OFFLINE_MOCK" if test_live else
                            "LIVE_SYNTHETIC" if success else "LIVE_REJECTED"),
@@ -928,6 +978,9 @@ def _worker(scenario: str, pinned: Path, frozen: Path,
             "epoch": ledger.epoch, "ledger_revision": snapshot["revision"],
             "ledger_digest": snapshot["digest"],
         }
+        if demo is not None:
+            summary["demo_message"] = final["message"] if success else ""
+        return (0 if success else EXIT_REJECTED), summary
     return (0 if success else EXIT_REJECTED), _summary(
         result_code, scenario=scenario, elapsed_ms=int((time.monotonic() - started) * 1000),
         completed=success, fake_posts=len(calls), native_calls=len(handler_calls), receipts=receipts,
