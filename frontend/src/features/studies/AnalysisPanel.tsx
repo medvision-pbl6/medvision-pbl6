@@ -21,7 +21,7 @@ export interface HermesData { runs: { id: string; status: string; error_code: st
   missing_data: { id: string; field_name: string; reason: string; is_resolved: boolean }[]
 }[] }
 
-export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string; status: string; canQueue: boolean; canReview: boolean }) {
+export function AnalysisPanel({ id, status, canQueue, canReview, isDoctor = false }: { id: string; status: string; canQueue: boolean; canReview: boolean; isDoctor?: boolean }) {
   const { t, i18n } = useTranslation('study')
   const statusI18n = useStatusI18n()
   const { error: translateError } = useWorkflowI18n()
@@ -76,7 +76,7 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
         
       </Stack>)}
     </Paper>
-    {canReview && hasRealAi && <HermesE2Demo studyId={id} />}
-    {canReview && hasRealAi && <HermesClinicalWorkup studyId={id} />}
+    {isDoctor && canReview && hasRealAi && <HermesE2Demo studyId={id} />}
+    {isDoctor && canReview && hasRealAi && <HermesClinicalWorkup studyId={id} />}
   </Stack>
 }

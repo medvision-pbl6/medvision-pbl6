@@ -12,6 +12,7 @@
                  "allPriorities":  "Tất cả",
                  "routine":  "Thường quy",
                  "urgent":  "Khẩn cấp",
+                 "emergency":  "Cấp cứu",
                  "fromDate":  "Từ ngày",
                  "toDate":  "Đến ngày",
                  "refresh":  "Làm mới",
@@ -38,6 +39,7 @@
                 "priority":  "Độ ưu tiên",
                 "routine":  "Thường quy",
                 "urgent":  "Khẩn cấp",
+                "emergency":  "Cấp cứu",
                 "create":  "Tạo ca khám"
             },
     "setup":  {

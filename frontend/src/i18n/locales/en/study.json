@@ -12,6 +12,7 @@
                  "allPriorities":  "All",
                  "routine":  "Routine",
                  "urgent":  "Urgent",
+                 "emergency":  "Emergency",
                  "fromDate":  "From date",
                  "toDate":  "To date",
                  "refresh":  "Refresh studies",
@@ -38,6 +39,7 @@
                 "priority":  "Priority",
                 "routine":  "Routine",
                 "urgent":  "Urgent",
+                "emergency":  "Emergency",
                 "create":  "Create study"
             },
     "setup":  {

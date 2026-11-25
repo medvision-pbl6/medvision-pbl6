@@ -164,6 +164,9 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
           onChange={(e) => setRoomId(e.target.value)}
           sx={{ minWidth: { xs: '100%', sm: 320 } }}
         >
+          <MenuItem value="" disabled>
+            Chọn phòng làm việc…
+          </MenuItem>
           {rooms
             .filter((r) => !doctor || r.room_type === 'CONSULTATION')
             .map((r) => (
@@ -363,6 +366,9 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                           sx={{ minWidth: 260 }}
                           size="small"
                         >
+                          <MenuItem value="" disabled>
+                            Chọn phòng nhận điều phối…
+                          </MenuItem>
                           {rooms
                             .filter((room) => room.id !== roomId)
                             .map((room) => (
@@ -1355,6 +1361,43 @@ export function PatientVisitsPage() {
                             </Typography>
                           )}
                         </Box>
+
+                        {/* Released Radiology Reports */}
+                        {detail.data.studies && detail.data.studies.some((st) => st.report_version?.released_at) && (
+                          <Box>
+                            <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'primary.dark', mb: 0.5 }}>
+                              Báo cáo Chẩn đoán hình ảnh đã phát hành
+                            </Typography>
+                            <Stack spacing={1}>
+                              {detail.data.studies
+                                .filter((st) => st.report_version?.released_at)
+                                .map((st) => (
+                                  <Paper key={st.id} elevation={0} sx={{ p: 1.5, bgcolor: 'background.default', borderRadius: 2 }}>
+                                    <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, gap: 1 }}>
+                                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                                        {st.code} · {st.description}
+                                      </Typography>
+                                      {st.report_version && (
+                                        <Button
+                                          component={Link}
+                                          to={'/patient/reports/' + st.report_version.id}
+                                          size="small"
+                                          variant="outlined"
+                                        >
+                                          Mở chi tiết báo cáo
+                                        </Button>
+                                      )}
+                                    </Stack>
+                                    {st.report_version?.content && (
+                                      <Typography variant="body2" sx={{ mt: 1, whiteSpace: 'pre-wrap' }}>
+                                        {st.report_version.content}
+                                      </Typography>
+                                    )}
+                                  </Paper>
+                                ))}
+                            </Stack>
+                          </Box>
+                        )}
 
                         {/* Prescriptions & Care Instructions */}
                         <Box>

@@ -1,4 +1,4 @@
-export interface Department { id: string; code: string; name_vi: string; name_en: string; rooms: Room[] }
+export interface Department { id: string; code: string; name_vi: string; name_en: string; kind?: string; rooms: Room[] }
 export interface Room { id: string; department_id: string; floor_id: string; code: string; name: string; room_type: string }
 export interface PatientRecord { id: string; code: string; full_name: string; date_of_birth: string; phone: string; citizen_id: string; insurance_number: string }
 export interface DiagnosticAttachment {

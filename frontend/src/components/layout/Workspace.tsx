@@ -126,7 +126,10 @@ export function Workspace() {
 
   const me = useQuery({ queryKey: ['me'], queryFn: currentUser, retry: false, staleTime: 60_000 })
   const logout = useMutation({
-    mutationFn: signOut,
+    mutationFn: async () => {
+      await cache.cancelQueries()
+      await signOut()
+    },
     onSuccess: () => {
       cache.clear()
       navigate('/login', { replace: true })

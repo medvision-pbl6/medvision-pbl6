@@ -50,6 +50,8 @@ export function HermesE2Demo({ studyId }: { studyId: string }) {
   const cache = useQueryClient()
   const [selected, setSelected] = useState<string[]>([])
   const [resultCodes, setResultCodes] = useState<Record<string, string>>({})
+  const [runIdempotencyKey, setRunIdempotencyKey] = useState(() => crypto.randomUUID())
+  const [reassessIdempotencyKey, setReassessIdempotencyKey] = useState(() => crypto.randomUUID())
   const available = useQuery({
     queryKey: ['hermes-e2-demo', studyId],
     queryFn: () => api<DemoAvailability>('/studies/' + studyId + '/hermes-demo'),
@@ -59,9 +61,12 @@ export function HermesE2Demo({ studyId }: { studyId: string }) {
   const run = useMutation({
     mutationFn: () => api<DemoResult>('/studies/' + studyId + '/hermes-demo', {
       method: 'POST',
-      body: JSON.stringify({ idempotency_key: crypto.randomUUID() }),
+      body: JSON.stringify({ idempotency_key: runIdempotencyKey }),
     }),
-    onSuccess: () => void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] }),
+    onSuccess: () => {
+      setRunIdempotencyKey(crypto.randomUUID())
+      void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] })
+    },
   })
   const workup = useQuery({
     queryKey: ['hermes-e2-workup', studyId], enabled: available.data?.available === true,
@@ -82,9 +87,12 @@ export function HermesE2Demo({ studyId }: { studyId: string }) {
   })
   const reassess = useMutation({
     mutationFn: () => api<DemoResult>('/studies/' + studyId + '/hermes-demo/workup/reassess', {
-      method: 'POST', body: JSON.stringify({ idempotency_key: crypto.randomUUID() }),
+      method: 'POST', body: JSON.stringify({ idempotency_key: reassessIdempotencyKey }),
     }),
-    onSuccess: () => void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] }),
+    onSuccess: () => {
+      setReassessIdempotencyKey(crypto.randomUUID())
+      void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] })
+    },
   })
   const reset = useMutation({
     mutationFn: () => api('/studies/' + studyId + '/hermes-demo/workup/reset', {
@@ -93,6 +101,8 @@ export function HermesE2Demo({ studyId }: { studyId: string }) {
     onSuccess: () => {
       setSelected([])
       setResultCodes({})
+      setRunIdempotencyKey(crypto.randomUUID())
+      setReassessIdempotencyKey(crypto.randomUUID())
       run.reset()
       approve.reset()
       submitResult.reset()
@@ -169,9 +179,10 @@ export function HermesE2Demo({ studyId }: { studyId: string }) {
               }}>
                 <Checkbox
                   checked={selected.includes(item.code)}
+                  slotProps={{ input: { 'aria-label': `${item.code} — ${item.label}` } }}
                   onChange={event => setSelected(current =>
                     event.target.checked ? [...current, item.code] : current.filter(code => code !== item.code))}
-                  sx={{ p: 0.5, mt: 0.2 }}
+                  sx={{ minWidth: 44, minHeight: 44 }}
                 />
                 <Box>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
