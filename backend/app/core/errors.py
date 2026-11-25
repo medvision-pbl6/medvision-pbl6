@@ -27,6 +27,7 @@ def _apply_security_headers(request: Request, resp: Response) -> None:
 
 class DomainError(HTTPException):
     def __init__(self, code: str, message: str, status_code: int = 409) -> None:
+        self.code = code
         super().__init__(status_code, detail={"code": code, "message": message})
 
 

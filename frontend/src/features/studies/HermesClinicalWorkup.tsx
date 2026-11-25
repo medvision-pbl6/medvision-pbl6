@@ -43,8 +43,13 @@ export function HermesClinicalWorkup({ studyId }: { studyId: string }) {
       method: 'POST',
       body: JSON.stringify({ assessment_id: workup?.assessment_id, service_codes: selected }),
     }),
-    onSuccess: () => void cache.invalidateQueries({ queryKey: ['hermes-clinical-workup', studyId] }),
+    onSuccess: () => {
+      for (const key of ['hermes-clinical-workup', 'study', 'timeline']) {
+        void cache.invalidateQueries({ queryKey: [key, studyId] })
+      }
+    },
   })
+  if (query.error) return <Alert severity="error">{query.error.message}</Alert>
   if (!workup) return null
   return <Paper sx={{ p: 3 }}>
     <Stack spacing={2}>
@@ -52,7 +57,7 @@ export function HermesClinicalWorkup({ studyId }: { studyId: string }) {
       <Alert severity="warning">{t('analysis.clinicalWorkupReview')}</Alert>
       {workup.status === 'PROPOSED' && <>
         {workup.tests.map(item => <FormControlLabel key={item.id}
-          control={<Checkbox checked={selected.includes(item.service_code)} onChange={event => setSelected(current =>
+          control={<Checkbox sx={{ minWidth: 44, minHeight: 44 }} checked={selected.includes(item.service_code)} onChange={event => setSelected(current =>
             event.target.checked ? [...current, item.service_code] : current.filter(code => code !== item.service_code))} />}
           label={`${item.service_code} — ${item.reason}`} />)}
         <Button variant="contained" sx={{ alignSelf: 'flex-start' }} disabled={!selected.length || approve.isPending}

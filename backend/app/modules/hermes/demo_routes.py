@@ -19,6 +19,8 @@ import httpx
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import DomainError
@@ -185,7 +187,15 @@ async def _demo_payload(study_id: UUID, db: Db, actor: Doctor) -> dict[str, Any]
 
 @router.get("/{study_id}/hermes-demo")
 async def availability(study_id: UUID, db: Db, actor: Doctor) -> dict[str, object]:
-    payload = await _demo_payload(study_id, db, actor)
+    if "DOCTOR" not in actor.roles:
+        raise DomainError("FORBIDDEN", "Doctor role required", 403)
+    await accessible_study(db, study_id, actor)
+    try:
+        payload = await _demo_payload(study_id, db, actor)
+    except DomainError as exc:
+        if exc.code.startswith("HERMES_"):
+            return {"available": False, "clinical_use_allowed": False}
+        raise
     return {"available": True, "display_marker": MARKER,
             "model_version": payload["model_version"], "clinical_use_allowed": False}
 
@@ -264,13 +274,16 @@ async def workup_state(study_id: UUID, db: Db, actor: Doctor) -> dict[str, objec
 async def run_demo(study_id: UUID, body: RunInput, db: Db, actor: Doctor) -> dict[str, object]:
     payload = await _demo_payload(study_id, db, actor)
     if db is not None:
-        # Serialize first turns for this study before sending any live request.
-        # The transaction stays open until the verified result is persisted.
-        await db.scalar(select(Study).where(Study.id == study_id).with_for_update())
-        if await _workup(db, study_id):
+        if await _workup(db, study_id, lock=False):
             raise DomainError("HERMES_DEMO_ALREADY_STARTED", "Demo workup already started", 409)
+        if isinstance(db, AsyncSession):
+            # End read transaction so zero PostgreSQL row locks/sessions sit open during external HTTP I/O.
+            await db.rollback()
     result = await _send_demo(payload, body.idempotency_key, round_number=1)
     if result["status"] == "VERIFIED" and db is not None:
+        await db.scalar(select(Study).where(Study.id == study_id).with_for_update())
+        if await _workup(db, study_id, lock=True):
+            raise DomainError("HERMES_DEMO_ALREADY_STARTED", "Demo workup already started", 409)
         source = await db.scalar(select(AIResult).where(AIResult.study_id == study_id)
                                  .order_by(AIResult.created_at.desc()))
         if source is None:
@@ -281,13 +294,17 @@ async def run_demo(study_id: UUID, body: RunInput, db: Db, actor: Doctor) -> dic
                                uncertainty=proposal["uncertainty"],
                                round1_message=result["message"], round2_message="",
                                round2_input_sha256="")
-        db.add(row)
-        await db.flush()
-        for candidate in proposal["candidates"]:
-            db.add(HermesDemoRequest(workup_id=row.id, code=candidate["code"],
-                                     label=candidate["label"], reason=candidate["reason"],
-                                     status="CANDIDATE", result_category=""))
-        await db.commit()
+        try:
+            db.add(row)
+            await db.flush()
+            for candidate in proposal["candidates"]:
+                db.add(HermesDemoRequest(workup_id=row.id, code=candidate["code"],
+                                         label=candidate["label"], reason=candidate["reason"],
+                                         status="CANDIDATE", result_category=""))
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise DomainError("HERMES_DEMO_ALREADY_STARTED", "Demo workup already started", 409) from None
     return result
 
 
@@ -337,11 +354,11 @@ async def record_demo_result(study_id: UUID, body: ResultInput, db: Db, actor: D
 @router.post("/{study_id}/hermes-demo/workup/reassess")
 async def reassess_workup(study_id: UUID, body: RunInput, db: Db, actor: Doctor) -> dict[str, object]:
     payload = await _demo_payload(study_id, db, actor)
-    row = await _workup(db, study_id, lock=True)
+    row = await _workup(db, study_id, lock=False)
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"),
                      ensure_ascii=False, allow_nan=False).encode("utf-8")
-    if (row is None or row.status != "RESULTS_READY"
-            or row.source_sha256 != hashlib.sha256(raw).hexdigest()):
+    expected_source_sha = hashlib.sha256(raw).hexdigest()
+    if row is None or row.status != "RESULTS_READY" or row.source_sha256 != expected_source_sha:
         raise DomainError("HERMES_DEMO_WORKUP_STATE_INVALID", "Verified results are required", 409)
     requests = list(await db.scalars(select(HermesDemoRequest)
                                     .where(HermesDemoRequest.workup_id == row.id)))
@@ -351,14 +368,19 @@ async def reassess_workup(study_id: UUID, body: RunInput, db: Db, actor: Doctor)
         raise DomainError("HERMES_DEMO_WORKUP_STATE_INVALID", "All approved results are required", 409)
     second = {**payload, "round_number": 2, "prior_input_sha256": row.source_sha256,
               "workup_results": results}
+    if isinstance(db, AsyncSession):
+        await db.rollback()
     result = await _send_demo(second, body.idempotency_key, round_number=2)
     if result["status"] == "VERIFIED":
-        row.round2_message = result["message"]
-        row.round2_input_sha256 = result["input_sha256"]
-        row.status = "REASSESSED"
-        row.reassessed_by = actor.id
-        row.reassessed_at = utcnow()
-        record(db, actor.id, "hermes_demo.reassessed", "hermes_demo_workup", row.id, study_id)
+        locked = await _workup(db, study_id, lock=True)
+        if locked is None or locked.status != "RESULTS_READY" or locked.source_sha256 != expected_source_sha:
+            raise DomainError("HERMES_DEMO_WORKUP_STATE_INVALID", "Verified results are required", 409)
+        locked.round2_message = result["message"]
+        locked.round2_input_sha256 = result["input_sha256"]
+        locked.status = "REASSESSED"
+        locked.reassessed_by = actor.id
+        locked.reassessed_at = utcnow()
+        record(db, actor.id, "hermes_demo.reassessed", "hermes_demo_workup", locked.id, study_id)
         await db.commit()
     return result
 

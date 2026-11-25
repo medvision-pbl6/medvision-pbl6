@@ -130,7 +130,7 @@ async def create_patient(payload: PatientInput, request: Request, db: Db, actor:
 async def patient_detail(patient_id: UUID, request: Request, db: Db, actor: Reader) -> dict[str, Any]:
     patient = await get_row(db, Patient, patient_id)
     result = serialize(patient)
-    if "patients.write" not in actor.permissions and "consultations.write" not in actor.permissions and "clinical.read" not in actor.permissions:
+    if "consultations.write" not in actor.permissions and "clinical.read" not in actor.permissions:
         result.pop("citizen_id", None)
         result.pop("insurance_number", None)
         result["citizen_id_masked"] = mask_citizen_id(patient.citizen_id)

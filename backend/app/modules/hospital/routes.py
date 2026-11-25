@@ -455,12 +455,25 @@ async def reception_check_in(
                 await db.flush()
                 record(db, actor.id, "insurance.create", "insurance_policy", policy.id, request=request)
 
-        # Resume an unrouted REGISTERED encounter if a legacy client left one behind, else create cleanly
-        encounter = await db.scalar(
+        # Block duplicate active encounters in the target department on check-in; resume an unrouted REGISTERED draft if present
+        existing_active = await db.scalar(
             select(Encounter)
-            .where(Encounter.patient_id == patient.id, Encounter.status == "REGISTERED")
+            .where(
+                Encounter.patient_id == patient.id,
+                Encounter.status != "COMPLETED",
+                (Encounter.department_id == department.id) | (Encounter.status == "REGISTERED"),
+            )
+            .order_by(Encounter.created_at.desc())
+            .limit(1)
             .with_for_update()
         )
+        if existing_active is not None and existing_active.status != "REGISTERED":
+            raise DomainError(
+                "ACTIVE_ENCOUNTER_EXISTS",
+                "Patient already has an active encounter in progress",
+                409,
+            )
+        encounter = existing_active
         if encounter is None:
             encounter = Encounter(
                 code="E-" + uuid4().hex[:12].upper(),

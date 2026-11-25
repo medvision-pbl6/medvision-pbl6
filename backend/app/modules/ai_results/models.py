@@ -74,7 +74,7 @@ class AIResult(Base):
 
 
 class AIFinding(Base):
-    instance_id: Mapped[UUID | None] = mapped_column(ForeignKey("imaging_instances.id", ondelete="RESTRICT"), nullable=True)
+    instance_id: Mapped[UUID | None] = mapped_column(ForeignKey("imaging_instances.id", ondelete="RESTRICT"), index=True, nullable=True)
     threshold: Mapped[float | None] = mapped_column(Float, nullable=True)
     positive: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     __tablename__ = "ai_findings"

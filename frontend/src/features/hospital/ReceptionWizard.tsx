@@ -672,6 +672,9 @@ export function ReceptionWizard() {
                     set('room_id', '')
                   }}
                 >
+                  <MenuItem value="" disabled>
+                    Chọn khoa khám…
+                  </MenuItem>
                   {departments.data?.map((item) => (
                     <MenuItem key={item.id} value={item.id}>
                       {item.name_vi}
@@ -684,6 +687,9 @@ export function ReceptionWizard() {
                   value={draft.room_id}
                   onChange={(e) => set('room_id', e.target.value)}
                 >
+                  <MenuItem value="" disabled>
+                    Chọn phòng khám…
+                  </MenuItem>
                   {rooms.map((room) => (
                     <MenuItem key={room.id} value={room.id}>
                       {room.code} · {room.name}

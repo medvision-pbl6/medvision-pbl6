@@ -76,16 +76,16 @@ class HermesDemoWorkup(Base):
     )
 
     study_id: Mapped[UUID] = mapped_column(ForeignKey("studies.id", ondelete="RESTRICT"), index=True)
-    ai_result_id: Mapped[UUID] = mapped_column(ForeignKey("ai_results.id", ondelete="RESTRICT"))
+    ai_result_id: Mapped[UUID] = mapped_column(ForeignKey("ai_results.id", ondelete="RESTRICT"), index=True)
     source_sha256: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(20), default="PROPOSED")
     uncertainty: Mapped[str] = mapped_column(String(30))
     round1_message: Mapped[str] = mapped_column(Text)
     round2_message: Mapped[str] = mapped_column(Text, default="")
     round2_input_sha256: Mapped[str] = mapped_column(String(64), default="")
-    approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    reassessed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    reassessed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     reassessed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -103,7 +103,7 @@ class HermesDemoRequest(Base):
     reason: Mapped[str] = mapped_column(String(300))
     status: Mapped[str] = mapped_column(String(20), default="CANDIDATE")
     result_category: Mapped[str] = mapped_column(String(20), default="")
-    entered_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    entered_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     entered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -122,11 +122,11 @@ class HermesClinicalWorkup(Base):
 
     assessment_id: Mapped[UUID] = mapped_column(ForeignKey("hermes_assessments.id", ondelete="RESTRICT"))
     study_id: Mapped[UUID] = mapped_column(ForeignKey("studies.id", ondelete="RESTRICT"), index=True)
-    ai_result_id: Mapped[UUID] = mapped_column(ForeignKey("ai_results.id", ondelete="RESTRICT"))
-    encounter_id: Mapped[UUID | None] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), nullable=True)
+    ai_result_id: Mapped[UUID] = mapped_column(ForeignKey("ai_results.id", ondelete="RESTRICT"), index=True)
+    encounter_id: Mapped[UUID | None] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), index=True, nullable=True)
     order_id: Mapped[UUID | None] = mapped_column(ForeignKey("diagnostic_orders.id", ondelete="RESTRICT"), nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="PROPOSED")
-    approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    approved_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     results_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reassessment_state: Mapped[str] = mapped_column(String(30), default="NOT_REQUESTED")
@@ -145,4 +145,4 @@ class HermesClinicalWorkupTest(Base):
     service_code: Mapped[str] = mapped_column(String(40))
     reason: Mapped[str] = mapped_column(String(2000))
     status: Mapped[str] = mapped_column(String(20), default="CANDIDATE")
-    order_item_id: Mapped[UUID | None] = mapped_column(ForeignKey("diagnostic_order_items.id", ondelete="RESTRICT"), nullable=True)
+    order_item_id: Mapped[UUID | None] = mapped_column(ForeignKey("diagnostic_order_items.id", ondelete="RESTRICT"), index=True, nullable=True)

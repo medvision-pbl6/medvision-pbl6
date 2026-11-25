@@ -531,7 +531,10 @@ export function DoctorEncounterPage() {
                 onChange={(e) => setClinicalDraft({ ...clinicalDraft, organ_system: e.target.value })}
                 sx={{ flex: 1 }}
               >
-                {systems.data?.map((system) => (
+                {(systems.data?.length
+                  ? systems.data
+                  : [{ code: 'OTHER', name_vi: 'Khác' }]
+                ).map((system) => (
                   <MenuItem key={system.code} value={system.code}>
                     {system.name_vi}
                   </MenuItem>
@@ -927,7 +930,7 @@ export function DoctorEncounterPage() {
                     spacing={1.5}
                     sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
                   >
-                    <Typography variant="body2">
+                    <Typography variant="body2" component="div">
                       <b>{study.code}</b> — {study.description || 'Chẩn đoán hình ảnh'} ·{' '}
                       <Chip size="small" label={workflowLabel(study.status, i18n.language)} sx={{ fontWeight: 700 }} />
                     </Typography>
@@ -1149,8 +1152,11 @@ export function DoctorEncounterPage() {
               required
               fullWidth
             >
-              {departments.data
-                ?.filter((d) => d.code === 'INPATIENT' || d.code === 'GENERAL')
+              <MenuItem value="" disabled>
+                Chọn khoa nội trú tiếp nhận…
+              </MenuItem>
+              {(departments.data || [])
+                .filter((d) => d.kind === 'INPATIENT' || d.code === 'INPATIENT' || d.code === 'GENERAL')
                 .map((d) => (
                   <MenuItem key={d.id} value={d.id}>
                     {d.name_vi}
