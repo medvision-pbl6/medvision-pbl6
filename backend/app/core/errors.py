@@ -1,10 +1,28 @@
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.core.config import settings
+
+
+def _apply_security_headers(request: Request, resp: Response) -> None:
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
+        resp.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'self' https://cdn.jsdelivr.net data:; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; frame-ancestors 'none'",
+        )
+    else:
+        resp.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+    if settings.COOKIE_SECURE:
+        resp.headers.setdefault("Strict-Transport-Security", "max-age=63072000; includeSubDomains")
 
 
 class DomainError(HTTPException):
@@ -20,16 +38,22 @@ def register_errors(app: FastAPI) -> None:
         except ValueError:
             correlation = uuid4()
         request.state.request_id = correlation
-        response = await call_next(request)
-        response.headers["X-Request-ID"] = str(correlation)
-        response.headers["Cache-Control"] = "no-store"
-        return response
+        resp = await call_next(request)
+        resp.headers["X-Request-ID"] = str(correlation)
+        resp.headers["Cache-Control"] = "no-store"
+        _apply_security_headers(request, resp)
+        return resp
 
     def response(request: Request, code: str, message: str, status: int) -> JSONResponse:
-        return JSONResponse(status_code=status, content={
+        corr = str(getattr(request.state, "request_id", uuid4()))
+        resp = JSONResponse(status_code=status, content={
             "error": {"code": code, "message": message, "details": []},
-            "request_id": str(getattr(request.state, "request_id", uuid4())),
+            "request_id": corr,
         })
+        resp.headers["X-Request-ID"] = corr
+        resp.headers["Cache-Control"] = "no-store"
+        _apply_security_headers(request, resp)
+        return resp
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
