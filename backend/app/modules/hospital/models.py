@@ -95,7 +95,7 @@ class Encounter(Base):
     primary_doctor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     department_id: Mapped[UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="RESTRICT"), index=True, nullable=True)
     room_id: Mapped[UUID | None] = mapped_column(ForeignKey("rooms.id", ondelete="RESTRICT"), index=True, nullable=True)
-    insurance_policy_id: Mapped[UUID | None] = mapped_column(ForeignKey("insurance_policies.id", ondelete="RESTRICT"), nullable=True)
+    insurance_policy_id: Mapped[UUID | None] = mapped_column(ForeignKey("insurance_policies.id", ondelete="RESTRICT"), index=True, nullable=True)
     reason_for_visit: Mapped[str] = mapped_column(String(1000))
     initial_symptoms: Mapped[str] = mapped_column(Text, default="")
     symptom_duration: Mapped[str] = mapped_column(String(150), default="")
@@ -145,8 +145,8 @@ class ServiceCatalog(Base):
     name_vi: Mapped[str] = mapped_column(String(200))
     name_en: Mapped[str] = mapped_column(String(200), default="")
     category: Mapped[str] = mapped_column(String(30))
-    default_department_id: Mapped[UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="RESTRICT"), nullable=True)
-    default_room_id: Mapped[UUID | None] = mapped_column(ForeignKey("rooms.id", ondelete="RESTRICT"), nullable=True)
+    default_department_id: Mapped[UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="RESTRICT"), index=True, nullable=True)
+    default_room_id: Mapped[UUID | None] = mapped_column(ForeignKey("rooms.id", ondelete="RESTRICT"), index=True, nullable=True)
     reference_range: Mapped[str] = mapped_column(String(120), default="")
     unit: Mapped[str] = mapped_column(String(50), default="")
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
@@ -167,11 +167,11 @@ class DiagnosticOrderItem(Base):
 
     order_id: Mapped[UUID] = mapped_column(ForeignKey("diagnostic_orders.id", ondelete="RESTRICT"), index=True)
     service_id: Mapped[UUID] = mapped_column(ForeignKey("service_catalog.id", ondelete="RESTRICT"), index=True)
-    destination_room_id: Mapped[UUID | None] = mapped_column(ForeignKey("rooms.id", ondelete="RESTRICT"), nullable=True)
+    destination_room_id: Mapped[UUID | None] = mapped_column(ForeignKey("rooms.id", ondelete="RESTRICT"), index=True, nullable=True)
     priority: Mapped[str] = mapped_column(String(20), default="ROUTINE")
     notes: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="ORDERED", index=True)
-    verified_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    verified_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -185,7 +185,7 @@ class DiagnosticResult(Base):
     reference_range: Mapped[str] = mapped_column(String(120), default="")
     flag: Mapped[str] = mapped_column(String(30), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
-    entered_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    entered_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
 
 
 class Diagnosis(Base):
@@ -203,7 +203,7 @@ class Prescription(Base):
     __tablename__ = "prescriptions"
 
     encounter_id: Mapped[UUID] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), unique=True, index=True)
-    doctor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    doctor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     status: Mapped[str] = mapped_column(String(20), default="ACTIVE")
 
 
@@ -228,7 +228,7 @@ class CareInstruction(Base):
     __tablename__ = "care_instructions"
 
     encounter_id: Mapped[UUID] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), unique=True, index=True)
-    approved_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    approved_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     activity_advice: Mapped[str] = mapped_column(Text, default="")
     diet_advice: Mapped[str] = mapped_column(Text, default="")
     follow_up: Mapped[str] = mapped_column(Text, default="")
@@ -245,7 +245,7 @@ class Invoice(Base):
     total: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     paid_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    cashier_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    cashier_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     payment_method: Mapped[str] = mapped_column(String(40), default="CASH")
     payment_reference: Mapped[str] = mapped_column(String(120), default="")
     payment_note: Mapped[str] = mapped_column(Text, default="")
@@ -265,7 +265,7 @@ class PharmacyDispense(Base):
 
     prescription_id: Mapped[UUID] = mapped_column(ForeignKey("prescriptions.id", ondelete="RESTRICT"), unique=True, index=True)
     status: Mapped[str] = mapped_column(String(20), default="WAITING", index=True)
-    pharmacist_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    pharmacist_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
     ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispensed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -274,9 +274,9 @@ class Admission(Base):
     __tablename__ = "admissions"
 
     encounter_id: Mapped[UUID] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), unique=True, index=True)
-    department_id: Mapped[UUID] = mapped_column(ForeignKey("departments.id", ondelete="RESTRICT"))
-    requested_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
-    bed_id: Mapped[UUID | None] = mapped_column(ForeignKey("beds.id", ondelete="RESTRICT"), nullable=True)
+    department_id: Mapped[UUID] = mapped_column(ForeignKey("departments.id", ondelete="RESTRICT"), index=True)
+    requested_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    bed_id: Mapped[UUID | None] = mapped_column(ForeignKey("beds.id", ondelete="RESTRICT"), index=True, nullable=True)
     reason: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default="REQUESTED", index=True)
     discharged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -316,7 +316,7 @@ class ClinicalDecisionRun(Base):
     __tablename__ = "clinical_decision_runs"
 
     encounter_id: Mapped[UUID] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), index=True)
-    requested_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    requested_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     provider: Mapped[str] = mapped_column(String(80))
     provider_version: Mapped[str] = mapped_column(String(80))
     status: Mapped[str] = mapped_column(String(30), default="COMPLETED")

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -8,6 +8,12 @@ from app.db.base import Base
 
 class ClinicalDocument(Base):
     __tablename__ = "clinical_documents"
+    __table_args__ = (
+        CheckConstraint(
+            "study_id IS NOT NULL OR diagnostic_order_item_id IS NOT NULL",
+            name="clinical_document_owner",
+        ),
+    )
 
     study_id: Mapped[UUID | None] = mapped_column(ForeignKey("studies.id", ondelete="RESTRICT"), index=True, nullable=True)
     diagnostic_order_item_id: Mapped[UUID | None] = mapped_column(

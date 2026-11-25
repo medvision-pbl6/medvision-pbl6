@@ -20,7 +20,7 @@ class HospitalProfile(Base):
     email: Mapped[str] = mapped_column(String(254), default="")
     opening_hours_vi: Mapped[str] = mapped_column(String(500), default="")
     opening_hours_en: Mapped[str] = mapped_column(String(500), default="")
-    updated_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    updated_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
 
 
 class PublicPost(Base):
@@ -42,5 +42,5 @@ class PublicPost(Base):
     priority: Mapped[str] = mapped_column(String(20), default="NORMAL")
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
-    updated_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    updated_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
