@@ -68,3 +68,7 @@ httpx==0.28.1 is now a runtime dependency for external HTTP adapters (same pinne
 
 ## UI Motion additions
 - framer-motion ^14.6.0: cung cấp hệ thống hoạt ảnh cuộn trang (scroll reveal với whileInView), hiệu ứng xuất hiện tuần tự (stagger children) và chuyển cảnh hình ảnh (AnimatePresence) cho Landing Page và các thành phần giao diện bệnh viện số theo yêu cầu nâng cấp trải nghiệm người dùng.
+
+## Frontend QA & Static Analysis devDependencies (System Testing Remediation)
+- eslint + @eslint/js + @babel/eslint-parser + @babel/preset-typescript + globals: cung cấp trình phân tích tĩnh ESLint Flat Config tương thích hoàn toàn với `typescript@7.0.2` đã khóa cho script `npm run lint` trong `package.json`.
+- vitest + @testing-library/react + @testing-library/dom + @testing-library/jest-dom + jsdom: bộ kiểm thử đơn vị và bất đồng bộ cho logic nghiệp vụ y tế Việt Nam (SĐT, CCCD, BHYT, ngày sinh) và các trạng thái giao diện `Loading` / `Error` / `Retry`.
