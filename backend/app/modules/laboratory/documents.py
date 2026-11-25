@@ -29,16 +29,19 @@ async def documents(study_id: UUID, db: Db, actor: Reader) -> list[dict[str, Any
 @router.post("/studies/{study_id}/documents", status_code=201)
 async def upload_document(study_id: UUID, request: Request, db: Db, actor: Writer,
                           title: Annotated[str, Query(min_length=1, max_length=255)]) -> dict[str, Any]:
-    study = await accessible_study(db, study_id, actor, lock=True)
-    editable(study)
+    precheck = await accessible_study(db, study_id, actor, lock=False)
+    editable(precheck)
     if request.headers.get("content-type", "").split(";")[0] != "application/pdf":
         raise DomainError("UNSUPPORTED_MEDIA_TYPE", "Only PDF clinical documents are accepted", 415)
+    await db.commit()  # End read-only precheck transaction while streaming PDF upload to disk.
     saved = await storage.save(study_id, request.stream())
     committed = False
     try:
         with storage.path(saved.key).open("rb") as stream:
             if stream.read(5) != b"%PDF-":
                 raise DomainError("INVALID_DOCUMENT", "Missing PDF signature", 422)
+        study = await accessible_study(db, study_id, actor, lock=True)
+        editable(study)
         row = ClinicalDocument(study_id=study_id, title=title, storage_key=saved.key,
                                checksum=saved.checksum, size_bytes=saved.size,
                                mime_type="application/pdf", uploaded_by=actor.id)

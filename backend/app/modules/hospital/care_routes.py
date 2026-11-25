@@ -34,7 +34,11 @@ from app.modules.hospital.models import (
     ServiceCatalog,
     StaffAssignment,
 )
-from app.modules.hospital.routes import accessible_encounter, room_ticket
+from app.modules.hospital.routes import (
+    accessible_encounter,
+    ensure_assigned_doctor,
+    room_ticket,
+)
 from app.modules.hospital.schemas import (
     AdmissionInput,
     BedAssignmentInput,
@@ -106,18 +110,17 @@ async def verify_diagnostic_item(db: Db, item: DiagnosticOrderItem, actor_id: UU
     all_items = await encounter_orders(db, encounter.id)
     if all(row.status == "VERIFIED" for row in all_items):
         order.status = "COMPLETED"
-        if encounter.status == "WAITING_DIAGNOSTIC":
-            transition_encounter(db, encounter, "DIAGNOSTIC_IN_PROGRESS", actor_id, request=request)
+        if encounter.status in {"WAITING_DIAGNOSTIC", "DIAGNOSTIC_IN_PROGRESS", "RESULTS_PENDING"}:
+            if encounter.status == "WAITING_DIAGNOSTIC":
+                transition_encounter(db, encounter, "DIAGNOSTIC_IN_PROGRESS", actor_id, request=request)
             transition_encounter(db, encounter, "RESULTS_READY", actor_id, request=request)
-        elif encounter.status == "DIAGNOSTIC_IN_PROGRESS" or encounter.status == "RESULTS_PENDING":
-            transition_encounter(db, encounter, "RESULTS_READY", actor_id, request=request)
-        if encounter.room_id:
-            room = await get_row(db, Room, encounter.room_id)
-            transition_encounter(db, encounter, "WAITING_RECONSULTATION", actor_id, request=request)
-            ticket_obj = await room_ticket(db, encounter, room, actor_id, kind="RECONSULTATION")
-            db.add(Notification(patient_id=encounter.patient_id, encounter_id=encounter.id,
-                                type="RETURN_TO_DOCTOR", title="Quay lại phòng khám",
-                                message=f"Kết quả đã sẵn sàng. Số thứ tự {ticket_obj.ticket_number}"))
+            if encounter.room_id:
+                room = await get_row(db, Room, encounter.room_id)
+                transition_encounter(db, encounter, "WAITING_RECONSULTATION", actor_id, request=request)
+                ticket_obj = await room_ticket(db, encounter, room, actor_id, kind="RECONSULTATION")
+                db.add(Notification(patient_id=encounter.patient_id, encounter_id=encounter.id,
+                                    type="RETURN_TO_DOCTOR", title="Quay lại phòng khám",
+                                    message=f"Kết quả đã sẵn sàng. Số thứ tự {ticket_obj.ticket_number}"))
     else:
         if encounter.status == "DIAGNOSTIC_IN_PROGRESS":
             transition_encounter(db, encounter, "RESULTS_PENDING", actor_id, request=request)
@@ -127,11 +130,52 @@ async def verify_diagnostic_item(db: Db, item: DiagnosticOrderItem, actor_id: UU
     await mark_application_results_verified(db, order.id, actor_id)
 
 
+async def _complete_active_consultation_tickets(
+    db: Db,
+    encounter_id: UUID,
+    actor_id: UUID,
+    request: Request | None = None,
+) -> None:
+    active_tickets = list(
+        await db.scalars(
+            select(QueueTicket)
+            .where(
+                QueueTicket.encounter_id == encounter_id,
+                QueueTicket.queue_kind.in_(["CONSULTATION", "RECONSULTATION"]),
+                QueueTicket.status == "IN_SERVICE",
+            )
+            .with_for_update()
+        )
+    )
+    for ticket in active_tickets:
+        transition_ticket(db, ticket, "COMPLETED", actor_id, request)
+        ticket.service_ended_at = utcnow()
+
+
+async def _ensure_attachment_read_access(db: Db, item: DiagnosticOrderItem, actor: Actor) -> None:
+    order = await get_row(db, DiagnosticOrder, item.order_id)
+    encounter = await get_row(db, Encounter, order.encounter_id)
+    if "results.read" in actor.permissions or "consultations.write" in actor.permissions or "ADMIN" in actor.roles:
+        return
+    if "results.write" in actor.permissions:
+        await ensure_diagnostic_item_access(db, item, actor)
+        return
+    patient = await db.get(Patient, encounter.patient_id)
+    if patient is not None and patient.user_id == actor.id:
+        if item.status != "VERIFIED":
+            raise DomainError("RESULT_NOT_VERIFIED", "Diagnostic attachment is available after result verification", 403)
+        return
+    if "PATIENT" in actor.roles:
+        raise DomainError("NOT_FOUND", "Attachment not found", 404)
+    raise DomainError("FORBIDDEN", "You do not have permission for this action", 403)
+
+
 @router.post("/encounters/{encounter_id}/decision-support", status_code=201)
 async def run_decision_support(encounter_id: UUID, request: Request, db: Db, actor: Doctor) -> dict[str, Any]:
     encounter = await accessible_encounter(db, encounter_id, actor)
     if encounter.status not in {"IN_CONSULTATION", "IN_RECONSULTATION"}:
         raise DomainError("CONSULTATION_NOT_ACTIVE", "Start consultation before requesting suggestions", 409)
+    ensure_assigned_doctor(encounter, actor)
     client = clinical_decision_support_client()
     suggestions = await client.suggest(organ_system=encounter.organ_system,
                                        symptoms=encounter.initial_symptoms,
@@ -149,25 +193,30 @@ async def run_decision_support(encounter_id: UUID, request: Request, db: Db, act
 
 
 @router.get("/encounters/{encounter_id}/decision-support")
-async def decision_support_history(encounter_id: UUID, db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
+async def decision_support_history(encounter_id: UUID, db: Db, actor: Doctor) -> list[dict[str, Any]]:
     await accessible_encounter(db, encounter_id, actor)
     runs = list((await db.scalars(select(ClinicalDecisionRun).where(
         ClinicalDecisionRun.encounter_id == encounter_id).order_by(ClinicalDecisionRun.created_at.desc()))).all())
-    output = []
-    for run in runs:
-        suggestions = await db.scalars(select(DifferentialSuggestion).where(DifferentialSuggestion.run_id == run.id))
-        output.append({"run": serialize(run), "suggestions": [serialize(row) for row in suggestions]})
-    return output
+    run_ids = [r.id for r in runs]
+    suggestions_by_run: dict[UUID, list[dict[str, Any]]] = {}
+    if run_ids:
+        for suggestion in await db.scalars(select(DifferentialSuggestion).where(DifferentialSuggestion.run_id.in_(run_ids))):
+            suggestions_by_run.setdefault(suggestion.run_id, []).append(serialize(suggestion))
+    return [{"run": serialize(run), "suggestions": suggestions_by_run.get(run.id, [])} for run in runs]
 
-async def place_diagnostic_order(db: Db, encounter: Encounter, payload: OrderInput,
-                                 actor: Actor, request: Request | None = None) -> tuple[DiagnosticOrder, list[DiagnosticOrderItem]]:
+
+async def place_diagnostic_order(
+    db: Db,
+    encounter: Encounter,
+    payload: OrderInput,
+    actor: Actor,
+    request: Request | None = None,
+) -> tuple[DiagnosticOrder, list[DiagnosticOrderItem]]:
     """Create an order and queue tickets in the caller's transaction."""
     if encounter.status not in {"IN_CONSULTATION", "IN_RECONSULTATION"}:
         raise DomainError("CONSULTATION_NOT_ACTIVE", "Diagnostic orders require an active consultation", 409)
-    order = DiagnosticOrder(encounter_id=encounter.id, ordered_by=actor.id,
-                            reason=payload.reason, status="ORDERED")
-    db.add(order); await db.flush()
-    items = []
+    ensure_assigned_doctor(encounter, actor)
+    resolved_items: list[tuple[Any, ServiceCatalog, UUID, str]] = []
     for requested in payload.items:
         service = await get_row(db, ServiceCatalog, requested.service_id)
         if not service.is_active:
@@ -178,7 +227,25 @@ async def place_diagnostic_order(db: Db, encounter: Encounter, payload: OrderInp
         room_id = requested.destination_room_id or service.default_room_id
         if room_id is None:
             raise DomainError("ORDER_DESTINATION_REQUIRED", "Diagnostic service has no destination room", 422)
-        room = await get_row(db, Room, room_id)
+        resolved_items.append((requested, service, room_id, expected_room_type))
+
+    # Deterministic ascending lock order on destination rooms to eliminate multi-item deadlocks (CRIT-07)
+    distinct_room_ids = sorted({r_id for _, _, r_id, _ in resolved_items})
+    locked_rooms = {
+        r.id: r
+        for r in await db.scalars(
+            select(Room).where(Room.id.in_(distinct_room_ids)).order_by(Room.id).with_for_update()
+        )
+    }
+
+    order = DiagnosticOrder(encounter_id=encounter.id, ordered_by=actor.id,
+                            reason=payload.reason, status="ORDERED")
+    db.add(order); await db.flush()
+    items = []
+    for requested, service, room_id, expected_room_type in resolved_items:
+        room = locked_rooms.get(room_id)
+        if room is None:
+            raise DomainError("NOT_FOUND", "Resource not found", 404)
         if (not room.is_active or room.room_type != expected_room_type
                 or room.department_id != service.default_department_id):
             raise DomainError("INVALID_ORDER_DESTINATION", "Destination room is incompatible with the diagnostic service", 422)
@@ -188,6 +255,7 @@ async def place_diagnostic_order(db: Db, encounter: Encounter, payload: OrderInp
         db.add(item); await db.flush()
         await room_ticket(db, encounter, room, actor.id, kind=service.category, order_item_id=item.id)
         items.append(item)
+    await _complete_active_consultation_tickets(db, encounter.id, actor.id, request=request)
     transition_encounter(db, encounter, "ORDERS_PENDING", actor.id, request=request)
     transition_encounter(db, encounter, "WAITING_DIAGNOSTIC", actor.id, request=request)
     order.status = "WAITING"
@@ -283,8 +351,9 @@ async def complete_result(item_id: UUID, payload: ResultInput, request: Request,
 
 
 @router.get("/diagnostic-items/{item_id}/attachments")
-async def diagnostic_attachments(item_id: UUID, db: Db, actor: ResultReader) -> list[dict[str, Any]]:
-    await get_row(db, DiagnosticOrderItem, item_id)
+async def diagnostic_attachments(item_id: UUID, db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
+    item = await get_row(db, DiagnosticOrderItem, item_id)
+    await _ensure_attachment_read_access(db, item, actor)
     rows = await db.scalars(select(ClinicalDocument).where(
         ClinicalDocument.diagnostic_order_item_id == item_id).order_by(ClinicalDocument.created_at))
     return [serialize(row) for row in rows]
@@ -322,12 +391,22 @@ async def upload_diagnostic_attachment(item_id: UUID, request: Request, db: Db, 
 
 
 @router.get("/diagnostic-attachments/{document_id}/file")
-async def download_diagnostic_attachment(document_id: UUID, db: Db, actor: ResultReader) -> FileResponse:
+async def download_diagnostic_attachment(
+    document_id: UUID,
+    request: Request,
+    db: Db,
+    actor: CurrentActor,
+) -> FileResponse:
     row = await get_row(db, ClinicalDocument, document_id)
     if row.diagnostic_order_item_id is None:
         raise DomainError("NOT_FOUND", "Attachment not found", 404)
+    item = await get_row(db, DiagnosticOrderItem, row.diagnostic_order_item_id)
+    await _ensure_attachment_read_access(db, item, actor)
+    record(db, actor.id, "diagnostic_attachment.download", "clinical_document", row.id, request=request)
+    await db.commit()
     return FileResponse(storage.path(row.storage_key), media_type=row.mime_type,
                         filename=row.title, headers={"X-Content-Type-Options": "nosniff"})
+
 
 @router.post("/diagnostic-items/{item_id}/imaging-study", status_code=201)
 async def create_imaging_study(item_id: UUID, request: Request, db: Db,
@@ -369,6 +448,7 @@ async def finalize_diagnosis(encounter_id: UUID, payload: DiagnosisInput, reques
     encounter = await accessible_encounter(db, encounter_id, actor, lock=True)
     if encounter.status not in {"IN_CONSULTATION", "IN_RECONSULTATION"}:
         raise DomainError("CONSULTATION_NOT_ACTIVE", "Final diagnosis requires an active consultation", 409)
+    ensure_assigned_doctor(encounter, actor)
     row = Diagnosis(encounter_id=encounter.id, doctor_id=actor.id, **payload.model_dump(), is_final=True)
     db.add(row); await db.flush()
     transition_encounter(db, encounter, "DIAGNOSED", actor.id, request=request)
@@ -383,6 +463,8 @@ async def treatment_plan(encounter_id: UUID, payload: TreatmentInput, request: R
     encounter = await accessible_encounter(db, encounter_id, actor, lock=True)
     if encounter.status != "DIAGNOSED":
         raise DomainError("DIAGNOSIS_REQUIRED", "Finalize diagnosis before treatment", 409)
+    ensure_assigned_doctor(encounter, actor)
+    await _complete_active_consultation_tickets(db, encounter.id, actor.id, request=request)
     prescription = Prescription(encounter_id=encounter.id, doctor_id=actor.id)
     db.add(prescription); await db.flush()
     for item in payload.prescriptions:
@@ -420,25 +502,52 @@ async def billing_queue(db: Db, actor: Annotated[Actor, Depends(require("billing
     rows = (await db.execute(select(Invoice, Encounter, Patient.full_name)
         .join(Encounter, Encounter.id == Invoice.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
-        .where(Invoice.status == "PENDING").order_by(Invoice.created_at))).all()
+        .where(Invoice.status == "PENDING").order_by(Invoice.created_at).limit(200))).all()
+    if not rows:
+        return []
+    enc_ids = [enc.id for _, enc, _ in rows]
+    inv_ids = [inv.id for inv, _, _ in rows]
+    ticket_rows = (
+        await db.execute(
+            select(QueueTicket, Room.name)
+            .join(Room, Room.id == QueueTicket.room_id)
+            .where(
+                QueueTicket.encounter_id.in_(enc_ids),
+                QueueTicket.queue_kind == "BILLING",
+                QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"]),
+            )
+        )
+    ).all()
+    ticket_by_enc = {
+        ticket.encounter_id: {
+            "room": room_name,
+            "room_id": ticket.room_id,
+            "ticket_number": ticket.ticket_number,
+            "ticket_id": ticket.id,
+            "ticket_status": ticket.status,
+        }
+        for ticket, room_name in ticket_rows
+    }
+    items_by_inv: dict[UUID, list[InvoiceItem]] = {}
+    for item in await db.scalars(
+        select(InvoiceItem).where(InvoiceItem.invoice_id.in_(inv_ids)).order_by(InvoiceItem.created_at)
+    ):
+        items_by_inv.setdefault(item.invoice_id, []).append(item)
+
     output = []
     for invoice, encounter, name in rows:
-        ticket = await db.scalar(select(QueueTicket).where(
-            QueueTicket.encounter_id == encounter.id, QueueTicket.queue_kind == "BILLING",
-            QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"])))
-        location = None
-        if ticket:
-            room = await get_row(db, Room, ticket.room_id)
-            location = {"room": room.name, "room_id": room.id, "ticket_number": ticket.ticket_number,
-                        "ticket_id": ticket.id, "ticket_status": ticket.status}
-        items = list(await db.scalars(select(InvoiceItem).where(InvoiceItem.invoice_id == invoice.id)
-                                      .order_by(InvoiceItem.created_at)))
+        items = items_by_inv.get(invoice.id, [])
         outstanding = max(Decimal(0), invoice.total - invoice.paid_amount)
-        output.append({**serialize(invoice), "encounter_code": encounter.code,
-                       "patient_name": name, "location": location,
-                       "outstanding_amount": str(outstanding),
-                       "items": [{**serialize(item), "amount": str(item.unit_price * item.quantity)} for item in items]})
+        output.append({
+            **serialize(invoice),
+            "encounter_code": encounter.code,
+            "patient_name": name,
+            "location": ticket_by_enc.get(encounter.id),
+            "outstanding_amount": str(outstanding),
+            "items": [{**serialize(item), "amount": str(item.unit_price * item.quantity)} for item in items],
+        })
     return output
+
 
 @router.post("/invoices/{invoice_id}/pay")
 async def pay_invoice(invoice_id: UUID, payload: PaymentInput, request: Request,
@@ -495,14 +604,26 @@ async def pharmacy_queue(db: Db, actor: Annotated[Actor, Depends(require("pharma
         .join(Encounter, Encounter.id == Prescription.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
         .where(PharmacyDispense.status.in_(["WAITING", "PREPARING", "READY"]))
-        .order_by(PharmacyDispense.created_at))).all()
-    output = []
-    for dispense, prescription, encounter, name in rows:
-        items = await db.scalars(select(PrescriptionItem).where(
-            PrescriptionItem.prescription_id == prescription.id).order_by(PrescriptionItem.created_at))
-        output.append({**serialize(dispense), "encounter_code": encounter.code,
-                       "patient_name": name, "items": [serialize(item) for item in items]})
-    return output
+        .order_by(PharmacyDispense.created_at).limit(200))).all()
+    if not rows:
+        return []
+    presc_ids = [presc.id for _, presc, _, _ in rows]
+    items_by_presc: dict[UUID, list[dict[str, Any]]] = {}
+    for item in await db.scalars(
+        select(PrescriptionItem)
+        .where(PrescriptionItem.prescription_id.in_(presc_ids))
+        .order_by(PrescriptionItem.created_at)
+    ):
+        items_by_presc.setdefault(item.prescription_id, []).append(serialize(item))
+    return [
+        {
+            **serialize(dispense),
+            "encounter_code": encounter.code,
+            "patient_name": name,
+            "items": items_by_presc.get(prescription.id, []),
+        }
+        for dispense, prescription, encounter, name in rows
+    ]
 
 
 @router.post("/pharmacy/{dispense_id}/items/{item_id}/dispense")
@@ -566,24 +687,38 @@ async def admissions_queue(db: Db, actor: Annotated[Actor, Depends(require("admi
         .join(Patient, Patient.id == Encounter.patient_id)
         .join(Department, Department.id == Admission.department_id)
         .where(Admission.status.in_(["REQUESTED", "BED_ASSIGNMENT", "ADMITTED"]))
-        .order_by(Admission.created_at))).all()
-    output = []
-    for admission, encounter, patient_name, department_name in rows:
-        beds = (await db.execute(select(Bed, Room.name)
+        .order_by(Admission.created_at).limit(200))).all()
+    if not rows:
+        return []
+    dept_ids = list({adm.department_id for adm, _, _, _ in rows})
+    beds_by_dept: dict[UUID, list[dict[str, Any]]] = {}
+    for bed, room_name, dept_id in (
+        await db.execute(
+            select(Bed, Room.name, Room.department_id)
             .join(Room, Room.id == Bed.room_id)
-            .where(Room.department_id == admission.department_id,
-                   Bed.is_active, Bed.status == "AVAILABLE")
-            .order_by(Room.code, Bed.code))).all()
-        output.append({**serialize(admission), "encounter_code": encounter.code,
-                       "patient_name": patient_name, "department_name": department_name,
-                       "available_beds": [{**serialize(bed), "room_name": room_name}
-                                          for bed, room_name in beds]})
-    return output
+            .where(Room.department_id.in_(dept_ids), Bed.is_active, Bed.status == "AVAILABLE")
+            .order_by(Room.code, Bed.code)
+        )
+    ).all():
+        beds_by_dept.setdefault(dept_id, []).append({**serialize(bed), "room_name": room_name})
+    return [
+        {
+            **serialize(admission),
+            "encounter_code": encounter.code,
+            "patient_name": patient_name,
+            "department_name": department_name,
+            "available_beds": beds_by_dept.get(admission.department_id, []),
+        }
+        for admission, encounter, patient_name, department_name in rows
+    ]
+
 
 @router.post("/encounters/{encounter_id}/admission", status_code=201)
 async def request_admission(encounter_id: UUID, payload: AdmissionInput, request: Request,
                             db: Db, actor: Doctor) -> dict[str, Any]:
     encounter = await accessible_encounter(db, encounter_id, actor, lock=True)
+    ensure_assigned_doctor(encounter, actor)
+    await _complete_active_consultation_tickets(db, encounter.id, actor.id, request=request)
     if encounter.status not in {"IN_CONSULTATION", "IN_RECONSULTATION", "DIAGNOSED", "TREATMENT_PLANNED"}:
         raise DomainError("INVALID_ADMISSION_STATE", "Admission cannot be requested from this state", 409)
     await get_row(db, Department, payload.department_id)
@@ -625,9 +760,21 @@ async def transfer_bed(admission_id: UUID, payload: BedAssignmentInput, request:
     admission = await get_row(db, Admission, admission_id, lock=True)
     if admission.status != "ADMITTED" or admission.bed_id is None:
         raise DomainError("ADMISSION_NOT_ACTIVE", "Admission is not active", 409)
-    old_bed = await get_row(db, Bed, admission.bed_id, lock=True)
-    new_bed = await get_row(db, Bed, payload.bed_id, lock=True)
-    if new_bed.id == old_bed.id or not new_bed.is_active or new_bed.status != "AVAILABLE":
+    if payload.bed_id == admission.bed_id:
+        raise DomainError("BED_UNAVAILABLE", "Selected bed is not available", 409)
+    # Deterministic ascending UUID lock order on [old_bed, new_bed] to prevent cross-transfer deadlocks (CRIT-07)
+    ordered_bed_ids = sorted([admission.bed_id, payload.bed_id])
+    locked_beds = {
+        b.id: b
+        for b in await db.scalars(
+            select(Bed).where(Bed.id.in_(ordered_bed_ids)).order_by(Bed.id).with_for_update()
+        )
+    }
+    old_bed = locked_beds.get(admission.bed_id)
+    new_bed = locked_beds.get(payload.bed_id)
+    if old_bed is None or new_bed is None:
+        raise DomainError("NOT_FOUND", "Resource not found", 404)
+    if not new_bed.is_active or new_bed.status != "AVAILABLE":
         raise DomainError("BED_UNAVAILABLE", "Selected bed is not available", 409)
     room = await get_row(db, Room, new_bed.room_id)
     if room.department_id != admission.department_id:
@@ -657,6 +804,7 @@ async def discharge(admission_id: UUID, request: Request, db: Db, actor: Admissi
     record(db, actor.id, "admission.discharge", "admission", admission.id, request=request)
     await db.commit()
     return serialize(admission)
+
 
 @router.get("/patient/visits")
 async def patient_visits(db: Db, actor: CurrentActor) -> list[dict[str, Any]]:

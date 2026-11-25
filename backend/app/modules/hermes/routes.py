@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.errors import DomainError
+from app.db.base import utcnow
 from app.modules.ai_results.models import AIResult
 from app.modules.auth.dependencies import Actor, Db, require
 from app.modules.clinical.models import ClinicalInformation
@@ -77,5 +78,12 @@ async def fallback(study_id: UUID, request: Request, db: Db,
                    actor: Annotated[Actor, Depends(require("reviews.write"))]) -> dict[str, str]:
     study = await accessible_study(db, study_id, actor, lock=True)
     transition(db, study, "READY_FOR_REVIEW", actor.id, reason="Doctor elected independent review without Hermes", request=request)
+    for pending_run in await db.scalars(
+        select(HermesRun)
+        .where(HermesRun.study_id == study_id, HermesRun.status == "QUEUED")
+        .with_for_update()
+    ):
+        pending_run.status = "SKIPPED"
+        pending_run.completed_at = utcnow()
     await db.commit()
     return {"status": study.status}

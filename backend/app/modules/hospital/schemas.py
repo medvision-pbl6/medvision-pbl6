@@ -1,9 +1,17 @@
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.core.validation import (
+    MAX_MONETARY_AMOUNT,
+    validate_vn_birth_date,
+    validate_vn_citizen_id,
+    validate_vn_insurance_number,
+    validate_vn_phone,
+)
 
 Priority = Literal["ROUTINE", "URGENT", "EMERGENCY"]
 
@@ -90,7 +98,7 @@ class TreatmentInput(BaseModel):
 
 class PaymentInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    amount: Decimal = Field(ge=0)
+    amount: Decimal = Field(ge=0, le=MAX_MONETARY_AMOUNT)
     payment_method: Literal["CASH", "CARD", "TRANSFER"] = "CASH"
     reference: str = Field(default="", max_length=120)
     note: str = Field(default="", max_length=2000)
@@ -141,7 +149,7 @@ class ServiceInput(BaseModel):
     default_room_id: UUID | None = None
     reference_range: str = Field(default="", max_length=120)
     unit: str = Field(default="", max_length=50)
-    price: Decimal = Field(default=Decimal(0), ge=0)
+    price: Decimal = Field(default=Decimal(0), ge=0, le=MAX_MONETARY_AMOUNT)
 
 
 class InsuranceInput(BaseModel):
@@ -153,6 +161,18 @@ class InsuranceInput(BaseModel):
     valid_to: date | None = None
     registered_facility: str = Field(default="", max_length=255)
     notes: str = Field(default="", max_length=5000)
+
+    @field_validator("policy_number")
+    @classmethod
+    def valid_policy(cls, value: str) -> str:
+        return validate_vn_insurance_number(value, allow_empty=False)
+
+    @model_validator(mode="after")
+    def check_date_range(self) -> Self:
+        if self.valid_from and self.valid_to and self.valid_to < self.valid_from:
+            raise ValueError("valid_to cannot be earlier than valid_from")
+        return self
+
 
 class PatientRegistrationInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -170,11 +190,77 @@ class PatientRegistrationInput(BaseModel):
     insurance_valid_to: date | None = None
     insurance_notes: str = Field(default="", max_length=5000)
 
+    @field_validator("date_of_birth")
+    @classmethod
+    def valid_birth_date(cls, value: date) -> date:
+        return validate_vn_birth_date(value)
+
+    @field_validator("phone", "emergency_contact_phone")
+    @classmethod
+    def valid_phone_fields(cls, value: str) -> str:
+        return validate_vn_phone(value)
+
+    @field_validator("citizen_id")
+    @classmethod
+    def valid_cccd_field(cls, value: str) -> str:
+        return validate_vn_citizen_id(value, allow_empty=True)
+
+    @field_validator("insurance_number")
+    @classmethod
+    def valid_bhyt_field(cls, value: str) -> str:
+        return validate_vn_insurance_number(value, allow_empty=True)
+
+    @model_validator(mode="after")
+    def check_insurance_dates(self) -> Self:
+        if self.insurance_valid_from and self.insurance_valid_to and self.insurance_valid_to < self.insurance_valid_from:
+            raise ValueError("insurance_valid_to cannot be earlier than insurance_valid_from")
+        return self
+
+
+class ReceptionCheckInInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    patient_id: UUID | None = None
+    new_patient: PatientRegistrationInput | None = None
+    insurance_number: str = Field(default="", max_length=80)
+    insurance_valid_from: date | None = None
+    insurance_valid_to: date | None = None
+    insurance_notes: str = Field(default="", max_length=5000)
+    reason_for_visit: str = Field(min_length=1, max_length=1000)
+    initial_symptoms: str = Field(default="", max_length=5000)
+    symptom_duration: str = Field(default="", max_length=150)
+    initial_notes: str = Field(default="", max_length=10000)
+    priority: Priority = "ROUTINE"
+    department_id: UUID
+    room_id: UUID
+
+    @field_validator("insurance_number")
+    @classmethod
+    def valid_bhyt_field(cls, value: str) -> str:
+        return validate_vn_insurance_number(value, allow_empty=True)
+
+    @model_validator(mode="after")
+    def check_patient_choice_and_dates(self) -> Self:
+        if (self.patient_id is None) == (self.new_patient is None):
+            raise ValueError("Specify exactly one of patient_id or new_patient")
+        if self.insurance_valid_from and self.insurance_valid_to and self.insurance_valid_to < self.insurance_valid_from:
+            raise ValueError("insurance_valid_to cannot be earlier than insurance_valid_from")
+        return self
+
 
 class PasswordRecoveryCompletionInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     citizen_id: str = Field(min_length=6, max_length=30)
     date_of_birth: date
+
+    @field_validator("citizen_id")
+    @classmethod
+    def valid_cccd(cls, value: str) -> str:
+        return validate_vn_citizen_id(value, allow_empty=False)
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def valid_birth_date(cls, value: date) -> date:
+        return validate_vn_birth_date(value)
 
 
 class QueueTransferInput(BaseModel):

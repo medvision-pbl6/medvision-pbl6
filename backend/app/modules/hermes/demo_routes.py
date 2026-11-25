@@ -66,7 +66,7 @@ class ResultInput(BaseModel):
     result: Literal["NORMAL", "ABNORMAL", "INCONCLUSIVE"]
 
 
-def _proposal(value: object, payload: dict[str, Any]) -> dict[str, object]:
+def _proposal(value: object, payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(value, dict) or set(value) != {
             "profile", "uncertainty", "near_threshold_class_ids",
             "nonspecific_positive_class_ids", "candidates", "clinical_use_allowed"}:
@@ -190,7 +190,7 @@ async def availability(study_id: UUID, db: Db, actor: Doctor) -> dict[str, objec
             "model_version": payload["model_version"], "clinical_use_allowed": False}
 
 
-async def _send_demo(payload: dict[str, Any], key: UUID, *, round_number: int) -> dict[str, object]:
+async def _send_demo(payload: dict[str, Any], key: UUID, *, round_number: int) -> dict[str, Any]:
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"),
                      ensure_ascii=False, allow_nan=False).encode("utf-8")
     expected_digest = hashlib.sha256(raw).hexdigest()
@@ -273,6 +273,8 @@ async def run_demo(study_id: UUID, body: RunInput, db: Db, actor: Doctor) -> dic
     if result["status"] == "VERIFIED" and db is not None:
         source = await db.scalar(select(AIResult).where(AIResult.study_id == study_id)
                                  .order_by(AIResult.created_at.desc()))
+        if source is None:
+            raise DomainError("HERMES_DEMO_E2_RESULT_REQUIRED", "Verified E2 demo result required", 409)
         proposal = _proposal(result["workup_proposal"], payload)
         row = HermesDemoWorkup(study_id=study_id, ai_result_id=source.id,
                                source_sha256=result["input_sha256"], status="PROPOSED",

@@ -36,6 +36,21 @@ class ConfirmInput(BaseModel):
     revision: int = Field(ge=1)
 
 
+async def _serialize_versions_with_signer(db: Db, versions: list[ReportVersion]) -> list[dict[str, Any]]:
+    signer_ids = list({v.signed_by for v in versions if v.signed_by is not None})
+    signer_map: dict[UUID, str] = {}
+    if signer_ids:
+        for uid, name in (await db.execute(select(User.id, User.display_name).where(User.id.in_(signer_ids)))).all():
+            signer_map[uid] = name
+    return [
+        {
+            **serialize(v),
+            "signed_by_name": signer_map.get(v.signed_by) if v.signed_by is not None else None,
+        }
+        for v in versions
+    ]
+
+
 @router.get("/studies/{study_id}/reports")
 async def reports(study_id: UUID, request: Request, db: Db, actor: CurrentActor, own: bool = False) -> dict[str, Any]:
     await accessible_study(db, study_id, actor)
@@ -54,9 +69,10 @@ async def reports(study_id: UUID, request: Request, db: Db, actor: CurrentActor,
     if not internal:
         statement = statement.where(ReportVersion.released_at.is_not(None))
     versions = list(await db.scalars(statement.order_by(ReportVersion.number.desc())))
+    serialized_versions = await _serialize_versions_with_signer(db, versions)
     record(db, actor.id, "report.read", "report", report.id, study_id, request)
     await db.commit()
-    return {"versions": [serialize(v) for v in versions]}
+    return {"versions": serialized_versions}
 
 
 @router.post("/studies/{study_id}/reports", status_code=201)
@@ -90,7 +106,7 @@ async def save(study_id: UUID, payload: DraftInput, request: Request, db: Db, ac
         await db.flush()
     record(db, actor.id, "report.draft", "report_version", row.id, study_id, request)
     await db.commit()
-    return serialize(row)
+    return (await _serialize_versions_with_signer(db, [row]))[0]
 
 
 @router.post("/reports/{version_id}/sign")
@@ -112,7 +128,7 @@ async def sign(version_id: UUID, payload: ConfirmInput, request: Request, db: Db
         transition(db, study, "SIGNED", actor.id, request=request)
     record(db, actor.id, "report.sign", "report_version", version.id, study.id, request)
     await db.commit()
-    return serialize(version)
+    return (await _serialize_versions_with_signer(db, [version]))[0]
 
 
 @router.post("/reports/{version_id}/release")
@@ -130,19 +146,19 @@ async def release(version_id: UUID, payload: ConfirmInput, request: Request, db:
         version.released_at = utcnow()
         if study.status == "SIGNED":
             transition(db, study, "RELEASED", actor.id, request=request)
-            
+
             if study.diagnostic_order_item_id:
                 from app.modules.hospital.care_routes import verify_diagnostic_item
                 from app.modules.hospital.models import DiagnosticOrderItem
-                item = await get_row(db, DiagnosticOrderItem, study.diagnostic_order_item_id)
+                item = await get_row(db, DiagnosticOrderItem, study.diagnostic_order_item_id, lock=True)
                 if item.status in {"WAITING", "IN_PROGRESS"}:
                     await verify_diagnostic_item(db, item, actor.id, request=request)
-                    
+
         elif study.status != "RELEASED":
             raise DomainError("REPORT_NOT_READY", "Study is not ready for release")
         record(db, actor.id, "report.release", "report_version", version.id, study.id, request)
         await db.commit()
-    return serialize(version)
+    return (await _serialize_versions_with_signer(db, [version]))[0]
 
 PatientReader = Annotated[Actor, Depends(require("reports.read-own"))]
 
