@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import copy
 import json
+import sys
 import time
 from contextvars import ContextVar
 from types import SimpleNamespace
@@ -148,6 +149,8 @@ def _native_to_responses(kwargs: dict[str, Any], policy: Any, state: Any = None)
                        "description": function["description"], "parameters": params}],
         }]
         expected["tool_choice"] = "auto" if len(messages) == 2 else "none"
+        if state.plan.plan_version == "e2-live-synthetic-v1":
+            expected["parallel_tool_calls"] = False
         if len(messages) == 2:
             if state.accepted_call_item is not None:
                 raise NativeBoundaryError("SIWC_TOOL_CALL_REPLAY")
@@ -238,6 +241,8 @@ class _GuardedResponsesTransport:
         keys = {"model", "instructions", "input", "text", "reasoning", "store", "stream"}
         if policy.tool_schema_digest is not None:
             keys |= {"tools", "tool_choice"}
+            if active.plan.plan_version == "e2-live-synthetic-v1":
+                keys.add("parallel_tool_calls")
         if not isinstance(body, dict) or body != self.expected or set(body) != keys:
             raise NativeBoundaryError("SIWC_WIRE_CONTEXT_MISMATCH")
         expected_input = (
@@ -311,13 +316,14 @@ class _CompletionFacade:
             raise NativeBoundaryError("SIWC_CREDENTIAL_PROFILE_MISMATCH")
         expected = _native_to_responses(kwargs, policy, state)
         guard = _GuardedResponsesTransport(self.agent, self.inner, state, expected, self.grant)
+        req_timeout = 45 if policy.live_synthetic else 30
         http_client = httpx.Client(
             transport=guard, trust_env=False, follow_redirects=False,
-            timeout=httpx.Timeout(30, connect=2),
+            timeout=httpx.Timeout(req_timeout, connect=3 if policy.live_synthetic else 2),
         )
         client = OpenAI(
             api_key=self.grant.bearer, base_url=PUBLIC_BASE_URL,
-            max_retries=0, timeout=30, http_client=http_client,
+            max_retries=0, timeout=req_timeout, http_client=http_client,
             organization="", project="", webhook_secret="",
         )
         try:
@@ -332,10 +338,11 @@ class _CompletionFacade:
             reconciliation = "NONE"
             count = 0
             output_bytes = 0
-            deadline = min(policy.expires_monotonic, time.monotonic() + 30)
+            max_events = 2048 if policy.live_synthetic else 512
+            deadline = min(policy.expires_monotonic, time.monotonic() + req_timeout)
             for event in events:
                 count += 1
-                if count > 512 or time.monotonic() >= deadline:
+                if count > max_events or time.monotonic() >= deadline:
                     raise NativeBoundaryError("SIWC_STREAM_BUDGET")
                 stream_events.append(event)
                 kind = _attr(event, "type")
@@ -352,8 +359,10 @@ class _CompletionFacade:
                     "response.content_part.done", "response.output_text.delta",
                     "response.output_text.done", "response.reasoning_summary_part.added",
                     "response.reasoning_summary_part.done", "response.reasoning_summary_text.delta",
-                    "response.reasoning_summary_text.done", "response.function_call_arguments.delta",
+                    "response.reasoning_summary_text.done", "response.reasoning_text.delta",
+                    "response.reasoning_text.done", "response.function_call_arguments.delta",
                     "response.function_call_arguments.done", "response.completed",
+                    "response.metadata",
                 }:
                     raise NativeBoundaryError("SIWC_EVENT_INVALID")
                 if completed is not None:
@@ -481,6 +490,7 @@ class _CompletionFacade:
                 status, message = _extract_completed(
                     classification_response if classification_response is not None else completed,
                     policy.model,
+                    allow_reasoning=True,
                 )
             except NativeBoundaryError:
                 raise

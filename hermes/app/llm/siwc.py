@@ -205,7 +205,8 @@ def _strict_json(raw: str) -> tuple[str, str]:
     return data["status"], data["message"]
 
 
-def _extract_completed(response: object, expected_model: str) -> tuple[str, str]:
+def _extract_completed(response: object, expected_model: str, *,
+                       allow_reasoning: bool = False) -> tuple[str, str]:
     if _attr(response, "status") != "completed" or _attr(response, "model") != expected_model:
         raise ProviderError("SIWC_COMPLETION_INVALID")
     fmt = _attr(_attr(response, "text"), "format")
@@ -213,9 +214,16 @@ def _extract_completed(response: object, expected_model: str) -> tuple[str, str]
     if fmt_data is None or dict(fmt_data) != SYNTHETIC_FORMAT:
         raise ProviderError("SIWC_STRICT_ECHO_MISSING")
     output = _attr(response, "output")
-    if not isinstance(output, (list, tuple)) or len(output) != 1:
+    if not isinstance(output, (list, tuple)) or not output:
         raise ProviderError("SIWC_OUTPUT_INVALID")
-    item = output[0]
+    if allow_reasoning:
+        if len(output) > 8 or any(_attr(entry, "type") != "reasoning" for entry in output[:-1]):
+            raise ProviderError("SIWC_OUTPUT_INVALID")
+        item = output[-1]
+    else:
+        if len(output) != 1:
+            raise ProviderError("SIWC_OUTPUT_INVALID")
+        item = output[0]
     if _attr(item, "type") != "message" or _attr(item, "role") != "assistant":
         raise ProviderError("SIWC_OUTPUT_INVALID")
     content = _attr(item, "content")

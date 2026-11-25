@@ -35,17 +35,21 @@ typed statuses and backend/frontend responsibilities. Mock results remain
 excluded from production EvidenceSets, and both clinical provider gates remain
 closed.
 
+For an **opt-in, single-study synthetic E2 demo in the doctor's Web page** using
+the owner's saved SIWC Plus session, see [Hermes E2 Web demo](docs/HERMES-E2-SYNTHETIC-WEB-DEMO.md).
+It is isolated from clinical Hermes assessments and patient reports.
+
 ## Current status
 
-The MVP workflow was initially verified with development mocks and now also has a fresh real-AI / mock-Hermes Chrome workflow. See [MVP checklist](docs/MVP-CHECKLIST.md), [verification report](docs/verification/MVP-HANDOFF.md) and [changelog](docs/CHANGELOG.md).
+The MVP workflow was initially verified with development mocks. The E2 Chrome workflow now uses real image inference, blocks clinical Hermes, and continues through independent doctor review and report release. See [MVP checklist](docs/MVP-CHECKLIST.md), [verification report](docs/verification/MVP-HANDOFF.md) and [changelog](docs/CHANGELOG.md).
 
 Framework versions remain locked in [the stack guide](docs/02-TECH-STACK.md). Targeted transitive security overrides are documented in [ADR-0007](docs/adr/ADR-0007-TRANSITIVE-SECURITY-PATCHES.md).
 
 Phase 01 history is preserved in the changelog. The current master execution request is archived in PROMPTS.md entry 9.
 
-## Real AI integration (2026-09-23)
+## E2 local model demo (2026-11-10)
 
-The optional real-ai profile connects the team's **DenseNet121 baseline, 14 findings**, with real class-specific Grad-CAM. AI_PROVIDER=http and HERMES_PROVIDER=mock are independent. Existing mock development remains available. See [real AI setup and contract](docs/REAL-AI-INTEGRATION.md), [model audit](docs/AI-MODEL-AUDIT.md), [benchmark](docs/AI-INFERENCE-BENCHMARK.md) and [quality gate](docs/AI-QUALITY-GATE.md). Engineering verification does not establish clinical validation.
+The optional `real-ai` profile runs the team's **DenseNet121 V4 E2, 14 findings**, with class-specific Grad-CAM. From this checkout, run `./scripts/ai-service-e2.sh start`; configure `AI_PROVIDER=http`, `HERMES_PROVIDER=mock` and the E2 checkpoint SHA-256 in the private `.env`, then recreate backend/worker. A synthetic study can be checked through the Web workflow with `docker compose exec -T backend python -m scripts.verify_e2_web_workflow` and `node scripts/verify-e2-web-browser.mjs`. The mock Hermes provider is retained for mock AI studies; real E2 studies receive an explicit Hermes clinical gate and proceed through doctor review without a Hermes assessment. See [setup](SETUP.md), [E2 integration details](docs/REAL-AI-INTEGRATION.md) and [quality limits](docs/AI-QUALITY-GATE.md). This development result does not establish clinical validation.
 
 ## Hospital workflow (2026-09-25)
 

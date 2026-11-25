@@ -1,5 +1,9 @@
 # Integration Contracts
 
+## Gated clinical workup extension
+
+`HermesResponse.workup_tests` is an optional bounded list of distinct `{service_code, reason}` candidates. Allowed codes are CBC, CRP, SPUTUM_CULTURE, ABG and CHEST_CT; mock output cannot contain candidates. The backend stores them separately from a diagnostic order. A doctor must explicitly approve a subset, after which the hospital module validates active `ServiceCatalog` rows, LAB/IMAGING category and room/department before creating order items and tickets in one transaction. Result confirmation is the existing authenticated `verified_by`/`verified_at` step. Completion records a blocked reassessment intent; the current clinical provider gate prevents any automatic LLM call with patient results. See [handoff](HERMES-CLINICAL-WORKUP-HANDOFF.md).
+
 ## Overview
 
 MedVision Web Platform integrates with two external services:

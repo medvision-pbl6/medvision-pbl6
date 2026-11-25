@@ -87,13 +87,28 @@ class MissingData(Contract):
     reason: str = Field(min_length=1, max_length=2000)
 
 
+class DiagnosticWorkupSuggestion(Contract):
+    """A bounded candidate for a doctor's order decision, never an order itself."""
+
+    service_code: Literal["CBC", "CRP", "SPUTUM_CULTURE", "ABG", "CHEST_CT"]
+    reason: str = Field(min_length=1, max_length=2000)
+
+
 class HermesResponse(Contract):
     service_version: str = Field(min_length=1, max_length=100)
     assessment: str = Field(max_length=20000)
     draft_report: str = Field(max_length=30000)
     evidence: list[Evidence] = Field(default_factory=list, max_length=100)
     missing_data: list[MissingData] = Field(default_factory=list, max_length=30)
+    workup_tests: list[DiagnosticWorkupSuggestion] = Field(default_factory=list, max_length=5)
     is_mock: bool = False
+
+    @model_validator(mode="after")
+    def unique_workup_tests(self) -> "HermesResponse":
+        codes = [item.service_code for item in self.workup_tests]
+        if len(codes) != len(set(codes)) or (self.is_mock and codes):
+            raise ValueError("HERMES_WORKUP_TESTS_INVALID")
+        return self
 
 
 class AIAdapter(Protocol):

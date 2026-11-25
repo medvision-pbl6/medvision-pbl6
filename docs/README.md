@@ -24,6 +24,8 @@
 - [AI-INFERENCE-BENCHMARK.md](AI-INFERENCE-BENCHMARK.md): measured CPU/CUDA performance and equivalence.
 - [AI-QUALITY-GATE.md](AI-QUALITY-GATE.md): reported model metrics and clinical evidence limits.
 - [REAL-HERMES-INTEGRATION.md](REAL-HERMES-INTEGRATION.md): real persisted AI input to explicitly mock Hermes.
+- [HERMES-E2-SYNTHETIC-WEB-DEMO.md](HERMES-E2-SYNTHETIC-WEB-DEMO.md): opt-in two-turn Hermes workup for one synthetic E2 study in the doctor page.
+- [HERMES-CLINICAL-WORKUP-HANDOFF.md](HERMES-CLINICAL-WORKUP-HANDOFF.md): gated doctor-approved orders, LAB/IMAGING routing and application-confirmed result readiness.
 - [ADR-0008](adr/ADR-0008-REAL-AI-PROVENANCE-AND-HEATMAPS.md): integration decisions.
 - verification/real-ai/: machine-readable engineering evidence, synthetic test identifiers only.
 

@@ -324,11 +324,12 @@ class ObservationOfflineTests(unittest.TestCase):
 
     def test_T14_existing_provider_gates_remain_closed_in_source(self):
         root = Path(__file__).resolve().parents[2]
-        service = (root / "hermes/app/api/v2_routes.py").read_text()
-        worker = (root / "backend/app/workers/hermes_v2.py").read_text()
-        self.assertIn('return error("HERMES_PROVIDER_NOT_APPROVED", 503)', service)
-        self.assertIn('if not result.is_mock:', worker)
-        self.assertIn('raise HermesCallError("HERMES_PROVIDER_NOT_APPROVED")', worker)
+        service = (root / "backend/app/modules/hermes/routes.py").read_text()
+        worker = (root / "backend/app/workers/tasks.py").read_text()
+        self.assertIn('if not result.is_mock:', service)
+        self.assertIn('"HERMES_CLINICAL_PROVIDER_NOT_APPROVED"', service)
+        self.assertIn('if ai is not None and not ai.is_mock:', worker)
+        self.assertIn('run.error_code = "HERMES_CLINICAL_PROVIDER_NOT_APPROVED"', worker)
         self.assertNotIn("app.llm.siwc", service + worker)
 
 
