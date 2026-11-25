@@ -63,10 +63,23 @@ export function LabAttachmentUploader({ itemId }: { itemId: string }) {
           </Button>
         </Stack>
         {upload.error instanceof Error && <Alert severity="error">{upload.error.message}</Alert>}
+        {list.error instanceof Error && (
+          <Alert
+            severity="error"
+            action={
+              <Button color="inherit" size="small" onClick={() => void list.refetch()}>
+                Thử lại
+              </Button>
+            }
+          >
+            Không thể tải danh sách tệp đính kèm: {list.error.message}
+          </Alert>
+        )}
         {list.data?.map((row) => (
           <Button
             key={row.id}
             size="small"
+            disabled={download.isPending}
             sx={{ alignSelf: 'flex-start' }}
             onClick={() => download.mutate(row)}
           >

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../../services/api/client'
+import { defaultRouteForRoles } from '../../utils/vnMedicalValidation'
 import { IconShield } from '../../components/common/MedicalIcons'
 import { AmbientOrbs } from '../../components/common/LivingMotion'
 import { SeoHead } from '../../components/common/SeoHead'
@@ -10,14 +11,16 @@ export function ChangePasswordPage() {
   const cache = useQueryClient()
   const navigate = useNavigate()
   const change = useMutation({
-    mutationFn: (form: FormData) =>
-      api('/auth/change-password', {
+    mutationFn: async (form: FormData) => {
+      await api('/auth/change-password', {
         method: 'POST',
         body: JSON.stringify(Object.fromEntries(form)),
-      }),
-    onSuccess: async () => {
+      })
+      return api<{ roles: string[] }>('/auth/me')
+    },
+    onSuccess: async (me) => {
       await cache.invalidateQueries({ queryKey: ['me'] })
-      navigate('/patient/today', { replace: true })
+      navigate(defaultRouteForRoles(me.roles), { replace: true })
     },
   })
 

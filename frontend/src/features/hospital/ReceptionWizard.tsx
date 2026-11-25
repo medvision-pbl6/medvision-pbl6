@@ -23,6 +23,15 @@ import {
 } from '@mui/material'
 import { api } from '../../services/api/client'
 import { Page, Patient } from '../../services/api/types'
+import {
+  useDebouncedValue,
+  validateInsuranceDateRange,
+  validateVnBirthDate,
+  validateVnCitizenId,
+  validateVnInsuranceNumber,
+  validateVnPhone,
+  vnTodayIso,
+} from '../../utils/vnMedicalValidation'
 import { Department, Encounter } from './types'
 
 const steps = [
@@ -105,10 +114,15 @@ export function ReceptionWizard() {
     temporary_password: string
   } | null>(null)
 
+  const debouncedQuery = useDebouncedValue(queryText.trim(), 300)
   const patients = useQuery({
-    queryKey: ['reception-patients', queryText],
-    queryFn: () => api<Page<Patient>>('/patients?q=' + encodeURIComponent(queryText)),
-    enabled: queryText.trim().length >= 2,
+    queryKey: ['reception-patients', debouncedQuery],
+    queryFn: () =>
+      api<Page<Patient>>('/patients/lookup', {
+        method: 'POST',
+        body: JSON.stringify({ q: debouncedQuery, page: 1, page_size: 20 }),
+      }),
+    enabled: debouncedQuery.length >= 2,
   })
   const departments = useQuery({
     queryKey: ['hospital-departments'],
@@ -139,75 +153,49 @@ export function ReceptionWizard() {
 
   const complete = useMutation({
     mutationFn: async () => {
-      let patient = selected
-      let insurancePolicyId: string | undefined
-      if (!patient) {
-        const registered = await api<{
-          patient: Patient
-          username: string
-          temporary_password: string
-          insurance_policy?: { id: string }
-        }>('/reception/patients', {
-          method: 'POST',
-          body: JSON.stringify({
-            full_name: draft.full_name,
-            date_of_birth: draft.date_of_birth,
-            sex: draft.sex,
-            phone: draft.phone,
-            address: draft.address,
-            citizen_id: draft.citizen_id,
-            insurance_number: draft.insurance_number,
-            insurance_valid_from: draft.insurance_valid_from || null,
-            insurance_valid_to: draft.insurance_valid_to || null,
-            insurance_notes: draft.insurance_notes,
-            emergency_contact_name: draft.emergency_contact_name,
-            emergency_contact_phone: draft.emergency_contact_phone,
-            portal_email: draft.portal_email || null,
-          }),
-        })
-        patient = registered.patient
-        insurancePolicyId = registered.insurance_policy?.id
-        setSelected(patient)
-        setCredentials({ username: registered.username, temporary_password: registered.temporary_password })
-      } else if (draft.insurance_number) {
-        const policy = await api<{ id: string }>('/patients/' + patient.id + '/insurance', {
-          method: 'POST',
-          body: JSON.stringify({
-            provider: 'BHYT',
-            policy_number: draft.insurance_number,
-            coverage_type: 'MANUAL',
-            valid_from: draft.insurance_valid_from || null,
-            valid_to: draft.insurance_valid_to || null,
-            registered_facility: '',
-            notes: draft.insurance_notes,
-          }),
-        })
-        insurancePolicyId = policy.id
-      }
-      const encounter = await api<Encounter>('/encounters', {
+      const checkInRes = await api<{
+        patient: Patient
+        encounter: Encounter
+        ticket: { ticket_number: string }
+        credentials?: { username: string; temporary_password: string } | null
+      }>('/reception/check-in', {
         method: 'POST',
         body: JSON.stringify({
-          patient_id: patient.id,
+          patient_id: selected ? selected.id : null,
+          new_patient: selected
+            ? null
+            : {
+                full_name: draft.full_name.trim(),
+                date_of_birth: draft.date_of_birth,
+                sex: draft.sex,
+                phone: draft.phone,
+                address: draft.address,
+                citizen_id: draft.citizen_id,
+                insurance_number: draft.insurance_number,
+                insurance_valid_from: draft.insurance_valid_from || null,
+                insurance_valid_to: draft.insurance_valid_to || null,
+                insurance_notes: draft.insurance_notes,
+                emergency_contact_name: draft.emergency_contact_name,
+                emergency_contact_phone: draft.emergency_contact_phone,
+                portal_email: draft.portal_email || null,
+              },
+          insurance_number: selected ? draft.insurance_number : '',
+          insurance_valid_from: selected ? draft.insurance_valid_from || null : null,
+          insurance_valid_to: selected ? draft.insurance_valid_to || null : null,
+          insurance_notes: selected ? draft.insurance_notes : '',
           reason_for_visit: draft.reason_for_visit,
           initial_symptoms: draft.initial_symptoms,
           symptom_duration: draft.symptom_duration,
           initial_notes: draft.initial_notes,
           priority: draft.priority,
-          insurance_policy_id: insurancePolicyId || null,
+          department_id: draft.department_id,
+          room_id: draft.room_id,
         }),
       })
-      const intake = await api<{ encounter: Encounter; ticket: { ticket_number: string } }>(
-        '/encounters/' + encounter.id + '/intake',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            department_id: draft.department_id,
-            room_id: draft.room_id,
-            priority: draft.priority,
-          }),
-        }
-      )
-      return intake
+      if (checkInRes.credentials) {
+        setCredentials(checkInRes.credentials)
+      }
+      return { encounter: checkInRes.encounter, ticket: checkInRes.ticket }
     },
     onSuccess: (data) => {
       setResult(data)
@@ -233,15 +221,31 @@ export function ReceptionWizard() {
     },
   })
 
+  const dobError = !selected && draft.date_of_birth ? validateVnBirthDate(draft.date_of_birth) : ''
+  const phoneError = !selected ? validateVnPhone(draft.phone) : ''
+  const cccdError = !selected ? validateVnCitizenId(draft.citizen_id) : ''
+  const emergPhoneError = !selected ? validateVnPhone(draft.emergency_contact_phone) : ''
+  const bhytError = validateVnInsuranceNumber(draft.insurance_number)
+  const bhytDateError = validateInsuranceDateRange(draft.insurance_valid_from, draft.insurance_valid_to)
+  const step1Valid =
+    !!selected ||
+    (!!draft.full_name.trim() &&
+      !!draft.date_of_birth &&
+      !dobError &&
+      !phoneError &&
+      !cccdError &&
+      !emergPhoneError)
+  const step2Valid = !bhytError && !bhytDateError
+
   const canContinue = [
     true,
     !!selected || newPatient,
-    !!selected || !!draft.full_name,
-    !!draft.reason_for_visit,
-    !!draft.initial_symptoms,
+    step1Valid && step2Valid,
+    !!draft.reason_for_visit.trim(),
+    !!draft.initial_symptoms.trim(),
     !!draft.department_id && !!draft.room_id,
     true,
-  ][step]
+  ][step] && (step !== 1 || step1Valid)
 
   if (result) {
     return (
@@ -481,7 +485,12 @@ export function ReceptionWizard() {
                         label="Ngày sinh"
                         value={draft.date_of_birth}
                         onChange={(e) => set('date_of_birth', e.target.value)}
-                        slotProps={{ inputLabel: { shrink: true } }}
+                        error={Boolean(dobError)}
+                        helperText={dobError || undefined}
+                        slotProps={{
+                          inputLabel: { shrink: true },
+                          htmlInput: { min: '1900-01-01', max: vnTodayIso() },
+                        }}
                       />
                       <TextField
                         select
@@ -502,6 +511,8 @@ export function ReceptionWizard() {
                         slotProps={{ htmlInput: { inputMode: 'tel' } }}
                         value={draft.phone}
                         onChange={(e) => set('phone', e.target.value)}
+                        error={Boolean(phoneError)}
+                        helperText={phoneError || undefined}
                       />
                       <TextField
                         label="CCCD"
@@ -511,6 +522,8 @@ export function ReceptionWizard() {
                         slotProps={{ htmlInput: { inputMode: 'numeric' } }}
                         value={draft.citizen_id}
                         onChange={(e) => set('citizen_id', e.target.value)}
+                        error={Boolean(cccdError)}
+                        helperText={cccdError || undefined}
                       />
                       <TextField
                         type="email"
@@ -540,6 +553,8 @@ export function ReceptionWizard() {
                         slotProps={{ htmlInput: { inputMode: 'tel' } }}
                         value={draft.emergency_contact_phone}
                         onChange={(e) => set('emergency_contact_phone', e.target.value)}
+                        error={Boolean(emergPhoneError)}
+                        helperText={emergPhoneError || undefined}
                       />
                     </Box>
                   </>
@@ -556,11 +571,13 @@ export function ReceptionWizard() {
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2 }}>
                   <TextField
                     label="Mã BHYT"
-                    placeholder="Nhập hoặc dán mã BHYT…"
+                    placeholder="Nhập hoặc dán mã BHYT 15 ký tự…"
                     autoComplete="off"
                     spellCheck={false}
                     value={draft.insurance_number}
                     onChange={(e) => set('insurance_number', e.target.value)}
+                    error={Boolean(bhytError)}
+                    helperText={bhytError || undefined}
                   />
                   <TextField
                     type="date"
@@ -574,6 +591,8 @@ export function ReceptionWizard() {
                     label="Có hiệu lực đến"
                     value={draft.insurance_valid_to}
                     onChange={(e) => set('insurance_valid_to', e.target.value)}
+                    error={Boolean(bhytDateError)}
+                    helperText={bhytDateError || undefined}
                     slotProps={{ inputLabel: { shrink: true } }}
                   />
                 </Box>

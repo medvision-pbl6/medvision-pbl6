@@ -8,7 +8,7 @@ import { ConfirmDialog } from '../../components/common/ConfirmDialog'
 import { StatusChip } from '../../components/common/StatusChip'
 import { useTranslation } from 'react-i18next'
 
-export interface ReportVersion { id: string; number: number; revision: number; content: string; signed_at: string | null; signed_by: string | null; released_at: string | null; amendment_reason: string }
+export interface ReportVersion { id: string; number: number; revision: number; content: string; signed_at: string | null; signed_by: string | null; signed_by_name?: string | null; released_at: string | null; amendment_reason: string }
 export function ReportsPanel({ id, status, canWrite }: { id: string; status: string; canWrite: boolean }) {
   const { t } = useTranslation('study')
   const cache = useQueryClient()
@@ -54,11 +54,11 @@ export function ReportsPanel({ id, status, canWrite }: { id: string; status: str
       {version.signed_at && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('reports.signedReadOnly')}</Typography>}
       {version.amendment_reason && <Typography sx={{ mt: 1 }}>{t('reports.amendment', { reason: version.amendment_reason })}</Typography>}
       <Typography sx={{ whiteSpace: 'pre-wrap', my: 2, maxWidth: '72ch', lineHeight: 1.75 }}>{version.content}</Typography>
-      {version.signed_at && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('reports.signedBy', { date: new Date(version.signed_at).toLocaleString(), doctor: version.signed_by || '' })}</Typography>}
+      {version.signed_at && <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>{t('reports.signedBy', { date: new Date(version.signed_at).toLocaleString(), doctor: version.signed_by_name || version.signed_by || '' })}</Typography>}
       {!canWrite && version.released_at && <Button variant="outlined" size="small" sx={{ mt: 1.5 }} component={Link} to={"/patient/reports/" + version.id}>{t('reports.openDetail')}</Button>}
       {version.released_at && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>{t('reports.releasedOn', { date: new Date(version.released_at).toLocaleString() })}</Typography>}
     </Paper>)}
-    <ConfirmDialog open={confirm !== null} title={confirm?.kind === 'sign' ? t('reports.confirmSignTitle') : t('reports.confirmReleaseTitle')} confirmLabel={t('reports.confirmBtn', { kind: confirm?.kind === 'sign' ? 'sign' : 'release' })}
+    <ConfirmDialog open={confirm !== null} title={confirm?.kind === 'sign' ? t('reports.confirmSignTitle') : t('reports.confirmReleaseTitle')} confirmLabel={confirm?.kind === 'sign' ? t('reports.confirmSignBtn') : t('reports.confirmReleaseBtn')}
       pending={action.isPending} error={action.error} onClose={() => setConfirm(null)} onConfirm={() => confirm && action.mutate(confirm)}>
       <Alert severity="info">{confirm?.kind === 'sign' ? t('reports.signInfo') : t('reports.releaseInfo')}</Alert>
       <Typography sx={{ mt: 2 }}>{confirm ? t('reports.version', { number: confirm.version.number, revision: confirm.version.revision }) : ''}</Typography>

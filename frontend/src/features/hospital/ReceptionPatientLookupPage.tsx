@@ -9,6 +9,7 @@ import type { Page, Patient } from '../../services/api/types'
 import { PageTitle, QueryState } from '../../components/common/QueryState'
 import { useTranslation } from 'react-i18next'
 import { IconClose, IconSearch, IconUser } from '../../components/common/MedicalIcons'
+import { useDebouncedValue } from '../../utils/vnMedicalValidation'
 
 interface ReceptionPatientSummary {
   id: string; code: string; full_name: string; date_of_birth: string; sex: string
@@ -22,10 +23,15 @@ export function ReceptionPatientLookupPage() {
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
-  const hasSearchTerm = query.trim().length >= 2
+  const debouncedQuery = useDebouncedValue(query.trim(), 300)
+  const hasSearchTerm = debouncedQuery.length >= 2
   const patients = useQuery({
-    queryKey: ['reception-patient-lookup', query.trim()],
-    queryFn: () => api<Page<Patient>>('/patients?q=' + encodeURIComponent(query.trim())),
+    queryKey: ['reception-patient-lookup', debouncedQuery],
+    queryFn: () =>
+      api<Page<Patient>>('/patients/lookup', {
+        method: 'POST',
+        body: JSON.stringify({ q: debouncedQuery, page: 1, page_size: 20 }),
+      }),
     enabled: hasSearchTerm,
   })
 
@@ -197,7 +203,15 @@ export function ReceptionPatientLookupPage() {
                     </Typography>
                     <Chip label={summary.data.code} color="primary" size="small" sx={{ fontWeight: 700 }} />
                     <Chip
-                      label={summary.data.sex === 'M' ? 'Nam' : summary.data.sex === 'F' ? 'Nữ' : summary.data.sex}
+                      label={
+                        summary.data.sex === 'MALE' || summary.data.sex === 'M'
+                          ? 'Nam'
+                          : summary.data.sex === 'FEMALE' || summary.data.sex === 'F'
+                            ? 'Nữ'
+                            : summary.data.sex === 'OTHER'
+                              ? 'Khác'
+                              : 'Chưa xác định'
+                      }
                       size="small"
                       variant="outlined"
                     />

@@ -19,7 +19,16 @@ export function PatientDetailPage() {
   const [history, setHistory] = useState('')
   const [medication, setMedication] = useState('')
   const [dose, setDose] = useState('')
-  const [edit, setEdit] = useState<{full_name: string; phone: string; address: string; is_active: boolean} | null>(null)
+  const [edit, setEdit] = useState<{
+    full_name: string
+    phone: string
+    address: string
+    citizen_id: string
+    insurance_number: string
+    emergency_contact_name: string
+    emergency_contact_phone: string
+    is_active: boolean
+  } | null>(null)
   const save = useMutation({ mutationFn: () => api('/patients/' + id, { method: 'PATCH', body: JSON.stringify(edit) }),
     onSuccess: () => { setEdit(null); queryClient.invalidateQueries({ queryKey: ['patient', id] }) } })
   const add = useMutation({ mutationFn: (kind: 'history' | 'medications') => api('/patients/' + id + '/' + kind, {
@@ -32,7 +41,16 @@ export function PatientDetailPage() {
       <PatientSummary id={id!} />
       <Stack direction="row" spacing={2} sx={{ mb: 3, flexWrap: 'wrap', gap: 1.5 }}>
         <Button component={Link} to={'/staff/studies/new?patient_id=' + id} variant="contained">{t('detail.createStudy')}</Button>
-        <Button variant="outlined" onClick={() => setEdit({ full_name: patient.data.full_name, phone: patient.data.phone, address: patient.data.address, is_active: patient.data.is_active })}>{t('detail.editPatient')}</Button>
+        <Button variant="outlined" onClick={() => setEdit({
+          full_name: patient.data.full_name,
+          phone: patient.data.phone || '',
+          address: patient.data.address || '',
+          citizen_id: patient.data.citizen_id ?? '',
+          insurance_number: patient.data.insurance_number ?? '',
+          emergency_contact_name: patient.data.emergency_contact_name ?? '',
+          emergency_contact_phone: patient.data.emergency_contact_phone ?? '',
+          is_active: patient.data.is_active,
+        })}>{t('detail.editPatient')}</Button>
       </Stack>
       <Paper variant="outlined" sx={{ p: 3, mb: 3 }}><Typography variant="h6" sx={{ mb: 1.5 }}>{t('detail.portal')}</Typography>
         {patient.data.user_id ? <Typography>{t('detail.portalLinked')}</Typography> : <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}><TextField label={t('form.portalEmail')} type="email" spellCheck={false} fullWidth value={portalEmail} onChange={e => setPortalEmail(e.target.value)} /><Button variant="outlined" sx={{ flexShrink: 0 }} disabled={!portalEmail || linkPortal.isPending} onClick={() => linkPortal.mutate()}>{t('form.linkPortal')}</Button></Stack>}
@@ -42,6 +60,16 @@ export function PatientDetailPage() {
         <TextField label={t('form.fullName')} value={edit.full_name} onChange={e => setEdit({ ...edit, full_name: e.target.value })} />
         <TextField label={t('form.phone')} type="tel" autoComplete="tel" slotProps={{ htmlInput: { inputMode: 'tel' } }} value={edit.phone} onChange={e => setEdit({ ...edit, phone: e.target.value })} />
         <TextField label={t('form.address')} value={edit.address} onChange={e => setEdit({ ...edit, address: e.target.value })} />
+        {patient.data.citizen_id !== undefined && (
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+            <TextField label="Số CCCD / CMND" fullWidth slotProps={{ htmlInput: { inputMode: 'numeric' } }} value={edit.citizen_id} onChange={e => setEdit({ ...edit, citizen_id: e.target.value })} />
+            <TextField label="Mã thẻ BHYT" fullWidth value={edit.insurance_number} onChange={e => setEdit({ ...edit, insurance_number: e.target.value })} />
+          </Stack>
+        )}
+        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+          <TextField label="Người liên hệ khẩn cấp" fullWidth value={edit.emergency_contact_name} onChange={e => setEdit({ ...edit, emergency_contact_name: e.target.value })} />
+          <TextField label="SĐT liên hệ khẩn cấp" type="tel" autoComplete="tel" fullWidth slotProps={{ htmlInput: { inputMode: 'tel' } }} value={edit.emergency_contact_phone} onChange={e => setEdit({ ...edit, emergency_contact_phone: e.target.value })} />
+        </Stack>
         {save.isError && <Alert severity="error">{save.error.message}</Alert>}
         <Stack direction="row" spacing={1.5}>
           <Button variant="contained" onClick={() => save.mutate()} disabled={save.isPending || !edit.full_name.trim()}>{t('form.save')}</Button>

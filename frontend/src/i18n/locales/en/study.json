@@ -106,6 +106,8 @@
                     "confirmSignTitle":  "Sign this report?",
                     "confirmReleaseTitle":  "Release this report to the patient?",
                     "confirmBtn":  "Confirm {{kind}}",
+                    "confirmSignBtn":  "Confirm sign",
+                    "confirmReleaseBtn":  "Confirm release",
                     "signInfo":  "Confirm that you have independently reviewed the images and report. Signed content is immutable; changes require a new version.",
                     "releaseInfo":  "The patient will be able to read this signed version. This release is recorded in the audit log."
                 },

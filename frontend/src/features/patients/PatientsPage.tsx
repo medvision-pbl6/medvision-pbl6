@@ -24,6 +24,12 @@ import { api } from '../../services/api/client'
 import type { Page, Patient } from '../../services/api/types'
 import { PageTitle, QueryState } from '../../components/common/QueryState'
 import { useTranslation } from 'react-i18next'
+import {
+  useDebouncedValue,
+  validateVnBirthDate,
+  validateVnPhone,
+  vnTodayIso,
+} from '../../utils/vnMedicalValidation'
 
 const empty = { full_name: '', date_of_birth: '', sex: 'UNKNOWN', phone: '', address: '' }
 
@@ -35,9 +41,17 @@ export function PatientsPage() {
   const [form, setForm] = useState(empty)
   const client = useQueryClient()
 
+  const debouncedSearch = useDebouncedValue(search.trim(), 300)
+  const dobError = form.date_of_birth ? validateVnBirthDate(form.date_of_birth) : ''
+  const phoneError = validateVnPhone(form.phone)
+
   const patients = useQuery({
-    queryKey: ['patients', search, page],
-    queryFn: () => api<Page<Patient>>('/patients?q=' + encodeURIComponent(search) + '&page=' + page),
+    queryKey: ['patients', debouncedSearch, page],
+    queryFn: () =>
+      api<Page<Patient>>('/patients/lookup', {
+        method: 'POST',
+        body: JSON.stringify({ q: debouncedSearch, page, page_size: 20 }),
+      }),
   })
 
   const create = useMutation({
@@ -156,9 +170,11 @@ export function PatientsPage() {
                 label={t('table.dob')}
                 type="date"
                 required
+                error={Boolean(dobError)}
+                helperText={dobError || undefined}
                 slotProps={{
                   inputLabel: { shrink: true },
-                  htmlInput: { max: new Date().toISOString().slice(0, 10) },
+                  htmlInput: { min: '1900-01-01', max: vnTodayIso() },
                 }}
                 value={form.date_of_birth}
                 onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })}
@@ -179,6 +195,8 @@ export function PatientsPage() {
                 label={t('form.phone')}
                 type="tel"
                 autoComplete="tel"
+                error={Boolean(phoneError)}
+                helperText={phoneError || undefined}
                 slotProps={{ htmlInput: { inputMode: 'tel' } }}
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -196,7 +214,7 @@ export function PatientsPage() {
             <Button type="button" disabled={create.isPending} onClick={() => setOpen(false)}>
               {t('common:cancel', { defaultValue: 'Hủy' })}
             </Button>
-            <Button variant="contained" type="submit" disabled={create.isPending}>
+            <Button variant="contained" type="submit" disabled={create.isPending || Boolean(dobError) || Boolean(phoneError)}>
               {t('form.create')}
             </Button>
           </DialogActions>

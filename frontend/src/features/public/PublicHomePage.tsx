@@ -12,6 +12,7 @@ import { alpha } from '@mui/material/styles'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
 import { SeoHead } from '../../components/common/SeoHead'
 import { api, currentUser } from '../../services/api/client'
+import { defaultRouteForRoles } from '../../utils/vnMedicalValidation'
 import type { PublicContent, PublicPost } from './types'
 import {
   AmbientOrbs, FloatingBadge, PulseDot,
@@ -40,7 +41,7 @@ const copy = {
     unavailable: 'Không thể tải nội dung mới. Bạn vẫn có thể đăng nhập hoặc xem hướng dẫn khám.', refreshed: 'Cập nhật lần cuối',
     privacy: 'Nội dung công khai tuân thủ bảo mật y tế, không chứa dữ liệu định danh người bệnh.', menu: 'Mở menu',
     patientPortalTitle: 'Cổng thông tin bệnh nhân trên di động',
-    patientPortalBody: 'Quét mã QR bằng điện thoại thông minh để truy cập an toàn: theo dõi số thứ tự trực tiếp, nhận chỉ dẫn phòng khám, tra cứu kết quả xét nghiệm và ảnh chụp X-quang chuẩn DICOM.',
+    patientPortalBody: 'Quét mã QR bằng điện thoại thông minh để truy cập an toàn: theo dõi số thứ tự trực tiếp, nhận chỉ dẫn phòng khám, tra cứu kết quả xét nghiệm và báo cáo chẩn đoán hình ảnh đã phát hành.',
     scanGuide: 'Mở ứng dụng Máy ảnh trên điện thoại để quét mã QR truy cập tức thì.',
     loginPatient: 'Đăng nhập cổng bệnh nhân', address: 'Địa chỉ cổng kết nối',
     qrUnavailable: 'Mã QR hiển thị khi bệnh viện cấu hình địa chỉ mạng LAN hoặc domain công khai. Bạn vẫn có thể đăng nhập trực tiếp trên trình duyệt này.',
@@ -70,7 +71,7 @@ const copy = {
     unavailable: 'Latest content is unavailable. You can still sign in or read the visit guide.', refreshed: 'Last refreshed',
     privacy: 'Public content complies with medical privacy standards and contains zero personal identifiable data.', menu: 'Open menu',
     patientPortalTitle: 'Mobile Patient Portal & Live Queue',
-    patientPortalBody: 'Scan the QR code with your mobile camera to sign in securely, track your queue position in real time, view diagnostic lab results, and inspect high-resolution DICOM images.',
+    patientPortalBody: 'Scan the QR code with your mobile camera to sign in securely, track your queue position in real time, view diagnostic lab results, and read released radiology reports.',
     scanGuide: 'Open your smartphone camera to scan the QR code for instant access.',
     loginPatient: 'Sign in to Patient Portal', address: 'Access URL',
     qrUnavailable: 'QR code is available when a public domain or LAN origin is configured. You can still sign in directly on this device.',
@@ -99,7 +100,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'TS. BS. Trần Quốc Dũng — Trưởng khoa CĐHA',
     doctor_en: 'Dr. Tran Quoc Dung, MD, PhD — Head of Radiology',
     icon: <IconRadiology />,
-    color: '#0284C7',
+    color: '#0369A1',
     badge_vi: 'Công nghệ mũi nhọn',
     badge_en: 'AI Flagship',
     image: '/news-ai-xray.png',
@@ -112,7 +113,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'BS. CKI. Nguyễn Lan Anh — Chuyên gia Nội khoa',
     doctor_en: 'Dr. Nguyen Lan Anh, MD — Senior Internist',
     icon: <IconStethoscope />,
-    color: '#0D9488',
+    color: '#0F766E',
     badge_vi: 'Tiếp nhận thường trực',
     badge_en: 'Daily Outpatient',
     image: '/hospital-hero.png',
@@ -125,7 +126,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'ThS. BS. Lê Hoàng Nam — Chuyên gia Tim mạch',
     doctor_en: 'Dr. Le Hoang Nam, MSc, MD — Cardiologist',
     icon: <IconActivity />,
-    color: '#E11D48',
+    color: '#BE123C',
     badge_vi: 'Theo dõi liên tục',
     badge_en: 'Live Telemetry',
     image: '/hero-hospital-atrium.jpg',
@@ -138,7 +139,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'BS. CKII. Phạm Minh Tuấn — Chuyên gia Phổi',
     doctor_en: 'Dr. Pham Minh Tuan, MD — Pulmonologist',
     icon: <IconFlask />,
-    color: '#6366F1',
+    color: '#4338CA',
     badge_vi: 'Chuyên sâu lồng ngực',
     badge_en: 'Thoracic Center',
     image: '/hospital-reception-v1.png',
@@ -151,7 +152,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'BS. CKI. Vũ Đình Trọng — Trưởng kíp Cấp cứu',
     doctor_en: 'Dr. Vu Dinh Trong, MD — Head of Emergency Care',
     icon: <IconHospital />,
-    color: '#DC2626',
+    color: '#B91C1C',
     badge_vi: 'Ưu tiên cao nhất 24/7',
     badge_en: 'Immediate Priority',
     image: '/hospital-exterior-v1.png',
@@ -174,10 +175,10 @@ const REALISTIC_NEWS = [
   },
   {
     id: 2,
-    title_vi: 'Hướng dẫn bệnh nhân tra cứu hồ sơ bệnh án điện tử và ảnh chụp DICOM qua mã QR',
-    title_en: 'Patient Guide: Accessing Electronic Health Records & DICOM Imaging via Smart QR Code',
-    summary_vi: 'Không còn sổ khám giấy hay bảo quản phim X-quang dễ hỏng. Người bệnh tại MedVision chỉ cần quét mã QR cấp tại quầy tiếp đón là có thể xem trực tiếp kết quả cận lâm sàng, ảnh chụp DICOM và đơn thuốc điện tử an toàn trên di động.',
-    summary_en: 'Eliminating paper records and fragile film: MedVision patients scan their personalized QR code to review lab diagnostics, DICOM chest images, and verified e-prescriptions safely on mobile.',
+    title_vi: 'Hướng dẫn bệnh nhân tra cứu hồ sơ bệnh án điện tử và báo cáo chẩn đoán hình ảnh qua mã QR',
+    title_en: 'Patient Guide: Accessing Electronic Health Records & Released Radiology Reports via Smart QR Code',
+    summary_vi: 'Không còn sổ khám giấy hay bảo quản hồ sơ rườm rà. Người bệnh tại MedVision chỉ cần quét mã QR cấp tại quầy tiếp đón là có thể xem trực tiếp kết quả xét nghiệm, báo cáo chẩn đoán hình ảnh đã phát hành và đơn thuốc điện tử an toàn trên di động.',
+    summary_en: 'Eliminating paper records: MedVision patients scan their personalized QR code to review lab diagnostics, released radiology reports, and verified e-prescriptions safely on mobile.',
     category_vi: 'Hướng dẫn',
     category_en: 'Patient Guide',
     image: '/news-qr-portal.png',
@@ -382,14 +383,7 @@ export function PublicHomePage() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  const getDashboardUrl = () => {
-    if (!user) return '/login'
-    if (user.roles.includes('ADMIN')) return '/admin/dashboard'
-    if (user.roles.includes('DOCTOR')) return '/doctor/dashboard'
-    if (user.roles.includes('PATIENT')) return '/patient/today'
-    if (user.roles.includes('RECEPTIONIST')) return '/reception/dashboard'
-    return '/staff/dashboard'
-  }
+  const getDashboardUrl = () => (user ? defaultRouteForRoles(user.roles) : '/login')
 
   const content = useQuery({
     queryKey: ['public-content'],
@@ -403,6 +397,33 @@ export function PublicHomePage() {
   const profile = content.data?.profile
   const hospitalName = language === 'en' && profile?.name_en ? profile.name_en : profile?.name_vi || 'MEDVISION DIGITAL HOSPITAL'
   const prefersReducedMotion = useReducedMotion()
+
+  const displayedDepartments = useMemo(() => {
+    const normalize = (value: string) => value.trim().toLowerCase()
+    const existingVi = new Set(REALISTIC_DEPARTMENTS.map((dept) => normalize(dept.name_vi)))
+    const existingEn = new Set(REALISTIC_DEPARTMENTS.map((dept) => normalize(dept.name_en)))
+    const liveExtras = (content.data?.departments || [])
+      .filter(
+        (dept) =>
+          dept.name_vi &&
+          !existingVi.has(normalize(dept.name_vi)) &&
+          (!dept.name_en || !existingEn.has(normalize(dept.name_en)))
+      )
+      .map((dept, index) => ({
+        name_vi: dept.name_vi,
+        name_en: dept.name_en || dept.name_vi,
+        desc_vi: `Chuyên khoa lâm sàng đang hoạt động tại ${hospitalName}, tiếp nhận thăm khám và phối hợp cận lâm sàng khép kín.`,
+        desc_en: `Active clinical specialty at ${hospitalName}, providing outpatient consultation and integrated diagnostics.`,
+        doctor_vi: 'Đội ngũ Bác sĩ Chuyên khoa MedVision',
+        doctor_en: 'MedVision Specialist Physicians',
+        icon: <IconStethoscope />,
+        color: '#0369A1',
+        badge_vi: 'Đang hoạt động',
+        badge_en: 'Active Clinic',
+        image: REALISTIC_DEPARTMENTS[index % REALISTIC_DEPARTMENTS.length].image,
+      }))
+    return [...REALISTIC_DEPARTMENTS, ...liveExtras]
+  }, [content.data?.departments, hospitalName])
 
   const hospitalJsonLd = useMemo(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173'
@@ -427,18 +448,18 @@ export function PublicHomePage() {
             addressCountry: 'VN',
           },
           openingHours: 'Mo-Su 07:00-18:00',
-          department: REALISTIC_DEPARTMENTS.map((_, idx) => ({
+          department: displayedDepartments.map((_, idx) => ({
             '@id': `${origin}/#clinic-${idx + 1}`,
           })),
         },
-        ...REALISTIC_DEPARTMENTS.map((dept, idx) => ({
+        ...displayedDepartments.map((dept, idx) => ({
           '@type': 'MedicalClinic',
           '@id': `${origin}/#clinic-${idx + 1}`,
           name: language === 'en' ? dept.name_en : dept.name_vi,
           description: language === 'en' ? dept.desc_en : dept.desc_vi,
           parentOrganization: { '@id': `${origin}/#hospital` },
         })),
-        ...REALISTIC_DEPARTMENTS.map((dept, idx) => ({
+        ...displayedDepartments.map((dept, idx) => ({
           '@type': 'Physician',
           '@id': `${origin}/#physician-${idx + 1}`,
           name: (language === 'en' ? dept.doctor_en : dept.doctor_vi).split('—')[0].trim(),
@@ -447,7 +468,7 @@ export function PublicHomePage() {
         })),
       ],
     }
-  }, [hospitalName, language, profile?.address, profile?.email, profile?.phone, t.heroSubtitle])
+  }, [displayedDepartments, hospitalName, language, profile?.address, profile?.email, profile?.phone, t.heroSubtitle])
 
   const displayedNews = useMemo(() => {
     const livePosts = (content.data?.posts || [])
@@ -499,8 +520,8 @@ export function PublicHomePage() {
       image: '/news-qr-portal.png',
       title_vi: 'Cổng Bệnh Nhân Di Động & Check-in Mã QR',
       title_en: 'Mobile Patient Portal & Smart QR Intake',
-      desc_vi: 'Tra cứu kết quả xét nghiệm, số thứ tự live và ảnh DICOM độ nét cao',
-      desc_en: 'Instant lab results, live ticket tracking, and high-res DICOM viewer',
+      desc_vi: 'Tra cứu kết quả xét nghiệm, số thứ tự trực tiếp và báo cáo chẩn đoán hình ảnh đã phát hành',
+      desc_en: 'Instant lab results, live ticket tracking, and released radiology reports',
     },
   ]
 
@@ -521,7 +542,7 @@ export function PublicHomePage() {
       body: t.patientPortalBody,
       href: '/login',
       internal: true,
-      color: '#0284C7',
+      color: '#0369A1',
       badge: 'Portal 24/7',
       isEmergency: false,
       image: '/news-qr-portal.png',
@@ -531,7 +552,7 @@ export function PublicHomePage() {
       title: t.patientJourney,
       body: t.patientJourneyBody,
       href: '#guide',
-      color: '#059669',
+      color: '#047857',
       badge: 'Workflow AI',
       isEmergency: false,
       image: '/hospital-reception-v1.png',
@@ -539,10 +560,13 @@ export function PublicHomePage() {
     {
       icon: <IconHospital fontSize="small" />,
       title: t.departmentsTitle,
-      body: language === 'vi' ? '5 chuyên khoa trọng điểm với bác sĩ chuyên môn và trang thiết bị cận lâm sàng hiện đại.' : '5 core clinical specialties with experienced physicians and AI diagnostics.',
+      body:
+        language === 'vi'
+          ? `${displayedDepartments.length} chuyên khoa trọng điểm với bác sĩ chuyên môn và trang thiết bị cận lâm sàng hiện đại.`
+          : `${displayedDepartments.length} core clinical specialties with experienced physicians and AI diagnostics.`,
       href: '#departments',
-      color: '#0891B2',
-      badge: '5 Chuyên khoa',
+      color: '#0E7490',
+      badge: `${displayedDepartments.length} Chuyên khoa`,
       isEmergency: false,
       image: '/hero-hospital-atrium.jpg',
     },
@@ -551,7 +575,7 @@ export function PublicHomePage() {
       title: t.latestTitle,
       body: language === 'vi' ? 'Cập nhật nghiên cứu AI lâm sàng, bản tin y khoa và lịch khám chuyên gia mới nhất.' : 'Latest clinical AI research, hospital news, and visiting specialist schedules.',
       href: '#news',
-      color: '#6366F1',
+      color: '#4338CA',
       badge: 'Nghiên cứu & Tin tức',
       isEmergency: false,
       image: '/news-ai-xray.png',
@@ -561,7 +585,7 @@ export function PublicHomePage() {
       title: t.emergencyHotline,
       body: t.emergencySubtitle,
       href: 'tel:19006868',
-      color: '#DC2626',
+      color: '#B91C1C',
       badge: 'Hotline 1900 6868',
       isEmergency: true,
       image: '/hospital-exterior-v1.png',
@@ -571,7 +595,7 @@ export function PublicHomePage() {
       title: t.hospitalInfo,
       body: language === 'vi' ? 'Khám ngoại trú 07:00 - 18:00 (T2 - CN). Khu Y tế Kỹ thuật cao, TP. Đà Nẵng.' : 'Outpatient Clinic 07:00 - 18:00 (Mon - Sun). Da Nang High-Tech Medical Zone.',
       href: '#contact',
-      color: '#D97706',
+      color: '#B45309',
       badge: '07:00 - 18:00',
       isEmergency: false,
       image: '/news-smart-queue.jpg',
@@ -665,14 +689,14 @@ export function PublicHomePage() {
                   component={Link}
                   to={`/news/${activeAnnouncement.slug}`}
                   size="small"
-                  sx={{ px: 1.5, bgcolor: 'rgba(255,255,255,0.9)', color: 'inherit' }}
+                  sx={{ minHeight: 44, px: 1.5, bgcolor: 'rgba(255,255,255,0.9)', color: 'inherit' }}
                 >
                   {t.read}
                 </Button>
                 <Button
                   onClick={() => setAnnouncementPaused(v => !v)}
                   size="small"
-                  sx={{ px: 1.25, color: 'inherit' }}
+                  sx={{ minHeight: 44, px: 1.25, color: 'inherit' }}
                 >
                   {announcementPaused ? t.resume : t.pause}
                 </Button>
@@ -765,19 +789,20 @@ export function PublicHomePage() {
                   href="tel:19006868"
                   variant="outlined"
                   size="small"
-                  startIcon={<IconPhone sx={{ fontSize: 16, color: '#DC2626' }} />}
+                  startIcon={<IconPhone sx={{ fontSize: 16, color: '#B91C1C' }} />}
                   sx={{
                     display: { xs: 'none', lg: 'inline-flex' },
-                    borderColor: 'rgba(220, 38, 38, 0.3)',
-                    color: '#DC2626',
-                    bgcolor: 'rgba(220, 38, 38, 0.04)',
+                    minHeight: 44,
+                    borderColor: 'rgba(185, 28, 28, 0.35)',
+                    color: '#B91C1C',
+                    bgcolor: 'rgba(185, 28, 28, 0.04)',
                     fontWeight: 700,
                     fontSize: '0.82rem',
                     borderRadius: 2.5,
                     px: 1.8,
                     '&:hover': {
-                      borderColor: '#DC2626',
-                      bgcolor: 'rgba(220, 38, 38, 0.08)',
+                      borderColor: '#B91C1C',
+                      bgcolor: 'rgba(185, 28, 28, 0.08)',
                     },
                   }}
                 >
@@ -956,7 +981,7 @@ export function PublicHomePage() {
                   mb: 3,
                 }}
               >
-                <PulseDot color="#059669" size={8} ping />
+                <PulseDot color="#047857" size={8} ping />
                 <Typography sx={{ fontSize: '0.82rem', fontWeight: 750, letterSpacing: '0.02em' }}>
                   {language === 'vi' ? 'TIÊN PHONG BỆNH VIỆN SỐ AI TẠI VIỆT NAM' : 'PIONEERING AI DIGITAL HOSPITAL IN VIETNAM'}
                 </Typography>
@@ -1068,7 +1093,7 @@ export function PublicHomePage() {
                 </Grid>
                 <Grid size={{ xs: 4 }}>
                   <Box sx={{ p: { xs: 1.25, sm: 1.75 }, height: '100%', borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(27, 110, 194, 0.14)', boxShadow: '0 4px 16px rgba(15, 52, 84, 0.04)' }}>
-                    <Typography variant="h4" component="p" sx={{ fontWeight: 800, color: '#059669', lineHeight: 1.15, fontSize: { xs: '1.15rem', sm: '1.65rem' }, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                    <Typography variant="h4" component="p" sx={{ fontWeight: 800, color: '#047857', lineHeight: 1.15, fontSize: { xs: '1.15rem', sm: '1.65rem' }, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                       <StatCounter target={4} suffix={language === 'vi' ? ' bước' : ' steps'} />
                     </Typography>
                     <Typography variant="caption" sx={{ color: '#415A72', fontWeight: 600, fontSize: { xs: '0.72rem', sm: '0.78rem' }, lineHeight: 1.35, display: 'block', mt: 0.5 }}>
@@ -1174,12 +1199,12 @@ export function PublicHomePage() {
                     </Box>
 
                     {/* Accessible 44x44px Carousel Controls */}
-                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
                       <IconButton
                         size="small"
                         aria-label={language === 'vi' ? 'Ảnh trước' : 'Previous slide'}
                         onClick={() => setHeroIndex((heroIndex - 1 + heroSlides.length) % heroSlides.length)}
-                        sx={{ color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
+                        sx={{ minWidth: 44, minHeight: 44, color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
                       >
                         <IconChevronLeft sx={{ fontSize: 20 }} />
                       </IconButton>
@@ -1195,7 +1220,7 @@ export function PublicHomePage() {
                               : 'Pause slide rotation'
                         }
                         onClick={() => setHeroPaused((p) => !p)}
-                        sx={{ color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
+                        sx={{ minWidth: 44, minHeight: 44, color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
                       >
                         {heroPaused ? <IconPlay sx={{ fontSize: 18 }} /> : <IconPause sx={{ fontSize: 18 }} />}
                       </IconButton>
@@ -1203,7 +1228,7 @@ export function PublicHomePage() {
                         size="small"
                         aria-label={language === 'vi' ? 'Ảnh tiếp theo' : 'Next slide'}
                         onClick={() => setHeroIndex((heroIndex + 1) % heroSlides.length)}
-                        sx={{ color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
+                        sx={{ minWidth: 44, minHeight: 44, color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
                       >
                         <IconChevronRight sx={{ fontSize: 20 }} />
                       </IconButton>
@@ -1284,7 +1309,7 @@ export function PublicHomePage() {
               <Typography sx={{ fontSize: '0.84rem', fontWeight: 750, color: '#123B5D' }}>
                 {language === 'vi' ? 'Đội ngũ chuyên gia y tế & AI luôn thường trực 24/7' : 'Specialist Physicians & AI Telemetry On Duty 24/7'}
               </Typography>
-              <PulseDot color="#059669" size={8} ping />
+              <PulseDot color="#047857" size={8} ping />
             </Box>
           </Box>
 
@@ -1342,7 +1367,7 @@ export function PublicHomePage() {
                           height: 144,
                           width: '100%',
                           overflow: 'hidden',
-                          bgcolor: '#E0F2FE',
+                          bgcolor: '#0F2537',
                         }}
                       >
                         <Box
@@ -1521,8 +1546,8 @@ export function PublicHomePage() {
                             {language === 'vi' ? step.summary_vi : step.summary_en}
                           </Typography>
                           {isActive && (
-                            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F0FDF4', border: '1px solid rgba(5, 150, 105, 0.22)', display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                              <IconSparkles sx={{ fontSize: 18, color: '#059669', mt: 0.2, flexShrink: 0 }} />
+                            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F0FDF4', border: '1px solid rgba(4, 120, 87, 0.24)', display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                              <IconSparkles sx={{ fontSize: 18, color: '#047857', mt: 0.2, flexShrink: 0 }} />
                               <Typography variant="caption" sx={{ color: '#065F46', fontWeight: 600 }}>
                                 {language === 'vi' ? step.tip_vi : step.tip_en}
                               </Typography>
@@ -1564,7 +1589,7 @@ export function PublicHomePage() {
                     position: 'relative',
                     boxShadow: '0 8px 24px rgba(18, 59, 93, 0.12)',
                     border: '1px solid rgba(36, 120, 207, 0.15)',
-                    bgcolor: '#E0F2FE',
+                    bgcolor: '#0F2537',
                   }}
                 >
                   <AnimatePresence mode="wait">
@@ -1593,7 +1618,7 @@ export function PublicHomePage() {
                       justifyContent: 'space-between',
                     }}
                   >
-                    <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.8rem' }}>
+                    <Typography variant="caption" sx={{ color: '#FFFFFF', fontWeight: 800, fontSize: '0.8rem' }}>
                       {`Bước ${CARE_STEPS[activeStepIndex].step}: ${language === 'vi' ? CARE_STEPS[activeStepIndex].title_vi : CARE_STEPS[activeStepIndex].title_en}`}
                     </Typography>
                     <Chip
@@ -1705,7 +1730,7 @@ export function PublicHomePage() {
           </Box>
 
           <Grid container spacing={3}>
-            {REALISTIC_DEPARTMENTS.map((dept, idx) => (
+            {displayedDepartments.map((dept, idx) => (
               <Grid key={idx} size={{ xs: 12, sm: 6, md: 4 }}>
                 <motion.div
                   variants={staggerItemVariants}
@@ -1731,7 +1756,7 @@ export function PublicHomePage() {
                     }}
                   >
                     {/* Department Hospital Facility Photo */}
-                    <Box sx={{ position: 'relative', height: 140, width: '100%', overflow: 'hidden', bgcolor: '#E0F2FE' }}>
+                    <Box sx={{ position: 'relative', height: 140, width: '100%', overflow: 'hidden', bgcolor: '#0F2537' }}>
                       <Box
                         component="img"
                         src={dept.image}
@@ -1851,13 +1876,13 @@ export function PublicHomePage() {
                     py: 0.6,
                     borderRadius: 10,
                     bgcolor: '#E0F2FE',
-                    color: '#0284C7',
+                    color: '#0369A1',
                     fontWeight: 750,
                     fontSize: '0.8rem',
                     mb: 2.5,
                   }}
                 >
-                  <PulseDot color="#0284C7" size={8} />
+                  <PulseDot color="#0369A1" size={8} />
                   CỔNG THÔNG TIN BỆNH NHÂN DI ĐỘNG
                 </Box>
 
@@ -1872,11 +1897,11 @@ export function PublicHomePage() {
                 {/* Scan Steps */}
                 <Stack spacing={1.5} sx={{ mb: 4 }}>
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#2478CF', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>1</Box>
+                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#1B6EC2', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>1</Box>
                     <Typography variant="body2" sx={{ color: '#123B5D', fontWeight: 650 }}>{t.scanGuide}</Typography>
                   </Stack>
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#2478CF', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>2</Box>
+                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#1B6EC2', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>2</Box>
                     <Typography variant="body2" sx={{ color: '#123B5D', fontWeight: 650 }}>{t.lanGuide}</Typography>
                   </Stack>
                 </Stack>
@@ -1925,7 +1950,7 @@ export function PublicHomePage() {
                     sx={{ display: { xs: 'none', lg: 'block' }, textAlign: 'center' }}
                   >
                     <ReceptionistGuidingCharacter size={165} animate />
-                    <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: '#2478CF', mt: 0.5 }}>
+                    <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: '#1B6EC2', mt: 0.5 }}>
                       {language === 'vi' ? 'Tiếp đón hướng dẫn' : 'Guided Intake'}
                     </Typography>
                   </Box>
@@ -1972,8 +1997,8 @@ export function PublicHomePage() {
                             left: 10,
                             right: 10,
                             height: 3,
-                            background: 'linear-gradient(90deg, transparent 0%, #0284C7 50%, transparent 100%)',
-                            boxShadow: '0 0 12px #0284C7, 0 0 20px #38BDF8',
+                            background: 'linear-gradient(90deg, transparent 0%, #0369A1 50%, transparent 100%)',
+                            boxShadow: '0 0 12px #0369A1, 0 0 20px #38BDF8',
                             borderRadius: 2,
                             zIndex: 5,
                             pointerEvents: 'none',
@@ -2015,7 +2040,7 @@ export function PublicHomePage() {
                           height: 44,
                           borderRadius: '50%',
                           bgcolor: '#E0F2FE',
-                          color: '#0284C7',
+                          color: '#0369A1',
                           display: 'grid',
                           placeItems: 'center',
                           mx: 'auto',
@@ -2036,11 +2061,12 @@ export function PublicHomePage() {
                         variant="outlined"
                         size="small"
                         sx={{
+                          minHeight: 44,
                           borderRadius: 2,
                           fontWeight: 700,
                           textTransform: 'none',
-                          borderColor: '#2478CF',
-                          color: '#2478CF',
+                          borderColor: '#1B6EC2',
+                          color: '#1B6EC2',
                           fontSize: '0.78rem',
                         }}
                       >
@@ -2138,7 +2164,7 @@ export function PublicHomePage() {
                         component={Link}
                         to={`/news/${post.slug}`}
                         size="small"
-                        sx={{ alignSelf: 'flex-start', px: 1, mx: -1, fontWeight: 700, color: '#1B6EC2' }}
+                        sx={{ alignSelf: 'flex-start', minHeight: 44, px: 1, mx: -1, fontWeight: 700, color: '#1B6EC2' }}
                       >
                         {t.read} →
                       </Button>
@@ -2188,7 +2214,7 @@ export function PublicHomePage() {
               <Typography variant="body2" sx={{ color: '#CBDCEB', lineHeight: 1.65, mb: 2.5 }}>
                 {t.fallback}
               </Typography>
-              <Typography variant="caption" sx={{ color: '#94A3B8', display: 'block', lineHeight: 1.6 }}>
+              <Typography variant="caption" sx={{ color: '#CBDCEB', display: 'block', lineHeight: 1.6 }}>
                 {language === 'vi'
                   ? 'Hệ thống phần mềm hỗ trợ chẩn đoán hình ảnh và quản trị luồng khám bệnh viện số. Dữ liệu thử nghiệm và mô hình AI phục vụ mục đích nghiên cứu học thuật, không thay thế chẩn đoán y khoa chính thức.'
                   : 'Digital hospital workflow and AI radiology decision-support system. Synthetic evaluation data and AI models are intended for research purposes and do not replace official clinical diagnoses.'}
@@ -2201,7 +2227,7 @@ export function PublicHomePage() {
                 {t.departmentsTitle}
               </Typography>
               <Stack spacing={1}>
-                {REALISTIC_DEPARTMENTS.map((dept, i) => (
+                {displayedDepartments.map((dept, i) => (
                   <Typography key={i} variant="body2" sx={{ color: '#CBDCEB' }}>
                     • {language === 'vi' ? dept.name_vi : dept.name_en}
                   </Typography>
@@ -2249,7 +2275,7 @@ export function PublicHomePage() {
           </Grid>
 
           <Box sx={{ pt: 4, borderTop: '1px solid rgba(255, 255, 255, 0.1)', textAlign: 'center' }}>
-            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+            <Typography variant="caption" sx={{ color: '#CBDCEB' }}>
               © {new Date().getFullYear()} MedVision AI Hospital Platform. All rights reserved. {t.privacy}
             </Typography>
           </Box>
