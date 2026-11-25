@@ -7,10 +7,10 @@ import {
   Box,
   Button,
   Chip,
-  CircularProgress,
   Divider,
   Drawer,
   IconButton,
+  Skeleton,
   Stack,
   Toolbar,
   Typography,
@@ -19,6 +19,7 @@ import { Link, Navigate, Outlet, useLocation, useNavigate } from 'react-router-d
 import { ApiError, currentUser, SESSION_ACCOUNT_CHANGED_EVENT, signOut } from '../../services/api/client'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../common/LanguageSwitcher'
+import { SeoHead } from '../common/SeoHead'
 import {
   IconActivity,
   IconBed,
@@ -116,7 +117,8 @@ function getNavIcon(labelKey: string) {
 }
 
 export function Workspace() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const isEn = i18n.language.startsWith('en')
   const cache = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
@@ -142,8 +144,27 @@ export function Workspace() {
 
   if (me.isPending) {
     return (
-      <Box sx={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 6 }}>
-        <CircularProgress aria-label={t('auth.sessionLoading')} />
+      <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }} aria-busy="true" aria-label={t('auth.sessionLoading')}>
+        <SeoHead title="MedVision — Bàn làm việc Bệnh viện Số" noindex />
+        <Box sx={{ height: 68, bgcolor: 'background.paper', borderBottom: '1px solid', borderColor: 'divider', px: 3, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Skeleton variant="rounded" width={180} height={34} />
+          <Skeleton variant="rounded" width={140} height={36} />
+        </Box>
+        <Box sx={{ display: 'flex', flex: 1 }}>
+          <Box sx={{ display: { xs: 'none', md: 'block' }, width: 264, p: 2.5, bgcolor: 'background.paper', borderRight: '1px solid', borderColor: 'divider' }}>
+            <Stack spacing={1.5}>
+              <Skeleton variant="text" width="55%" height={22} />
+              <Skeleton variant="rounded" height={44} />
+              <Skeleton variant="rounded" height={44} />
+              <Skeleton variant="rounded" height={44} />
+            </Stack>
+          </Box>
+          <Box sx={{ flex: 1, p: { xs: 2, sm: 3, md: 4 }, maxWidth: 1600, mx: 'auto' }}>
+            <Skeleton variant="text" width={280} height={44} sx={{ mb: 1 }} />
+            <Skeleton variant="text" width={420} height={24} sx={{ mb: 3 }} />
+            <Skeleton variant="rounded" height={220} sx={{ borderRadius: 3 }} />
+          </Box>
+        </Box>
       </Box>
     )
   }
@@ -155,6 +176,7 @@ export function Workspace() {
   if (me.isError) {
     return (
       <Box sx={{ p: 4, maxWidth: 600, mx: 'auto', mt: 4 }}>
+        <SeoHead title="MedVision — Lỗi phiên làm việc" noindex />
         <Alert severity="error" action={<Button onClick={() => me.refetch()}>{t('retry')}</Button>}>
           {me.error.message}
         </Alert>
@@ -178,13 +200,13 @@ export function Workspace() {
         return (
           <Box key={role}>
             <Typography
-              variant="overline"
+              variant="caption"
               sx={{
                 px: 1.5,
-                fontWeight: 800,
-                letterSpacing: 0.8,
+                fontWeight: 700,
+                letterSpacing: '0.06em',
                 color: 'text.secondary',
-                fontSize: '0.68rem',
+                fontSize: '0.72rem',
                 textTransform: 'uppercase',
                 display: 'block',
                 mb: 0.8,
@@ -192,7 +214,7 @@ export function Workspace() {
             >
               {t('nav.workspace', { role: t('roles.' + role) })}
             </Typography>
-            <Stack spacing={0.6}>
+            <Stack spacing={0.5}>
               {items.map(([labelKey, path]) => {
                 const isActive = location.pathname === path
                 return (
@@ -215,19 +237,21 @@ export function Workspace() {
                     }
                     sx={{
                       justifyContent: 'flex-start',
-                      px: 2,
-                      py: 1.1,
+                      textAlign: 'left',
+                      px: 1.75,
+                      py: 1,
+                      minHeight: 44,
                       borderRadius: 2.5,
                       fontWeight: isActive ? 700 : 500,
-                      fontSize: '0.88rem',
+                      fontSize: '0.9125rem',
                       color: isActive ? 'primary.dark' : 'text.primary',
-                      bgcolor: isActive ? 'rgba(36, 120, 207, 0.1)' : 'transparent',
-                      borderLeft: isActive ? '3px solid' : '3px solid transparent',
-                      borderColor: isActive ? 'primary.main' : 'transparent',
+                      bgcolor: isActive ? 'rgba(27, 110, 194, 0.10)' : 'transparent',
+                      border: '1px solid',
+                      borderColor: isActive ? 'rgba(27, 110, 194, 0.24)' : 'transparent',
                       '&:hover': {
-                        bgcolor: isActive ? 'rgba(36, 120, 207, 0.15)' : 'rgba(0, 0, 0, 0.03)',
+                        bgcolor: isActive ? 'rgba(27, 110, 194, 0.14)' : 'rgba(15, 52, 84, 0.04)',
                       },
-                      transition: 'all 0.18s ease-in-out',
+                      transition: 'background-color 160ms ease, border-color 160ms ease, color 160ms ease',
                     }}
                   >
                     {t(labelKey)}
@@ -243,12 +267,17 @@ export function Workspace() {
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', display: 'flex', flexDirection: 'column' }}>
+      <SeoHead title="MedVision — Bàn làm việc Bệnh viện Số" noindex />
+      <a href="#main-content" className="mv-skip-link">
+        {isEn ? 'Skip to workspace content' : 'Chuyển đến nội dung làm việc'}
+      </a>
+
       {/* Top Application Bar */}
       <AppBar
         position="sticky"
         elevation={0}
         sx={{
-          bgcolor: 'rgba(255, 255, 255, 0.95)',
+          bgcolor: 'rgba(255, 255, 255, 0.96)',
           backdropFilter: 'blur(16px)',
           color: 'text.primary',
           borderBottom: '1px solid',
@@ -256,13 +285,13 @@ export function Workspace() {
           zIndex: (theme) => theme.zIndex.drawer + 1,
         }}
       >
-        <Toolbar sx={{ minHeight: { xs: 60, md: 68 }, px: { xs: 2, md: 3 } }}>
+        <Toolbar sx={{ minHeight: { xs: 62, md: 68 }, px: { xs: 2, md: 3 } }}>
           {/* Mobile Drawer Toggle */}
           <IconButton
             edge="start"
-            aria-label="open navigation drawer"
+            aria-label={isEn ? 'Open navigation menu' : 'Mở menu điều hướng'}
             onClick={() => setMobileOpen(!mobileOpen)}
-            sx={{ mr: 1.5, display: { md: 'none' }, color: 'text.secondary' }}
+            sx={{ mr: 1, display: { md: 'none' }, color: 'text.secondary' }}
           >
             {mobileOpen ? <IconClose /> : <IconMenu />}
           </IconButton>
@@ -271,24 +300,23 @@ export function Workspace() {
           <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10 }}>
             <Box
               sx={{
-                width: 34,
-                height: 34,
+                width: 36,
+                height: 36,
                 borderRadius: 2,
-                background: 'linear-gradient(135deg, #2478CF 0%, #15B8C8 100%)',
+                bgcolor: 'primary.main',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 color: 'white',
-                boxShadow: '0 4px 12px rgba(36, 120, 207, 0.25)',
               }}
             >
-              <IconHospital sx={{ fontSize: 18 }} />
+              <IconHospital sx={{ fontSize: 19 }} />
             </Box>
             <Box sx={{ display: { xs: 'none', sm: 'block' } }}>
-              <Typography variant="h6" sx={{ color: 'primary.dark', fontWeight: 900, letterSpacing: 1.2, lineHeight: 1 }}>
+              <Typography variant="h6" component="span" sx={{ display: 'block', color: 'primary.dark', fontWeight: 800, letterSpacing: '0.04em', lineHeight: 1.05 }}>
                 MEDVISION
               </Typography>
-              <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.65rem' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.68rem' }}>
                 HOSPITAL AI PLATFORM
               </Typography>
             </Box>
@@ -297,35 +325,34 @@ export function Workspace() {
           <Box sx={{ flexGrow: 1 }} />
 
           {/* Right Controls: User info, Language Switcher, Logout */}
-          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-            <Box sx={{ display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 1.2, mr: 1 }}>
+          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
+            <Box sx={{ display: { xs: 'none', sm: 'flex' }, alignItems: 'center', gap: 1.2, mr: 0.5 }}>
               <Avatar
                 sx={{
-                  width: 34,
-                  height: 34,
+                  width: 36,
+                  height: 36,
                   bgcolor: 'primary.main',
-                  fontSize: '0.85rem',
+                  fontSize: '0.875rem',
                   fontWeight: 700,
-                  boxShadow: '0 2px 8px rgba(36, 120, 207, 0.25)',
                 }}
               >
                 {me.data.display_name?.charAt(0) || 'U'}
               </Avatar>
-              <Box sx={{ textAlign: 'left' }}>
-                <Typography sx={{ fontWeight: 700, fontSize: '0.88rem', lineHeight: 1.2, color: 'text.primary' }}>
+              <Box sx={{ textAlign: 'left', minWidth: 0 }}>
+                <Typography sx={{ fontWeight: 700, fontSize: '0.9rem', lineHeight: 1.2, color: 'text.primary' }}>
                   {me.data.display_name}
                 </Typography>
-                <Stack direction="row" spacing={0.5} sx={{ mt: 0.2 }}>
+                <Stack direction="row" spacing={0.5} sx={{ mt: 0.25, flexWrap: 'wrap', gap: 0.5 }}>
                   {me.data.roles.map((r) => (
                     <Chip
                       key={r}
                       size="small"
                       label={t('roles.' + r)}
                       sx={{
-                        height: 18,
-                        fontSize: '0.65rem',
+                        height: 20,
+                        fontSize: '0.68rem',
                         fontWeight: 700,
-                        bgcolor: 'rgba(36, 120, 207, 0.08)',
+                        bgcolor: 'rgba(27, 110, 194, 0.08)',
                         color: 'primary.dark',
                       }}
                     />
@@ -343,11 +370,9 @@ export function Workspace() {
               disabled={logout.isPending}
               onClick={() => logout.mutate()}
               sx={{
-                borderRadius: 2,
+                borderRadius: 2.5,
                 fontWeight: 600,
-                fontSize: '0.82rem',
-                px: 1.6,
-                borderColor: 'rgba(36, 120, 207, 0.3)',
+                px: 1.75,
               }}
             >
               {logout.isPending ? t('auth.signingOut') : t('auth.signOut')}
@@ -364,13 +389,12 @@ export function Workspace() {
           aria-label={t('nav.workspaceNavigation')}
           sx={{
             display: { xs: 'none', md: 'block' },
-            width: 256,
+            width: 264,
             flexShrink: 0,
-            bgcolor: 'background.paper',
+            bgcolor: '#F8FBFE',
             borderRight: '1px solid',
             borderColor: 'divider',
-            p: 2.2,
-            boxShadow: '4px 0 24px rgba(18, 59, 93, 0.02)',
+            p: 2.25,
             overflowY: 'auto',
             maxHeight: 'calc(100vh - 68px)',
             position: 'sticky',
@@ -388,21 +412,21 @@ export function Workspace() {
           slotProps={{
             paper: {
               sx: {
-                width: 280,
+                width: 288,
                 bgcolor: 'background.paper',
                 p: 2.5,
               },
             },
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2.5, pb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2, pb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <Box
                 sx={{
-                  width: 32,
-                  height: 32,
+                  width: 34,
+                  height: 34,
                   borderRadius: 2,
-                  background: 'linear-gradient(135deg, #2478CF 0%, #15B8C8 100%)',
+                  bgcolor: 'primary.main',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -411,16 +435,20 @@ export function Workspace() {
               >
                 <IconHospital sx={{ fontSize: 18 }} />
               </Box>
-              <Typography variant="h6" sx={{ fontWeight: 900, color: 'primary.dark' }}>
+              <Typography variant="h6" component="span" sx={{ fontWeight: 800, color: 'primary.dark' }}>
                 MEDVISION
               </Typography>
             </Box>
-            <IconButton size="small" onClick={() => setMobileOpen(false)}>
+            <IconButton
+              size="small"
+              aria-label={isEn ? 'Close navigation menu' : 'Đóng menu điều hướng'}
+              onClick={() => setMobileOpen(false)}
+            >
               <IconClose />
             </IconButton>
           </Box>
 
-          <Box sx={{ mb: 2.5, p: 1.5, bgcolor: 'background.default', borderRadius: 2 }}>
+          <Box sx={{ mb: 2, p: 1.5, bgcolor: 'background.default', borderRadius: 2 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
               {me.data.display_name}
             </Typography>
@@ -437,6 +465,7 @@ export function Workspace() {
         {/* Main Content Viewport */}
         <Box
           component="main"
+          id="main-content"
           sx={{
             flex: 1,
             minWidth: 0,
@@ -447,7 +476,7 @@ export function Workspace() {
           }}
         >
           {logout.error && (
-            <Alert severity="error" sx={{ mb: 2.5, borderRadius: 2 }}>
+            <Alert severity="error" sx={{ mb: 2.5 }}>
               {t('errors.signOutFailed', { message: logout.error.message })}
             </Alert>
           )}

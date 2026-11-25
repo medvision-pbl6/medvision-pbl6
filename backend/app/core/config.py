@@ -79,6 +79,8 @@ class Settings(BaseSettings):
             raise ValueError("Invalid AI timeout, lease or retry bounds")
         if self.APP_ENV != "development" and "mock" in {self.ai_provider, self.hermes_provider}:
             raise ValueError("Mock integrations are development-only")
+        if self.APP_ENV != "development" and self.DOCS_ENABLED:
+            raise ValueError("OpenAPI docs (DOCS_ENABLED) must be disabled in production")
         return self
 
     model_config = SettingsConfigDict(

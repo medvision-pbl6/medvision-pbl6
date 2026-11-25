@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Allow: /news/
+
+Disallow: /admin/
+Disallow: /doctor/
+Disallow: /staff/
+Disallow: /reception/
+Disallow: /lab/
+Disallow: /imaging/
+Disallow: /cashier/
+Disallow: /pharmacy/
+Disallow: /inpatient/
+Disallow: /patient/
+Disallow: /change-password
+Disallow: /dev/
+Disallow: /api/

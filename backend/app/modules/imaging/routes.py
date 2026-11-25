@@ -36,15 +36,19 @@ async def images(study_id: UUID, db: Db, actor: Reader) -> dict[str, Any]:
 
 @router.post("/studies/{study_id}/dicom", status_code=201)
 async def upload(study_id: UUID, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
-    study = await accessible_study(db, study_id, actor, lock=True)
-    if study.status not in {"DRAFT", "UPLOADING"}:
+    precheck = await accessible_study(db, study_id, actor, lock=False)
+    if precheck.status not in {"DRAFT", "UPLOADING"}:
         raise DomainError("STUDY_LOCKED", "Images are locked after ingestion")
     if request.headers.get("content-type", "").split(";")[0] != "application/dicom":
         raise DomainError("UNSUPPORTED_MEDIA_TYPE", "Send the original file as application/dicom", 415)
+    await db.commit()  # End read-only precheck transaction so no locks sit open during stream upload.
     saved = await storage.save(study_id, request.stream())
     committed = False
     try:
         ds = await run_in_threadpool(read_dicom, storage.path(saved.key))
+        study = await accessible_study(db, study_id, actor, lock=True)
+        if study.status not in {"DRAFT", "UPLOADING"}:
+            raise DomainError("STUDY_LOCKED", "Images are locked after ingestion")
         imaging = await db.scalar(select(ImagingStudy).where(ImagingStudy.study_id == study_id))
         if imaging is None:
             imaging = ImagingStudy(study_id=study_id, study_instance_uid=str(ds.StudyInstanceUID))

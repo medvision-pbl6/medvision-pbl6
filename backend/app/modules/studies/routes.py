@@ -23,7 +23,7 @@ class StudyInput(BaseModel):
     patient_id: UUID
     description: str = Field(min_length=1, max_length=500)
     modality: Literal["DX", "CR", "CT", "MR"] = "DX"
-    priority: Literal["ROUTINE", "URGENT"] = "ROUTINE"
+    priority: Literal["ROUTINE", "URGENT", "EMERGENCY"] = "ROUTINE"
 
 
 @router.get("")

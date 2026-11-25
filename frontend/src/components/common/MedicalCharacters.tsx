@@ -1,5 +1,5 @@
 import { Box, BoxProps } from '@mui/material'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 
 /**
  * Animated SVG Medical Characters & Clinical Illustrations
@@ -16,8 +16,11 @@ interface CharacterProps extends BoxProps {
  * Features lively waving arm and breathing motion
  */
 export function DoctorCharacter({ size = 260, animate = true, sx, ...props }: CharacterProps) {
+  const reducedMotion = useReducedMotion()
+  const shouldAnimate = animate && !reducedMotion
   return (
     <Box
+      aria-hidden="true"
       sx={{
         width: size,
         height: size * 1.15,
@@ -34,7 +37,7 @@ export function DoctorCharacter({ size = 260, animate = true, sx, ...props }: Ch
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         style={{ width: '100%', height: '100%', overflow: 'visible' }}
-        animate={animate ? { y: [0, -6, 0] } : undefined}
+        animate={shouldAnimate ? { y: [0, -6, 0] } : undefined}
         transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
       >
         {/* Soft Background Aura / Glow */}
@@ -167,8 +170,11 @@ export function DoctorCharacter({ size = 260, animate = true, sx, ...props }: Ch
  * Features warm sway and greeting motion
  */
 export function NurseCharacter({ size = 260, animate = true, sx, ...props }: CharacterProps) {
+  const reducedMotion = useReducedMotion()
+  const shouldAnimate = animate && !reducedMotion
   return (
     <Box
+      aria-hidden="true"
       sx={{
         width: size,
         height: size * 1.15,
@@ -185,7 +191,7 @@ export function NurseCharacter({ size = 260, animate = true, sx, ...props }: Cha
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         style={{ width: '100%', height: '100%', overflow: 'visible' }}
-        animate={animate ? { y: [0, -5, 0] } : undefined}
+        animate={shouldAnimate ? { y: [0, -5, 0] } : undefined}
         transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut', delay: 0.2 }}
       >
         {/* Soft Background Aura / Glow */}
@@ -299,8 +305,11 @@ export function NurseCharacter({ size = 260, animate = true, sx, ...props }: Cha
  * Features arm pointing gracefully towards the QR code card
  */
 export function ReceptionistGuidingCharacter({ size = 240, animate = true, sx, ...props }: CharacterProps) {
+  const reducedMotion = useReducedMotion()
+  const shouldAnimate = animate && !reducedMotion
   return (
     <Box
+      aria-hidden="true"
       sx={{
         width: size,
         height: size * 1.15,
@@ -317,7 +326,7 @@ export function ReceptionistGuidingCharacter({ size = 240, animate = true, sx, .
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
         style={{ width: '100%', height: '100%', overflow: 'visible' }}
-        animate={animate ? { y: [0, -5, 0] } : undefined}
+        animate={shouldAnimate ? { y: [0, -5, 0] } : undefined}
         transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut' }}
       >
         {/* Soft Background Aura */}
@@ -408,8 +417,11 @@ export function ReceptionistGuidingCharacter({ size = 240, animate = true, sx, .
  * Animated High-Tech AI Diagnostics Scanner Scene
  */
 export function AiScannerIllustration({ size = 320, animate = true, sx, ...props }: CharacterProps) {
+  const reducedMotion = useReducedMotion()
+  const shouldAnimate = animate && !reducedMotion
   return (
     <Box
+      aria-hidden="true"
       sx={{
         width: size,
         height: size * 0.85,
@@ -450,7 +462,7 @@ export function AiScannerIllustration({ size = 320, animate = true, sx, ...props
         <path d="M172 124 C168 122 164 126 164 134 C164 142 168 148 172 146" stroke="#38BDF8" strokeWidth="1.5" fill="none" opacity="0.7" />
 
         {/* AI Grad-CAM Heatmap Pulse on Left Lung */}
-        {animate && (
+        {shouldAnimate && (
           <motion.circle
             cx="150"
             cy="135"
@@ -462,7 +474,7 @@ export function AiScannerIllustration({ size = 320, animate = true, sx, ...props
         )}
 
         {/* Scanning Laser Beam traversing up and down */}
-        {animate && (
+        {shouldAnimate && (
           <motion.line
             x1="108"
             y1="100"

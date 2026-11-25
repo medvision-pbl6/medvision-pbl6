@@ -11,3 +11,5 @@ extend-ignore = ["EXE002"]
 [tool.ruff.lint.per-file-ignores]
 # Preserve the existing migration verbatim, per AGENTS.md.
 "alembic/versions/0001_enable_pgvector.py" = ["UP007", "UP035"]
+"alembic/versions/0013_hermes_demo_workup.py" = ["I001"]
+"alembic/versions/0014_hermes_clinical_workup.py" = ["I001"]

@@ -106,6 +106,8 @@
                     "confirmSignTitle":  "Ký duyệt báo cáo này?",
                     "confirmReleaseTitle":  "Phát hành báo cáo này cho bệnh nhân?",
                     "confirmBtn":  "Xác nhận {{kind}}",
+                    "confirmSignBtn":  "Xác nhận ký duyệt",
+                    "confirmReleaseBtn":  "Xác nhận phát hành",
                     "signInfo":  "Xác nhận rằng bạn đã kiểm tra độc lập hình ảnh và báo cáo. Nội dung đã ký là không thể thay đổi; mọi chỉnh sửa sẽ yêu cầu một phiên bản mới.",
                     "releaseInfo":  "Bệnh nhân sẽ có thể xem phiên bản đã ký này. Thao tác phát hành được ghi lại trong nhật ký hệ thống."
                 },

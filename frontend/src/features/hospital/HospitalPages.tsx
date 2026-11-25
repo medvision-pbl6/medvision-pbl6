@@ -20,9 +20,12 @@ import { api } from '../../services/api/client'
 import { Department, DiagnosticItem, Dispense, Encounter, Invoice, QueueTicket } from './types'
 import { LabAttachmentUploader } from './LabAttachmentUploader'
 import { workflowLabel } from './labels'
+import { QueryState } from '../../components/common/QueryState'
 import { useTranslation } from 'react-i18next'
 import {
   IconBed,
+  IconBell,
+  IconBellOff,
   IconCheck,
   IconClock,
   IconFlask,
@@ -121,7 +124,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
             {doctor ? <IconStethoscope sx={{ fontSize: 24 }} /> : <IconHospital sx={{ fontSize: 24 }} />}
           </Box>
           <Box>
-            <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+            <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
               {doctor ? 'Hàng đợi phòng khám' : 'Điều phối hàng đợi bệnh viện'}
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -132,7 +135,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
 
         {roomId && (
           <Chip
-            icon={<PulseDot color="#15B8C8" />}
+            icon={<PulseDot color="#0E7490" />}
             label={`Đang trực tiếp: ${queue.data?.length || 0} bệnh nhân`}
             sx={{ fontWeight: 700, bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider' }}
           />
@@ -189,10 +192,22 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
       </Paper>
 
       <ErrorLine error={action.error} />
+      <QueryState
+        pending={departments.isPending}
+        error={departments.error instanceof Error ? departments.error : null}
+        retry={() => departments.refetch()}
+      />
+      {roomId && (
+        <QueryState
+          pending={queue.isPending}
+          error={queue.error instanceof Error ? queue.error : null}
+          retry={() => queue.refetch()}
+        />
+      )}
 
       {/* Queue items */}
       <Stack spacing={2}>
-        {roomId && queue.data?.length === 0 && (
+        {roomId && !queue.isPending && !queue.isError && queue.data?.length === 0 && (
           <Alert severity="info" sx={{ borderRadius: 2 }}>
             Hiện tại không có bệnh nhân nào trong hàng đợi của phòng này.
           </Alert>
@@ -207,8 +222,8 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                 borderRadius: 3,
                 border: '1px solid',
                 borderColor: ticket.status === 'CALLED' ? 'primary.main' : 'divider',
-                boxShadow: ticket.status === 'CALLED' ? '0 8px 24px -4px rgba(36, 120, 207, 0.15)' : 'none',
-                transition: 'all 0.2s ease',
+                boxShadow: ticket.status === 'CALLED' ? '0 8px 24px -4px rgba(27, 110, 194, 0.16)' : 'none',
+                transition: 'border-color 180ms ease, box-shadow 180ms ease',
               }}
             >
               <CardContent sx={{ p: 2.5 }}>
@@ -221,19 +236,18 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                       <Box
                         sx={{
-                          width: 50,
-                          height: 50,
+                          minWidth: 52,
+                          height: 52,
+                          px: 1,
                           borderRadius: 2.5,
-                          background: ticket.priority === 'EMERGENCY'
-                            ? 'linear-gradient(135deg, #d32f2f, #f44336)'
-                            : 'linear-gradient(135deg, #2478CF, #15B8C8)',
+                          bgcolor: ticket.priority === 'EMERGENCY' ? 'error.main' : 'primary.main',
                           color: 'white',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          fontWeight: 900,
-                          fontSize: '1.25rem',
-                          boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+                          fontWeight: 800,
+                          fontSize: '1.2rem',
+                          fontVariantNumeric: 'tabular-nums',
                         }}
                       >
                         {ticket.ticket_number}
@@ -279,6 +293,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                           variant="contained"
                           color="primary"
                           size="small"
+                          disabled={action.isPending}
                           onClick={() => action.mutate({ path: '/queue/tickets/' + ticket.id + '/start' })}
                           sx={{ fontWeight: 700 }}
                         >
@@ -291,6 +306,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                           variant="contained"
                           color="success"
                           size="small"
+                          disabled={action.isPending}
                           onClick={() => action.mutate({ path: '/queue/tickets/' + ticket.id + '/complete' })}
                           sx={{ fontWeight: 700 }}
                         >
@@ -302,6 +318,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                         <Button
                           color="warning"
                           size="small"
+                          disabled={action.isPending}
                           onClick={() =>
                             window.confirm('Bỏ qua lượt này và đưa người bệnh về cuối hàng đợi?') &&
                             action.mutate({ path: '/queue/tickets/' + ticket.id + '/skip' })
@@ -424,8 +441,8 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
             width: 44,
             height: 44,
             borderRadius: 3,
-            bgcolor: category === 'LAB' ? 'rgba(21, 184, 200, 0.1)' : 'rgba(86, 207, 174, 0.12)',
-            color: category === 'LAB' ? '#15B8C8' : '#56CFAE',
+            bgcolor: category === 'LAB' ? 'rgba(14, 116, 144, 0.10)' : 'rgba(4, 120, 87, 0.10)',
+            color: category === 'LAB' ? '#0E7490' : '#047857',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -434,7 +451,7 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
           {category === 'LAB' ? <IconFlask sx={{ fontSize: 24 }} /> : <IconRadiology sx={{ fontSize: 24 }} />}
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             {category === 'LAB' ? 'Hàng đợi Xét nghiệm y khoa' : 'Hàng đợi Chẩn đoán hình ảnh'}
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -446,9 +463,14 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
       </Box>
 
       <ErrorLine error={action.error} />
+      <QueryState
+        pending={query.isPending}
+        error={query.error instanceof Error ? query.error : null}
+        retry={() => query.refetch()}
+      />
 
       <Stack spacing={2}>
-        {query.data?.length === 0 && (
+        {!query.isPending && !query.isError && query.data?.length === 0 && (
           <Alert severity="info" sx={{ borderRadius: 2 }}>
             Hiện tại không có chỉ định nào đang chờ thực hiện trong danh mục này.
           </Alert>
@@ -478,6 +500,7 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                   <Button
                     variant="contained"
                     size="small"
+                    disabled={action.isPending}
                     onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/start' })}
                     sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
                   >
@@ -491,6 +514,7 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                       <Button
                         variant="contained"
                         size="small"
+                        disabled={action.isPending}
                         onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/imaging-study' })}
                         sx={{ fontWeight: 700 }}
                       >
@@ -687,7 +711,7 @@ export function BillingPage() {
           <IconReceipt sx={{ fontSize: 24 }} />
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Thanh toán viện phí & Quyết toán
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -697,9 +721,14 @@ export function BillingPage() {
       </Box>
 
       <ErrorLine error={action.error} />
+      <QueryState
+        pending={query.isPending}
+        error={query.error instanceof Error ? query.error : null}
+        retry={() => query.refetch()}
+      />
 
       <Stack spacing={2.5}>
-        {query.data?.length === 0 && (
+        {!query.isPending && !query.isError && query.data?.length === 0 && (
           <Alert severity="info" sx={{ borderRadius: 2 }}>
             Hiện tại không có hóa đơn nào đang chờ thanh toán.
           </Alert>
@@ -768,6 +797,7 @@ export function BillingPage() {
                   {location?.ticket_status === 'WAITING' && (
                     <Button
                       variant="contained"
+                      disabled={action.isPending}
                       onClick={() => action.mutate({ path: '/queue/rooms/' + location.room_id + '/call-next' })}
                       sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
                     >
@@ -778,6 +808,7 @@ export function BillingPage() {
                   {location?.ticket_status === 'CALLED' && (
                     <Button
                       variant="contained"
+                      disabled={action.isPending}
                       onClick={() => action.mutate({ path: '/queue/tickets/' + location.ticket_id + '/start' })}
                       sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
                     >
@@ -885,8 +916,8 @@ export function PharmacyPage() {
             width: 44,
             height: 44,
             borderRadius: 3,
-            bgcolor: 'rgba(86, 207, 174, 0.12)',
-            color: '#56CFAE',
+            bgcolor: 'rgba(4, 120, 87, 0.10)',
+            color: '#047857',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -895,7 +926,7 @@ export function PharmacyPage() {
           <IconPill sx={{ fontSize: 24 }} />
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Quầy Dược & Cấp phát thuốc
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -905,9 +936,14 @@ export function PharmacyPage() {
       </Box>
 
       <ErrorLine error={action.error} />
+      <QueryState
+        pending={query.isPending}
+        error={query.error instanceof Error ? query.error : null}
+        retry={() => query.refetch()}
+      />
 
       <Stack spacing={2.5}>
-        {query.data?.length === 0 && (
+        {!query.isPending && !query.isError && query.data?.length === 0 && (
           <Alert severity="info" sx={{ borderRadius: 2 }}>
             Hiện tại không có đơn thuốc nào đang chờ cấp phát.
           </Alert>
@@ -932,7 +968,7 @@ export function PharmacyPage() {
                     {next[d.status] && (
                       <Button
                         variant="contained"
-                        disabled={d.status === 'PREPARING' && d.items.some((item) => !item.dispensed)}
+                        disabled={action.isPending || (d.status === 'PREPARING' && d.items.some((item) => !item.dispensed))}
                         onClick={() => action.mutate({ path: '/pharmacy/' + d.id + '/' + next[d.status][0] })}
                         sx={{ fontWeight: 700 }}
                       >
@@ -978,7 +1014,7 @@ export function PharmacyPage() {
                         <Button
                           size="small"
                           variant="outlined"
-                          disabled={!['PREPARING', 'READY'].includes(d.status)}
+                          disabled={action.isPending || !['PREPARING', 'READY'].includes(d.status)}
                           onClick={() => action.mutate({ path: '/pharmacy/' + d.id + '/items/' + item.id + '/dispense' })}
                           sx={{ fontWeight: 600 }}
                         >
@@ -1043,7 +1079,7 @@ export function AdmissionPage() {
           <IconBed sx={{ fontSize: 24 }} />
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Tiếp nhận nội trú & Điều phối giường bệnh
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -1053,9 +1089,14 @@ export function AdmissionPage() {
       </Box>
 
       <ErrorLine error={action.error} />
+      <QueryState
+        pending={query.isPending}
+        error={query.error instanceof Error ? query.error : null}
+        retry={() => query.refetch()}
+      />
 
       <Stack spacing={2.5}>
-        {query.data?.length === 0 && (
+        {!query.isPending && !query.isError && query.data?.length === 0 && (
           <Alert severity="info" sx={{ borderRadius: 2 }}>
             Hiện tại không có yêu cầu nhập viện nào đang chờ xử lý.
           </Alert>
@@ -1092,6 +1133,7 @@ export function AdmissionPage() {
                       key={bed.id}
                       variant={index === 0 ? 'contained' : 'outlined'}
                       size="small"
+                      disabled={action.isPending}
                       onClick={() =>
                         action.mutate({
                           path: '/admissions/' + row.id + (row.status === 'ADMITTED' ? '/transfer-bed' : '/assign-bed'),
@@ -1117,6 +1159,7 @@ export function AdmissionPage() {
                       color="error"
                       variant="outlined"
                       size="small"
+                      disabled={action.isPending}
                       onClick={() =>
                         window.confirm('Xác nhận hoàn tất xuất viện cho bệnh nhân này?') &&
                         action.mutate({ path: '/admissions/' + row.id + '/discharge' })
@@ -1150,6 +1193,17 @@ export function PatientVisitsPage() {
     queryFn: () => api<Encounter>('/encounters/' + selectedId),
     enabled: !!selectedId,
   })
+  const downloadLabFile = useMutation({
+    mutationFn: async (att: { id: string; title: string; mime_type: string }) => {
+      const content = await api<ArrayBuffer>('/diagnostic-attachments/' + att.id + '/file', {}, true, 'binary')
+      const url = URL.createObjectURL(new Blob([content], { type: att.mime_type }))
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = att.title
+      anchor.click()
+      URL.revokeObjectURL(url)
+    },
+  })
 
   return (
     <Stack spacing={3}>
@@ -1169,7 +1223,7 @@ export function PatientVisitsPage() {
           <IconUser sx={{ fontSize: 24 }} />
         </Box>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Lịch sử các lần khám của tôi
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -1178,8 +1232,15 @@ export function PatientVisitsPage() {
         </Box>
       </Box>
 
+      <ErrorLine error={downloadLabFile.error} />
+      <QueryState
+        pending={query.isPending}
+        error={query.error instanceof Error ? query.error : null}
+        retry={() => query.refetch()}
+      />
+
       <Stack spacing={2}>
-        {query.data?.length === 0 && (
+        {!query.isPending && !query.isError && query.data?.length === 0 && (
           <Alert severity="info" sx={{ borderRadius: 2 }}>
             Bạn chưa có lần khám nào được ghi nhận trên hệ thống.
           </Alert>
@@ -1216,6 +1277,14 @@ export function PatientVisitsPage() {
                       </Button>
                     </Stack>
                   </Stack>
+
+                  {isOpen && (
+                    <QueryState
+                      pending={detail.isPending}
+                      error={detail.error instanceof Error ? detail.error : null}
+                      retry={() => detail.refetch()}
+                    />
+                  )}
 
                   {isOpen && detail.data && (
                     <Box sx={{ pt: 2, borderTop: '1px dashed', borderColor: 'divider' }}>
@@ -1262,6 +1331,21 @@ export function PatientVisitsPage() {
                                       <StateBadge value={di.status} />
                                     )}
                                   </Stack>
+                                  {di.attachments && di.attachments.length > 0 && (
+                                    <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1, flexWrap: 'wrap' }}>
+                                      {di.attachments.map((att) => (
+                                        <Button
+                                          key={att.id}
+                                          size="small"
+                                          variant="outlined"
+                                          disabled={downloadLabFile.isPending}
+                                          onClick={() => downloadLabFile.mutate(att)}
+                                        >
+                                          Tải tệp XN: {att.title}
+                                        </Button>
+                                      ))}
+                                    </Stack>
+                                  )}
                                 </Paper>
                               ))}
                             </Stack>
@@ -1402,7 +1486,7 @@ export function PatientTodayPage() {
     <Stack spacing={3}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 2 }}>
         <Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+          <Typography variant="h4" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
             Hôm nay tôi cần làm gì?
           </Typography>
           <Typography variant="body2" color="text.secondary">
@@ -1411,20 +1495,30 @@ export function PatientTodayPage() {
         </Box>
 
         <Button
-          variant="outlined"
+          variant={soundEnabled ? 'contained' : 'outlined'}
+          color={soundEnabled ? 'primary' : 'inherit'}
           size="small"
+          aria-pressed={soundEnabled}
+          startIcon={soundEnabled ? <IconBell sx={{ fontSize: 18 }} /> : <IconBellOff sx={{ fontSize: 18 }} />}
           onClick={() => {
             const enabled = !soundEnabled
             setSoundEnabled(enabled)
             localStorage.setItem('medvision-queue-sound', enabled ? 'on' : 'off')
           }}
-          sx={{ fontWeight: 700, borderRadius: 2 }}
+          sx={{ fontWeight: 700, borderRadius: 2.5 }}
         >
-          {soundEnabled ? '🔔 Đã bật âm báo' : '🔕 Bật âm báo số'}
+          {soundEnabled ? 'Đã bật âm báo' : 'Bật âm báo số'}
         </Button>
       </Box>
 
-      {!query.data?.encounter && (
+      <ErrorLine error={markRead.error} />
+      <QueryState
+        pending={query.isPending}
+        error={query.error instanceof Error ? query.error : null}
+        retry={() => query.refetch()}
+      />
+
+      {!query.isPending && !query.isError && !query.data?.encounter && (
         <Alert severity="info" sx={{ borderRadius: 2.5 }}>
           Bạn hiện không có lượt khám nào đang diễn ra hôm nay. Khi đăng ký tại quầy tiếp nhận, quy trình khám sẽ tự động xuất hiện tại đây.
         </Alert>
@@ -1435,30 +1529,32 @@ export function PatientTodayPage() {
         <Card
           sx={{
             borderRadius: 4,
-            border: step.is_your_turn ? '3px solid' : '1px solid',
+            border: step.is_your_turn ? '2px solid' : '1px solid',
             borderColor: step.is_your_turn ? 'success.main' : 'divider',
             background: step.is_your_turn
-              ? 'linear-gradient(135deg, rgba(86, 207, 174, 0.12) 0%, rgba(255, 255, 255, 0.95) 100%)'
-              : 'linear-gradient(135deg, rgba(231, 245, 255, 0.7) 0%, rgba(255, 255, 255, 0.95) 100%)',
+              ? 'linear-gradient(135deg, rgba(5, 150, 105, 0.08) 0%, rgba(255, 255, 255, 0.98) 100%)'
+              : 'linear-gradient(135deg, rgba(230, 241, 250, 0.6) 0%, rgba(255, 255, 255, 0.98) 100%)',
             boxShadow: step.is_your_turn
-              ? '0 16px 40px -8px rgba(86, 207, 174, 0.3)'
-              : '0 8px 30px -4px rgba(18, 59, 93, 0.06)',
+              ? '0 14px 36px -8px rgba(5, 150, 105, 0.22)'
+              : '0 6px 24px -4px rgba(15, 52, 84, 0.06)',
             position: 'relative',
             overflow: 'hidden',
           }}
         >
           <CardContent sx={{ p: { xs: 2.5, sm: 4 } }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-              <PulseDot color={step.is_your_turn ? '#56CFAE' : '#2478CF'} />
-              <Typography variant="overline" sx={{ letterSpacing: 1.2, fontWeight: 800, color: 'primary.dark' }}>
-                ĐIỂM ĐẾN TIẾP THEO
-              </Typography>
-            </Box>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
+              <PulseDot color={step.is_your_turn ? '#047857' : '#1B6EC2'} ping={step.is_your_turn} />
+              <Chip
+                size="small"
+                color={step.is_your_turn ? 'success' : 'primary'}
+                label="Điểm đến tiếp theo"
+              />
+            </Stack>
 
-            <Typography variant="h3" sx={{ fontWeight: 900, color: 'primary.dark', mb: 0.5 }}>
+            <Typography variant="h3" component="h2" sx={{ fontWeight: 800, color: 'primary.dark', mb: 0.5 }}>
               {step.room}
             </Typography>
-            <Typography variant="h6" color="text.secondary" sx={{ fontWeight: 600 }}>
+            <Typography variant="h6" component="p" color="text.secondary" sx={{ fontWeight: 600 }}>
               {step.department} · {step.floor}
             </Typography>
 
@@ -1512,10 +1608,8 @@ export function PatientTodayPage() {
       {query.data?.inpatient && (
         <Card sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
           <CardContent sx={{ p: 3 }}>
-            <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 800 }}>
-              THÔNG TIN ĐIỀU TRỊ NỘI TRÚ
-            </Typography>
-            <Typography variant="h5" sx={{ fontWeight: 800, mt: 0.5 }}>
+            <Chip size="small" variant="outlined" label="Thông tin điều trị nội trú" sx={{ mb: 1 }} />
+            <Typography variant="h5" component="h2" sx={{ fontWeight: 800, mt: 0.5 }}>
               {query.data.inpatient.status === 'REQUESTED'
                 ? 'Đang chờ xếp giường nội trú'
                 : query.data.inpatient.status === 'ADMITTED'
@@ -1559,9 +1653,16 @@ export function PatientTodayPage() {
                     borderRadius: 2,
                   }}
                 >
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                    {item.status === 'VERIFIED' ? '✓ ' : '○ '} {item.name}
-                  </Typography>
+                  <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    {item.status === 'VERIFIED' ? (
+                      <IconCheck sx={{ fontSize: 18, color: 'success.main' }} />
+                    ) : (
+                      <PulseDot color="#1B6EC2" size={8} />
+                    )}
+                    <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                      {item.name}
+                    </Typography>
+                  </Stack>
                   <StateBadge value={item.status} />
                 </Box>
               ))}
@@ -1587,7 +1688,7 @@ export function PatientTodayPage() {
               severity={n.is_read ? 'info' : 'success'}
               action={
                 !n.is_read ? (
-                  <Button size="small" onClick={() => markRead.mutate(n.id)}>
+                  <Button size="small" disabled={markRead.isPending} onClick={() => markRead.mutate(n.id)}>
                     Đã đọc
                   </Button>
                 ) : undefined

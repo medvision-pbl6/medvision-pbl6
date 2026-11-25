@@ -2,6 +2,7 @@ import { findingLabel } from './findingLabel'
 import { HermesEvidence } from './HermesEvidence'
 import { HermesE2Demo } from './HermesE2Demo'
 import { HermesClinicalWorkup } from './HermesClinicalWorkup'
+import { useState } from 'react'
 import { Alert, Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../services/api/client'
@@ -25,13 +26,14 @@ export function AnalysisPanel({ id, status, canQueue, canReview }: { id: string;
   const statusI18n = useStatusI18n()
   const { error: translateError } = useWorkflowI18n()
   const cache = useQueryClient()
+  const [aiIdempotencyKey, setAiIdempotencyKey] = useState(() => crypto.randomUUID())
   const ai = useQuery({ queryKey: ['ai', id], queryFn: () => api<AIData>('/studies/' + id + '/ai'), refetchInterval: 5000 })
   const hermes = useQuery({ queryKey: ['hermes', id], queryFn: () => api<HermesData>('/studies/' + id + '/hermes'), refetchInterval: 5000 })
   const hasRealAi = ai.data?.results[0]?.is_mock === false
   const hasMockAi = ai.data?.results[0]?.is_mock === true
   const action = useMutation({ mutationFn: (path: string) => api('/studies/' + id + path, {
-    method: 'POST', ...(path === '/ai-jobs' ? { body: JSON.stringify({ idempotency_key: crypto.randomUUID() }) } : {}),
-  }), onSuccess: () => { for (const key of ['study','ai','hermes','timeline']) void cache.invalidateQueries({ queryKey: [key, id] }) } })
+    method: 'POST', ...(path === '/ai-jobs' ? { body: JSON.stringify({ idempotency_key: aiIdempotencyKey }) } : {}),
+  }), onSuccess: (_data, path) => { if (path === '/ai-jobs') setAiIdempotencyKey(crypto.randomUUID()); for (const key of ['study','ai','hermes','timeline']) void cache.invalidateQueries({ queryKey: [key, id] }) } })
   return <Stack spacing={3} sx={{ mt: 3 }}>
     <Paper sx={{ p: 3 }}>
       <Typography variant="h6">{t('analysis.aiTitle')}</Typography>

@@ -173,12 +173,12 @@ export function AdminDashboard() {
                   <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>
                     AI Service Backend
                   </Typography>
-                  <Box sx={{ p: 1, borderRadius: 2, bgcolor: 'rgba(86, 207, 174, 0.12)', color: '#56CFAE' }}>
+                  <Box sx={{ p: 1, borderRadius: 2, bgcolor: 'rgba(5, 150, 105, 0.10)', color: '#059669' }}>
                     <IconBrain sx={{ fontSize: 20 }} />
                   </Box>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1.5 }}>
-                  <PulseDot color={dashboard.ai_configured ? '#56CFAE' : '#F4BA67'} />
+                  <PulseDot color={dashboard.ai_configured ? '#059669' : '#D97706'} />
                   <Typography variant="h5" sx={{ fontWeight: 800, color: 'primary.dark' }}>
                     {dashboard.ai_provider.toUpperCase()}
                   </Typography>
@@ -196,12 +196,12 @@ export function AdminDashboard() {
                   <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.secondary' }}>
                     Hermes Decision Support
                   </Typography>
-                  <Box sx={{ p: 1, borderRadius: 2, bgcolor: 'rgba(145, 133, 222, 0.12)', color: '#9185DE' }}>
+                  <Box sx={{ p: 1, borderRadius: 2, bgcolor: 'rgba(91, 91, 214, 0.10)', color: '#5B5BD6' }}>
                     <IconSparkles sx={{ fontSize: 20 }} />
                   </Box>
                 </Box>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, my: 1.5 }}>
-                  <PulseDot color={dashboard.hermes_configured ? '#56CFAE' : '#F4BA67'} />
+                  <PulseDot color={dashboard.hermes_configured ? '#059669' : '#D97706'} />
                   <Typography variant="h5" sx={{ fontWeight: 800, color: 'primary.dark' }}>
                     {dashboard.hermes_provider.toUpperCase()}
                   </Typography>

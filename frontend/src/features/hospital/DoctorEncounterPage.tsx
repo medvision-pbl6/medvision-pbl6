@@ -8,9 +8,9 @@ import {
   Card,
   CardContent,
   Chip,
-  CircularProgress,
   MenuItem,
   Paper,
+  Skeleton,
   Stack,
   Tab,
   Tabs,
@@ -19,12 +19,13 @@ import {
 } from '@mui/material'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../services/api/client'
-import { Department, Encounter, Service } from './types'
+import { Department, DiagnosticAttachment, Encounter, Service } from './types'
 import { DoctorDecisionSupportPanel } from './DoctorDecisionSupportPanel'
 import { DoctorPatientContext } from './DoctorPatientContext'
 import { DiagnosticOrderBuilder } from './DiagnosticOrderBuilder'
 import { PrescriptionEditor } from './PrescriptionEditor'
 import { workflowLabel } from './labels'
+import { QueryState } from '../../components/common/QueryState'
 import { useTranslation } from 'react-i18next'
 import {
   IconActivity,
@@ -104,6 +105,18 @@ export function DoctorEncounterPage() {
     queryFn: () => api<Department[]>('/hospital/departments'),
   })
 
+  const downloadAttachment = useMutation({
+    mutationFn: async (att: DiagnosticAttachment) => {
+      const content = await api<ArrayBuffer>('/diagnostic-attachments/' + att.id + '/file', {}, true, 'binary')
+      const url = URL.createObjectURL(new Blob([content], { type: att.mime_type }))
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = att.title
+      anchor.click()
+      URL.revokeObjectURL(url)
+    },
+  })
+
   // Mutation
   const mutation = useMutation({
     mutationFn: ({ path, method = 'POST', body }: { path: string; method?: string; body: object }) =>
@@ -130,10 +143,29 @@ export function DoctorEncounterPage() {
 
   if (encounter.isPending) {
     return (
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '50vh', gap: 2 }}>
-        <CircularProgress size={32} />
-        <Typography sx={{ fontWeight: 600, color: 'text.secondary' }}>Đang tải hồ sơ khám lâm sàng…</Typography>
-      </Box>
+      <Stack spacing={2.5} aria-busy="true" aria-label="Đang tải hồ sơ khám lâm sàng">
+        <Paper elevation={0} sx={{ p: 3, borderRadius: 3.5, border: '1px solid', borderColor: 'divider' }}>
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
+            <Skeleton variant="circular" width={52} height={52} />
+            <Box sx={{ flex: 1 }}>
+              <Skeleton variant="text" width={240} height={34} />
+              <Skeleton variant="text" width={320} height={22} />
+            </Box>
+          </Stack>
+        </Paper>
+        <Skeleton variant="rounded" height={54} sx={{ borderRadius: 3 }} />
+        <Skeleton variant="rounded" height={280} sx={{ borderRadius: 3 }} />
+      </Stack>
+    )
+  }
+
+  if (encounter.isError) {
+    return (
+      <QueryState
+        pending={false}
+        error={encounter.error instanceof Error ? encounter.error : new Error('Không thể tải hồ sơ khám lâm sàng.')}
+        retry={() => encounter.refetch()}
+      />
     )
   }
 
@@ -226,7 +258,7 @@ export function DoctorEncounterPage() {
             </Avatar>
             <Box>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.5 }}>
-                <Typography variant="h5" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                <Typography variant="h5" component="h1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
                   {row.patient?.full_name || 'Bệnh nhân'}
                 </Typography>
                 <Chip
@@ -675,7 +707,7 @@ export function DoctorEncounterPage() {
             departments={departments.data || []}
             selected={selectedServices}
             drafts={orderDrafts}
-            disabled={!activeConsultation}
+            disabled={!activeConsultation || mutation.isPending}
             onToggle={(serviceId, checked) =>
               setSelectedServices(
                 checked ? [...selectedServices, serviceId] : selectedServices.filter((v) => v !== serviceId)
@@ -762,7 +794,17 @@ export function DoctorEncounterPage() {
         <Stack spacing={1.5}>
           {diagnosticItems.length ? (
             diagnosticItems.map((item) => {
-              const linkedStudy = studiesList.find((s) => s.description === item.service.name_vi) || null
+              const linkedStudy =
+                studiesList.find(
+                  (s) => s.diagnostic_order_item_id === item.id || s.description === item.service.name_vi
+                ) || null
+              const reportStatus = linkedStudy?.report_version
+                ? linkedStudy.report_version.released_at
+                  ? 'RELEASED'
+                  : linkedStudy.report_version.signed_at
+                    ? 'SIGNED'
+                    : linkedStudy.report_version.status || 'DRAFT'
+                : ''
               return (
                 <Card key={item.id} variant="outlined" sx={{ borderRadius: 2.5 }}>
                   <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
@@ -804,6 +846,22 @@ export function DoctorEncounterPage() {
                         )}
                       </Stack>
 
+                      {item.attachments && item.attachments.length > 0 && (
+                        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                          {item.attachments.map((att) => (
+                            <Button
+                              key={att.id}
+                              size="small"
+                              variant="outlined"
+                              disabled={downloadAttachment.isPending}
+                              onClick={() => downloadAttachment.mutate(att)}
+                            >
+                              Tệp đính kèm: {att.title} ({Math.max(1, Math.ceil(att.size_bytes / 1024))} KB)
+                            </Button>
+                          ))}
+                        </Stack>
+                      )}
+
                       {linkedStudy && (
                         <Stack
                           direction={{ xs: 'column', sm: 'row' }}
@@ -820,7 +878,7 @@ export function DoctorEncounterPage() {
                             Ca ảnh DICOM: <b>{linkedStudy.code}</b> · Trạng thái AI/Duyệt:{' '}
                             <b>{workflowLabel(linkedStudy.status, i18n.language)}</b>
                             {linkedStudy.report_version
-                              ? ` · Báo cáo v${linkedStudy.report_version.number} (${workflowLabel(linkedStudy.report_version.status, i18n.language)})`
+                              ? ` · Báo cáo v${linkedStudy.report_version.number} (${workflowLabel(reportStatus, i18n.language)})`
                               : ''}
                           </Typography>
                           <Stack direction="row" spacing={1}>

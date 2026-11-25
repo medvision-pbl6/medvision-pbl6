@@ -14,15 +14,15 @@ export function ReportDetailPage() {
   const r = report.data
   return <>
     <PageTitle title={t('detail.title')} subtitle={r ? t('detail.subtitle', { code: r.study_code, version: r.number }) : undefined} />
-    <Button component={Link} to="/patient/reports" sx={{ mb: 2 }}>{t('detail.back')}</Button>
+    <Button variant="outlined" component={Link} to="/patient/reports" sx={{ mb: 2.5 }}>{t('detail.back')}</Button>
     <QueryState pending={report.isPending} error={report.error} retry={report.refetch} />
-    {r && <Paper variant="outlined" sx={{ p: 4 }}>
-      <Stack direction="row" spacing={2} sx={{ mb: 2 }}><StatusChip status="RELEASED" /><Typography>{r.description}</Typography></Stack>
-      <Typography>{t('detail.doctor', { name: r.doctor_name })}</Typography>
-      <Typography color="text.secondary">{t('detail.dates', { signed: new Date(r.signed_at).toLocaleString(), released: new Date(r.released_at).toLocaleString() })}</Typography>
+    {r && <Paper variant="outlined" sx={{ p: { xs: 2.5, md: 4 }, borderRadius: 3 }}>
+      <Stack direction="row" useFlexGap sx={{ mb: 2, flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}><StatusChip status="RELEASED" /><Typography sx={{ fontWeight: 700 }}>{r.description}</Typography></Stack>
+      <Typography sx={{ fontWeight: 600 }}>{t('detail.doctor', { name: r.doctor_name })}</Typography>
+      <Typography color="text.secondary" sx={{ mt: 0.5 }}>{t('detail.dates', { signed: new Date(r.signed_at).toLocaleString(), released: new Date(r.released_at).toLocaleString() })}</Typography>
       {r.amendment_reason && <Typography sx={{ mt: 2 }}>{t('detail.amendment', { reason: r.amendment_reason })}</Typography>}
-      <Typography sx={{ whiteSpace: 'pre-wrap', my: 4, lineHeight: 1.8 }}>{r.content}</Typography>
-      <Button component={Link} to={'/patient/studies/' + r.study_id}>{t('detail.openStudy')}</Button>
+      <Typography sx={{ whiteSpace: 'pre-wrap', my: 3.5, maxWidth: '72ch', lineHeight: 1.8 }}>{r.content}</Typography>
+      <Button variant="contained" component={Link} to={'/patient/studies/' + r.study_id}>{t('detail.openStudy')}</Button>
     </Paper>}
   </>
 }

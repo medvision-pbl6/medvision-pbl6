@@ -57,13 +57,13 @@ export function HeatmapOverlay({ data, viewport, element, ready, visible }: {
       <image href={url} width={loc?.geometry.map_width || 384} height={loc?.geometry.map_height || 384}
         preserveAspectRatio="none" transform={'matrix(' + matrix.join(' ') + ')'} data-instance-id={instanceId} />
     </svg>}
-    <Stack spacing={0.5} sx={{ position: 'absolute', bottom: 8, left: 8, maxWidth: '80%', zIndex: 2, bgcolor: 'rgba(255,255,255,.95)', p: 1 }}>
+    <Stack spacing={0.75} sx={{ position: 'absolute', bottom: 12, left: 12, maxWidth: { xs: 'calc(100% - 24px)', sm: 420 }, zIndex: 2, bgcolor: 'rgba(255, 255, 255, 0.95)', backdropFilter: 'blur(10px)', borderRadius: 2.5, border: '1px solid rgba(15, 52, 84, 0.14)', boxShadow: '0 4px 16px rgba(15, 37, 55, 0.14)', p: 1.5 }}>
       <TextField select size="small" label="Grad-CAM" value={choice.loc.id} onChange={e => setSelected(e.target.value)}>
         {choices.map(row => <MenuItem key={row.loc.id} value={row.loc.id}>
           {findingLabel(row.finding.label, i18n.language)} · {(row.finding.probability * 100).toFixed(1)}% · {row.result.model.version}
         </MenuItem>)}
       </TextField>
-      <Typography variant="caption">{vi ? 'Định vị tương đối; không phải phân vùng hay hộp phát hiện tổn thương.' : 'Weak localization; not segmentation or detection boxes.'}</Typography>
+      <Typography variant="caption" color="text.secondary">{vi ? 'Định vị tương đối; không phải phân vùng hay hộp phát hiện tổn thương.' : 'Weak localization; not segmentation or detection boxes.'}</Typography>
       {error && <Alert severity="error">{error}</Alert>}
     </Stack>
   </>

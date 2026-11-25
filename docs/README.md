@@ -46,3 +46,4 @@
 - [Hospital workflow audit — 2026-10-20](HOSPITAL-WORKFLOW-AUDIT-2026-10.md)
 - [Post-audit hardening progress — 2026-10-20](POST-AUDIT-HARDENING-2026-10.md)
 - [Web development roadmap — 2026-10](WEB-DEVELOPMENT-ROADMAP-2026-10.md)
+- [Frontend UI/UX, A11y & SEO standardization report — 2026-11-24](FRONTEND-UI-UX-STANDARDIZATION-2026-11.md)

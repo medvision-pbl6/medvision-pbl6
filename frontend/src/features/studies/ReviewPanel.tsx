@@ -46,20 +46,22 @@ export function ReviewPanel({ id, status, doctorId }: { id: string; status: stri
     method: 'POST', body: JSON.stringify({ action: 'ADD', correction: addition, reason }),
   }), onSuccess: () => { setAddition(''); setReason(''); refresh() } })
   const active = status === 'DOCTOR_REVIEWING' && review.data?.review?.doctor_id === doctorId
-  return <Paper sx={{ p: 3, mt: 3 }}>
-    <Typography variant="h6">{t('review.title')}</Typography>
-    <Typography color="text.secondary">{t('review.info')}</Typography>
+  return <Paper variant="outlined" sx={{ p: { xs: 2.5, md: 3 }, mt: 3, borderRadius: 3 }}>
+    <Typography variant="h6" sx={{ fontWeight: 700 }}>{t('review.title')}</Typography>
+    <Typography color="text.secondary" sx={{ mt: 0.5 }}>{t('review.info')}</Typography>
     <QueryState pending={review.isPending || ai.isPending} error={review.error || ai.error || action.error || add.error} retry={review.refetch} />
     {status === 'READY_FOR_REVIEW' && <Button variant="contained" sx={{ my: 2 }} disabled={action.isPending} onClick={() => action.mutate('start')}>{t('review.claim')}</Button>}
     {active && <Stack spacing={2} sx={{ mt: 2 }}>
       {ai.data?.results.flatMap(result => result.findings).map(finding => <FindingReview key={finding.id} id={id} finding={finding} onSaved={refresh}
         latest={review.data?.items.filter(i => i.original_finding_id === finding.id).at(-1)} />)}
-      <Typography variant="h6">{t('review.additional')}</Typography>
-      <TextField label={t('review.finding')} multiline value={addition} onChange={e => setAddition(e.target.value)} />
+      <Typography variant="h6" sx={{ fontWeight: 700, pt: 1 }}>{t('review.additional')}</Typography>
+      <TextField label={t('review.finding')} multiline minRows={2} value={addition} onChange={e => setAddition(e.target.value)} />
       <TextField label={t('review.context')} value={reason} onChange={e => setReason(e.target.value)} />
-      <Button disabled={add.isPending || !addition.trim()} onClick={() => add.mutate()}>{t('review.add')}</Button>
-      <Button variant="contained" disabled={action.isPending} onClick={() => action.mutate('complete')}>{t('review.complete')}</Button>
+      <Stack direction="row" useFlexGap sx={{ flexWrap: 'wrap', gap: 1.5 }}>
+        <Button variant="outlined" disabled={add.isPending || !addition.trim()} onClick={() => add.mutate()}>{t('review.add')}</Button>
+        <Button variant="contained" disabled={action.isPending} onClick={() => action.mutate('complete')}>{t('review.complete')}</Button>
+      </Stack>
     </Stack>}
-    {review.data?.items.map(item => <Typography key={item.id} sx={{ mt: 1 }}>{t('review.history', { action: actionLabel(item.action), correction: item.correction || t('review.originalDecision'), reason: item.reason, date: new Date(item.created_at).toLocaleString() })}</Typography>)}
+    {review.data?.items.map(item => <Typography key={item.id} color="text.secondary" sx={{ mt: 1.25 }}>{t('review.history', { action: actionLabel(item.action), correction: item.correction || t('review.originalDecision'), reason: item.reason, date: new Date(item.created_at).toLocaleString() })}</Typography>)}
   </Paper>
 }

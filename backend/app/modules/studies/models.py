@@ -8,7 +8,7 @@ from app.db.base import Base
 
 class Study(Base):
     __tablename__ = "studies"
-    __table_args__ = (CheckConstraint("priority IN ('ROUTINE','URGENT')", name="study_priority"), CheckConstraint("status IN ('DRAFT','UPLOADING','INGESTED','AI_QUEUED','AI_PROCESSING','AI_COMPLETED','HERMES_PROCESSING','NEED_MORE_DATA','READY_FOR_REVIEW','DOCTOR_REVIEWING','REVIEWED','SIGNED','RELEASED','ARCHIVED')", name="study_status"),)
+    __table_args__ = (CheckConstraint("priority IN ('ROUTINE','URGENT','EMERGENCY')", name="study_priority"), CheckConstraint("status IN ('DRAFT','UPLOADING','INGESTED','AI_QUEUED','AI_PROCESSING','AI_COMPLETED','HERMES_PROCESSING','NEED_MORE_DATA','READY_FOR_REVIEW','DOCTOR_REVIEWING','REVIEWED','SIGNED','RELEASED','ARCHIVED')", name="study_status"),)
 
     code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     patient_id: Mapped[UUID] = mapped_column(ForeignKey("patients.id", ondelete="RESTRICT"), index=True)
