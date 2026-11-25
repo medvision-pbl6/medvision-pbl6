@@ -3,6 +3,11 @@ import { render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { QueryState } from '../../components/common/QueryState'
 import { ApiError, api, currentUser } from '../../services/api/client'
+import viCommon from '../../i18n/locales/vi/common.json'
+import enCommon from '../../i18n/locales/en/common.json'
+import viStudy from '../../i18n/locales/vi/study.json'
+import enStudy from '../../i18n/locales/en/study.json'
+import { theme } from '../../app/theme/theme'
 import {
   defaultRouteForRoles,
   normalizeVnPhone,
@@ -95,3 +100,51 @@ describe('API Client Timeout and Unauthenticated Refresh Guard', () => {
     fetchSpy.mockRestore()
   })
 })
+
+describe('Round 2 PR #8 Hermes & Emergency Priority i18n Contract Parity', () => {
+  it('defines all Hermes integration errors, SKIPPED/EMERGENCY statuses, and timeline reasons in both VI and EN', () => {
+    const commonStatusVi = viCommon.status as Record<string, string>
+    const commonStatusEn = enCommon.status as Record<string, string>
+    expect(commonStatusVi.SKIPPED).toBeTruthy()
+    expect(commonStatusEn.SKIPPED).toBeTruthy()
+    expect(commonStatusVi.EMERGENCY).toBeTruthy()
+    expect(commonStatusEn.EMERGENCY).toBeTruthy()
+
+    const errorsVi = viCommon.integrationErrors as Record<string, string>
+    const errorsEn = enCommon.integrationErrors as Record<string, string>
+    expect(errorsVi.HERMES_CLINICAL_PROVIDER_NOT_APPROVED).toBeTruthy()
+    expect(errorsEn.HERMES_CLINICAL_PROVIDER_NOT_APPROVED).toBeTruthy()
+    expect(errorsVi.HERMES_UNAVAILABLE_OR_INVALID_OUTPUT).toBeTruthy()
+    expect(errorsEn.HERMES_UNAVAILABLE_OR_INVALID_OUTPUT).toBeTruthy()
+
+    const reasonsVi = viCommon.timelineReasons as Record<string, string>
+    const reasonsEn = enCommon.timelineReasons as Record<string, string>
+    expect(reasonsVi['Clinical Hermes provider and evidence binding are not approved']).toBeTruthy()
+    expect(reasonsEn['Clinical Hermes provider and evidence binding are not approved']).toBeTruthy()
+    expect(reasonsVi['Created from imaging order']).toBeTruthy()
+    expect(reasonsEn['Created from imaging order']).toBeTruthy()
+
+    const studyNewVi = viStudy.new as Record<string, string>
+    const studyNewEn = enStudy.new as Record<string, string>
+    expect(studyNewVi.emergency).toBeTruthy()
+    expect(studyNewEn.emergency).toBeTruthy()
+  })
+
+  it('enforces WCAG 2.2 AA >= 4.5:1 contrast on all clinical palette main colors against white text', () => {
+    const hexLuminance = (hex: string) => {
+      const n = parseInt(hex.replace('#', ''), 16)
+      const channels = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => {
+        const s = c / 255
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4)
+      })
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+    }
+    const whiteLum = 1.0
+    for (const key of ['primary', 'secondary', 'info', 'success', 'warning', 'error'] as const) {
+      const bgLum = hexLuminance(theme.palette[key].main)
+      const ratio = (whiteLum + 0.05) / (bgLum + 0.05)
+      expect(ratio, `${key}.main (${theme.palette[key].main}) contrast`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})
+
