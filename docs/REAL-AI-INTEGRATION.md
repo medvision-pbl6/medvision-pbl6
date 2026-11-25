@@ -1,14 +1,51 @@
 # Real AI integration
 
-The Web calls a separate FastAPI service in the sibling Medvision_AI repository. The service reuses the team's unchanged DenseNet121 baseline inference code and checkpoint. No CBAM replacement, label padding, fake predictions or inference code was added to the Web backend.
+## Current E2 model status (2026-11-10)
 
-## Repositories and reproducible setup
+The sibling `Medvision_AI/AI_model` now selects `v4_e2` by default. Its
+`models/v4_e2/inference_weights.pth` is an inference-only export of the supplied
+V4 E2 checkpoint (source SHA-256
+`87ae815b758b1b7425157d419da5a5e1d116d9d5f1225347274e3c84e7a97c19`).
+The exported weights SHA-256 is
+`cdbf31bec73904c334f39dd1bac3cd850cc1f3f43dc8a278b659109db12a804a`;
+this is the value the Web adapter must compare with `AI_EXPECTED_CHECKPOINT_SHA256`.
+The 14 labels keep their canonical order. E2's validation-optimized thresholds
+are versioned in the AI checkout. They were tuned and evaluated on the same
+validation set, so their decisions are exploratory. The provided E2 folder
+does not include the training inference preprocessing package; the current AI
+loader uses the documented cached grayscale/three-channel/ImageNet tensor
+path. Exact DICOM-to-cache equivalence for new inputs remains **unverified**.
+The config SHA embedded in the checkpoint differs from the SHA of the
+packaged config JSON; both are recorded in the E2 manifest.
+
+The sibling AI checkout now includes `ai_service` with the Web `/v1/analyze`
+contract. Run `./scripts/ai-service-e2.sh start` from this repository to build
+and start only the E2 service on the host's native CPU architecture; see the
+sibling `ai_service/README.md` for details. The
+default Web development provider remains `mock` until explicitly configured.
+The local development run on 2026-11-10 used `AI_PROVIDER=http` and
+`HERMES_PROVIDER=mock`: a generated DICOM passed staff upload, Celery E2
+inference, 14 stored findings and RGBA Grad-CAM artifacts. The current workflow
+rejects a Hermes request for that real AI result, creates no mock assessment,
+then follows independent doctor review, report sign/release and patient isolation. Headless
+Chrome also displayed the E2 result and heatmap in the doctor viewer. Run the
+two verification commands in the README to create a new synthetic study and
+inspect it. The safe local evidence is under ignored
+`.runtime/e2-web-workflow/`; the test does not authorize real patient input.
+To select the old checkpoint for the standalone AI demo, set
+`MEDVISION_AI_MODEL=baseline` before starting it.
+
+The following section records the earlier real-AI integration design. Its
+historical validation evidence does not certify the new E2 checkpoint or
+service image; use the E2 service README and current tests for those claims.
+
+## Historical repositories and setup
 
 Web baseline: f393eb6, branch dev. AI source: 760e49d26dd3df5ff71c20fa26168114024a995a, branch hoi. The new ai_service directory is an uncommitted addition in the AI checkout; it must accompany this Web handoff. Cloning the upstream AI commit alone does not yet include the service wrapper. Nothing was committed or pushed.
 
-1. Place the audited AI checkout at ../Medvision_AI (or set AI_REPOSITORY_PATH). Keep its AI_model artifacts unchanged and include the reviewed ai_service directory.
+1. Place the audited AI checkout at ../Medvision_AI (or set AI_REPOSITORY_PATH). The historical setup additionally required a reviewed `ai_service` directory.
 2. In the ignored Web .env set AI_PROVIDER=http, HERMES_PROVIDER=mock, AI_SERVICE_BASE_URL=http://ai-service:8001, AI_DEVICE=cpu. Generate a private AI_SERVICE_TOKEN shared by backend/worker/service; do not put it in documentation or Git.
-3. Keep AI_EXPECTED_CHECKPOINT_SHA256=515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9.
+3. For E2, set `AI_EXPECTED_CHECKPOINT_SHA256=cdbf31bec73904c334f39dd1bac3cd850cc1f3f43dc8a278b659109db12a804a` after an E2 service exists and reports this artifact hash.
 4. Run docker compose --profile real-ai build ai-service, then docker compose --profile real-ai up -d. Backend startup applies Alembic migrations; worker uses the same backend image.
 5. Check docker compose ps. The service has no host-published port: http://ai-service:8001 is reachable inside the Compose network. The browser talks only to the Web API.
 6. To return to mock development, set AI_PROVIDER=mock and HERMES_PROVIDER=mock, recreate backend/worker. Ordinary docker compose up -d --build still works with .env.example defaults and without the optional AI profile.

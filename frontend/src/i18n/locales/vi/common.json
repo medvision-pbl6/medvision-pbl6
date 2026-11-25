@@ -27,7 +27,9 @@
                    "AI_QUEUED":  "Đang chờ AI",
                    "AI_PROCESSING":  "AI đang phân tích",
                    "RELEASED":  "Đã phát hành",
-                   "ROUTINE":  "Thường quy"
+                   "ROUTINE":  "Thường quy",
+                   "EMERGENCY":  "Cấp cứu",
+                   "SKIPPED":  "Đã bỏ qua"
                },
     "search":  "Tìm kiếm",
     "actions":  "Thao tác",
@@ -76,7 +78,9 @@
                               "AI_HTTP_422":  "Ảnh không đáp ứng yêu cầu đầu vào của mô hình AI.",
                               "AI_HTTP_500":  "Dịch vụ AI gặp lỗi nội bộ.",
                               "AI_UNAVAILABLE_OR_INVALID_OUTPUT":  "Dịch vụ AI không khả dụng hoặc trả về kết quả không hợp lệ.",
-                              "AI_WORKER_INTERRUPTED":  "Tiến trình xử lý AI bị gián đoạn."
+                              "AI_WORKER_INTERRUPTED":  "Tiến trình xử lý AI bị gián đoạn.",
+                              "HERMES_CLINICAL_PROVIDER_NOT_APPROVED":  "Nhà cung cấp Hermes lâm sàng chưa được phê duyệt cho kết quả AI thật.",
+                              "HERMES_UNAVAILABLE_OR_INVALID_OUTPUT":  "Dịch vụ Hermes không khả dụng hoặc trả về dữ liệu không hợp lệ."
                           },
     "workflowActions":  {
                             "ACCEPT":  "Chấp nhận",
@@ -86,10 +90,13 @@
                         },
     "timelineReasons":  {
                             "Created":  "Đã tạo ca khám",
+                            "Created from imaging order":  "Đã tạo từ chỉ định chẩn đoán hình ảnh",
                             "AI attempt failed":  "Lần phân tích AI thất bại",
                             "Bounded retry":  "Hệ thống đang thử lại AI",
                             "AI recovery exhausted bounded attempts":  "AI đã hết số lần thử lại",
-                            "Doctor elected independent review without Hermes":  "Bác sĩ chọn đánh giá độc lập không qua Hermes"
+                            "Doctor elected independent review without Hermes":  "Bác sĩ chọn đánh giá độc lập không qua Hermes",
+                            "Clinical Hermes provider and evidence binding are not approved":  "Hermes lâm sàng và ràng buộc bằng chứng chưa được phê duyệt",
+                            "Hermes failed; retry or independent review available":  "Hermes thất bại; có thể thử lại hoặc đánh giá độc lập"
                         },
     "retry":  "Thử lại",
     "auditActions":  {

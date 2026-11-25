@@ -462,12 +462,12 @@ def test_ten_roles_api_security_redaction_and_queue_isolation(
     cashier_enc = client.get(f"/api/v1/encounters/{enc['id']}", headers=cashier).json()
     assert cashier_enc["invoice"] is not None
     assert cashier_enc["diagnoses"] == [] and cashier_enc["prescription_items"] == []
-    assert cashier_enc["medical_history"] == [] and cashier_enc["diagnostic_items"][0]["result"] is None
+    assert cashier_enc["medical_history"] == [] and cashier_enc["diagnostic_items"] == []
     assert "citizen_id" not in cashier_enc["patient"]
 
     pharm_enc = client.get(f"/api/v1/encounters/{enc['id']}", headers=pharmacist).json()
     assert len(pharm_enc["prescription_items"]) == 1 and pharm_enc["invoice"] is None
-    assert pharm_enc["diagnoses"] == [] and pharm_enc["diagnostic_items"][0]["result"] is None
+    assert pharm_enc["diagnoses"] == [] and pharm_enc["diagnostic_items"] == []
 
     staff_enc = client.get(f"/api/v1/encounters/{enc['id']}", headers=staff).json()
     assert staff_enc["invoice"] is None and staff_enc["prescription_items"] == [] and staff_enc["diagnoses"] == []

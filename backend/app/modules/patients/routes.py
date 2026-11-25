@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import DomainError
 from app.modules.audit.service import record
@@ -15,6 +16,7 @@ from app.modules.patients.schemas import (
     HistoryInput,
     MedicationInput,
     PatientInput,
+    PatientLookupInput,
     PatientUpdate,
 )
 from app.repositories.common import get_row, serialize
@@ -27,12 +29,27 @@ CLINICAL_PATIENT_PERMS = {"consultations.write", "clinical.read", "orders.read",
 ClinicalWriter = Annotated[Actor, Depends(require("consultations.write"))]
 
 
-def mask_citizen_id(value: str) -> str:
-    value = value.strip()
-    if not value:
+def mask_citizen_id(value: str | None) -> str:
+    cleaned = (value or "").strip()
+    if not cleaned:
         return ""
-    visible = min(4, len(value))
-    return "*" * (len(value) - visible) + value[-visible:]
+    visible = min(4, len(cleaned))
+    return "*" * (len(cleaned) - visible) + cleaned[-visible:]
+
+
+def _normalize_optional_id(value: str | None, *, upper: bool = False) -> str | None:
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return None
+    return cleaned.upper() if upper else cleaned
+
+
+def _raise_for_patient_unique_violation(exc: IntegrityError) -> None:
+    detail = str(exc.orig or exc).lower()
+    if "uq_patients_active_citizen_id" in detail:
+        raise DomainError("DUPLICATE_CITIZEN_ID", "A patient with this citizen identifier already exists", 409) from None
+    if "uq_patients_active_insurance_number" in detail:
+        raise DomainError("DUPLICATE_INSURANCE_NUMBER", "A patient with this insurance number already exists", 409) from None
 
 
 def patient_list_projection(patient: Patient) -> dict[str, Any]:
@@ -44,27 +61,48 @@ def patient_list_projection(patient: Patient) -> dict[str, Any]:
     return data
 
 
+async def _query_patients(db: Db, q: str, page: int, page_size: int) -> dict[str, Any]:
+    stmt = select(Patient)
+    count_stmt = select(func.count()).select_from(Patient)
+    term = q.strip()
+    if term:
+        where = or_(
+            Patient.full_name.ilike(f"%{term}%"),
+            Patient.code.ilike(f"%{term}%"),
+            Patient.phone.ilike(f"%{term}%"),
+            Patient.citizen_id.ilike(f"%{term}%"),
+            Patient.insurance_number.ilike(f"%{term}%"),
+        )
+        stmt = stmt.where(where)
+        count_stmt = count_stmt.where(where)
+    total = await db.scalar(count_stmt)
+    rows = await db.scalars(
+        stmt.order_by(Patient.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+    )
+    return {"items": [patient_list_projection(r) for r in rows], "total": total, "page": page, "page_size": page_size}
+
+
 @router.get("")
 async def patients(db: Db, actor: Reader, q: str = Query("", max_length=100),
                    page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
-    where = or_(Patient.full_name.ilike(f"%{q}%"), Patient.code.ilike(f"%{q}%"),
-                Patient.phone.ilike(f"%{q}%"), Patient.citizen_id.ilike(f"%{q}%"),
-                Patient.insurance_number.ilike(f"%{q}%"))
-    total = await db.scalar(select(func.count()).select_from(Patient).where(where))
-    rows = await db.scalars(select(Patient).where(where).order_by(Patient.created_at.desc())
-                            .offset((page - 1) * page_size).limit(page_size))
-    return {"items": [patient_list_projection(r) for r in rows], "total": total, "page": page, "page_size": page_size}
+    return await _query_patients(db, q, page, page_size)
+
+
+@router.post("/lookup")
+async def lookup_patients(payload: PatientLookupInput, db: Db, actor: Reader) -> dict[str, Any]:
+    """Search patients using a POST body so CCCD/BHYT are never sent in URL query strings."""
+    return await _query_patients(db, payload.q, payload.page, payload.page_size)
 
 
 @router.post("", status_code=201)
 async def create_patient(payload: PatientInput, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
-    normalized_citizen_id = payload.citizen_id.strip()
+    normalized_citizen_id = _normalize_optional_id(payload.citizen_id)
     if normalized_citizen_id:
         existing_citizen = await db.scalar(select(Patient).where(
             Patient.citizen_id == normalized_citizen_id, Patient.is_active))
         if existing_citizen is not None:
             raise DomainError("DUPLICATE_CITIZEN_ID", "A patient with this citizen identifier already exists", 409)
-    normalized_insurance = payload.insurance_number.strip().upper()
+    normalized_insurance = _normalize_optional_id(payload.insurance_number, upper=True)
     if normalized_insurance:
         existing_insurance = await db.scalar(select(Patient).where(
             func.upper(Patient.insurance_number) == normalized_insurance, Patient.is_active))
@@ -80,49 +118,78 @@ async def create_patient(payload: PatientInput, request: Request, db: Db, actor:
     data["insurance_number"] = normalized_insurance
     patient = Patient(code="P-" + uuid4().hex[:12].upper(), **data)
     db.add(patient)
-    await db.flush()
-    record(db, actor.id, "patient.create", "patient", patient.id, request=request)
-    await db.commit()
+    try:
+        await db.flush()
+        record(db, actor.id, "patient.create", "patient", patient.id, request=request)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        _raise_for_patient_unique_violation(exc)
+        raise
     return serialize(patient)
 
 
 @router.get("/{patient_id}")
-async def patient_detail(patient_id: UUID, db: Db, actor: Reader) -> dict[str, Any]:
+async def patient_detail(patient_id: UUID, request: Request, db: Db, actor: Reader) -> dict[str, Any]:
     if not (CLINICAL_PATIENT_PERMS & actor.permissions) and "patients.write" not in actor.permissions:
         raise DomainError("FORBIDDEN", "Guidance staff must use the masked reception summary endpoint", 403)
     patient = await get_row(db, Patient, patient_id)
-    if not (CLINICAL_PATIENT_PERMS & actor.permissions):
-        return {**patient_list_projection(patient), "medical_history": [], "medications": []}
+    if "consultations.write" not in actor.permissions:
+        result = {**patient_list_projection(patient), "medical_history": [], "medications": []}
+        record(db, actor.id, "patient.view", "patient", patient.id, request=request)
+        await db.commit()
+        return result
     result = serialize(patient)
     result["medical_history"] = [serialize(r) for r in await db.scalars(select(MedicalHistory).where(
         MedicalHistory.patient_id == patient_id, MedicalHistory.is_active))]
     result["medications"] = [serialize(r) for r in await db.scalars(select(Medication).where(
         Medication.patient_id == patient_id, Medication.is_active))]
+    record(db, actor.id, "patient.view", "patient", patient.id, request=request)
+    await db.commit()
     return result
 
 
 @router.patch("/{patient_id}")
 async def update_patient(patient_id: UUID, payload: PatientUpdate, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
     patient = await get_row(db, Patient, patient_id, lock=True)
-    normalized_citizen_id = payload.citizen_id.strip()
-    if normalized_citizen_id and payload.is_active:
+    updates = payload.model_dump(exclude_unset=True)
+    if "full_name" in updates and updates["full_name"] is None:
+        raise DomainError("VALIDATION_ERROR", "Full name cannot be null", 422)
+    for str_field in ("phone", "address", "emergency_contact_name", "emergency_contact_phone"):
+        if str_field in updates and updates[str_field] is None:
+            updates[str_field] = ""
+    if "is_active" in updates and updates["is_active"] is None:
+        updates.pop("is_active")
+
+    if "citizen_id" in updates:
+        updates["citizen_id"] = _normalize_optional_id(updates["citizen_id"])
+    if "insurance_number" in updates:
+        updates["insurance_number"] = _normalize_optional_id(updates["insurance_number"], upper=True)
+
+    target_active = updates.get("is_active", patient.is_active)
+    effective_citizen_id = updates.get("citizen_id", patient.citizen_id)
+    effective_insurance = updates.get("insurance_number", patient.insurance_number)
+
+    if effective_citizen_id and target_active:
         existing_citizen = await db.scalar(select(Patient).where(
-            Patient.citizen_id == normalized_citizen_id, Patient.is_active, Patient.id != patient.id))
+            Patient.citizen_id == effective_citizen_id, Patient.is_active, Patient.id != patient.id))
         if existing_citizen is not None:
             raise DomainError("DUPLICATE_CITIZEN_ID", "A patient with this citizen identifier already exists", 409)
-    normalized_insurance = payload.insurance_number.strip().upper()
-    if normalized_insurance and payload.is_active:
+    if effective_insurance and target_active:
         existing_insurance = await db.scalar(select(Patient).where(
-            func.upper(Patient.insurance_number) == normalized_insurance, Patient.is_active, Patient.id != patient.id))
+            func.upper(Patient.insurance_number) == effective_insurance, Patient.is_active, Patient.id != patient.id))
         if existing_insurance is not None:
             raise DomainError("DUPLICATE_INSURANCE_NUMBER", "A patient with this insurance number already exists", 409)
-    data = payload.model_dump()
-    data["citizen_id"] = normalized_citizen_id
-    data["insurance_number"] = normalized_insurance
-    for key, value in data.items():
+
+    for key, value in updates.items():
         setattr(patient, key, value)
     record(db, actor.id, "patient.update", "patient", patient.id, request=request)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        _raise_for_patient_unique_violation(exc)
+        raise
     return serialize(patient)
 
 

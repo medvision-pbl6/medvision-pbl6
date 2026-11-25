@@ -1,15 +1,21 @@
 export interface Department { id: string; code: string; name_vi: string; name_en: string; kind?: string; rooms: Room[] }
 export interface Room { id: string; department_id: string; floor_id: string; code: string; name: string; room_type: string }
 export interface PatientRecord { id: string; code: string; full_name: string; date_of_birth: string; phone: string; citizen_id: string; insurance_number: string }
+export interface DiagnosticAttachment {
+  id: string
+  title: string
+  mime_type: string
+  size_bytes: number
+}
 export interface EncounterStudy {
   id: string
   code: string
   status: string
+  diagnostic_order_item_id?: string | null
   modality?: string
   description?: string
   priority?: string
-  diagnostic_order_item_id?: string | null
-  report_version?: { id: string; number: number; status: string; content: string } | null
+  report_version?: { id: string; number: number; status?: string; signed_at?: string | null; released_at?: string | null; content: string } | null
 }
 export interface Encounter {
   id: string
@@ -33,6 +39,7 @@ export interface Encounter {
     status: string
     service: Service
     result?: { value: string; unit: string; reference_range: string; flag: string; notes: string } | null
+    attachments?: DiagnosticAttachment[]
   }>
   studies?: EncounterStudy[]
   diagnoses?: Array<{ id: string; code: string; name: string; notes: string }>

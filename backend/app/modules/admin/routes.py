@@ -86,10 +86,24 @@ async def set_roles(db: Db, user: User, names: list[str]) -> None:
 @router.get("/users")
 async def users(db: Db, actor: Admin, q: str = Query("", max_length=100),
                 page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
-    statement = select(User).where(or_(User.email.ilike(f"%{q}%"), User.display_name.ilike(f"%{q}%")))
+    statement = select(User)
+    if q.strip():
+        statement = statement.where(or_(User.email.ilike(f"%{q}%"), User.display_name.ilike(f"%{q}%")))
     total = await db.scalar(select(func.count()).select_from(statement.subquery()))
-    rows = await db.scalars(statement.order_by(User.email).offset((page - 1) * page_size).limit(page_size))
-    return {"items": [{**serialize(row), "roles": (await grants(db, row.id))[0]} for row in rows],
+    rows = list(await db.scalars(statement.order_by(User.email).offset((page - 1) * page_size).limit(page_size)))
+    user_ids = [r.id for r in rows]
+    roles_by_user: dict[UUID, list[str]] = {}
+    if user_ids:
+        for uid, role_name in (
+            await db.execute(
+                select(UserRole.user_id, Role.name)
+                .join(Role, Role.id == UserRole.role_id)
+                .where(UserRole.user_id.in_(user_ids))
+                .order_by(Role.name)
+            )
+        ).all():
+            roles_by_user.setdefault(uid, []).append(role_name)
+    return {"items": [{**serialize(row), "roles": roles_by_user.get(row.id, [])} for row in rows],
             "total": total, "page": page, "page_size": page_size}
 
 
@@ -119,6 +133,7 @@ async def update_user(user_id: UUID, payload: UserUpdate, request: Request, db: 
     row.is_active = payload.is_active
     if payload.password is not None:
         row.password_hash = await hash_password(payload.password)
+        row.token_version += 1
     await set_roles(db, row, list(payload.roles))
     await db.execute(update(AuthSession).where(AuthSession.user_id == row.id, AuthSession.revoked_at.is_(None))
                       .values(revoked_at=utcnow()))

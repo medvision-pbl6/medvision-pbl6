@@ -1,24 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { QRCodeSVG } from 'qrcode.react'
 import { Link } from 'react-router-dom'
-import { motion, AnimatePresence, type Variants } from 'framer-motion'
+import { motion, AnimatePresence, useReducedMotion, type Variants } from 'framer-motion'
 import {
   Alert, AppBar, Box, Button, Card, CardActionArea, Chip, Container,
   Drawer, Grid, IconButton, Stack, Toolbar, Typography,
 } from '@mui/material'
 import { alpha } from '@mui/material/styles'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
+import { SeoHead } from '../../components/common/SeoHead'
 import { api, currentUser } from '../../services/api/client'
-import { roleHome } from '../auth/LoginPage'
+import { defaultRouteForRoles } from '../../utils/vnMedicalValidation'
 import type { PublicContent, PublicPost } from './types'
 import {
   AmbientOrbs, FloatingBadge, PulseDot,
 } from '../../components/common/LivingMotion'
 import {
-  IconActivity, IconBrain, IconClock, IconClose, IconFlask,
-  IconHospital, IconMenu, IconPhone, IconRadiology,
+  IconActivity, IconBrain, IconChevronLeft, IconChevronRight, IconClock, IconClose, IconFlask,
+  IconHospital, IconMail, IconMapPin, IconMenu, IconPause, IconPhone, IconPlay, IconRadiology,
   IconShield, IconSparkles, IconStethoscope, IconUser,
 } from '../../components/common/MedicalIcons'
 import {
@@ -40,7 +41,7 @@ const copy = {
     unavailable: 'Không thể tải nội dung mới. Bạn vẫn có thể đăng nhập hoặc xem hướng dẫn khám.', refreshed: 'Cập nhật lần cuối',
     privacy: 'Nội dung công khai tuân thủ bảo mật y tế, không chứa dữ liệu định danh người bệnh.', menu: 'Mở menu',
     patientPortalTitle: 'Cổng thông tin bệnh nhân trên di động',
-    patientPortalBody: 'Quét mã QR bằng điện thoại thông minh để truy cập an toàn: theo dõi số thứ tự trực tiếp, nhận chỉ dẫn phòng khám, tra cứu kết quả xét nghiệm và ảnh chụp X-quang chuẩn DICOM.',
+    patientPortalBody: 'Quét mã QR bằng điện thoại thông minh để truy cập an toàn: theo dõi số thứ tự trực tiếp, nhận chỉ dẫn phòng khám, tra cứu kết quả xét nghiệm và báo cáo chẩn đoán hình ảnh đã phát hành.',
     scanGuide: 'Mở ứng dụng Máy ảnh trên điện thoại để quét mã QR truy cập tức thì.',
     loginPatient: 'Đăng nhập cổng bệnh nhân', address: 'Địa chỉ cổng kết nối',
     qrUnavailable: 'Mã QR hiển thị khi bệnh viện cấu hình địa chỉ mạng LAN hoặc domain công khai. Bạn vẫn có thể đăng nhập trực tiếp trên trình duyệt này.',
@@ -70,7 +71,7 @@ const copy = {
     unavailable: 'Latest content is unavailable. You can still sign in or read the visit guide.', refreshed: 'Last refreshed',
     privacy: 'Public content complies with medical privacy standards and contains zero personal identifiable data.', menu: 'Open menu',
     patientPortalTitle: 'Mobile Patient Portal & Live Queue',
-    patientPortalBody: 'Scan the QR code with your mobile camera to sign in securely, track your queue position in real time, view diagnostic lab results, and inspect high-resolution DICOM images.',
+    patientPortalBody: 'Scan the QR code with your mobile camera to sign in securely, track your queue position in real time, view diagnostic lab results, and read released radiology reports.',
     scanGuide: 'Open your smartphone camera to scan the QR code for instant access.',
     loginPatient: 'Sign in to Patient Portal', address: 'Access URL',
     qrUnavailable: 'QR code is available when a public domain or LAN origin is configured. You can still sign in directly on this device.',
@@ -99,7 +100,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'TS. BS. Trần Quốc Dũng — Trưởng khoa CĐHA',
     doctor_en: 'Dr. Tran Quoc Dung, MD, PhD — Head of Radiology',
     icon: <IconRadiology />,
-    color: '#0284C7',
+    color: '#0369A1',
     badge_vi: 'Công nghệ mũi nhọn',
     badge_en: 'AI Flagship',
     image: '/news-ai-xray.png',
@@ -112,7 +113,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'BS. CKI. Nguyễn Lan Anh — Chuyên gia Nội khoa',
     doctor_en: 'Dr. Nguyen Lan Anh, MD — Senior Internist',
     icon: <IconStethoscope />,
-    color: '#0D9488',
+    color: '#0F766E',
     badge_vi: 'Tiếp nhận thường trực',
     badge_en: 'Daily Outpatient',
     image: '/hospital-hero.png',
@@ -125,7 +126,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'ThS. BS. Lê Hoàng Nam — Chuyên gia Tim mạch',
     doctor_en: 'Dr. Le Hoang Nam, MSc, MD — Cardiologist',
     icon: <IconActivity />,
-    color: '#E11D48',
+    color: '#BE123C',
     badge_vi: 'Theo dõi liên tục',
     badge_en: 'Live Telemetry',
     image: '/hero-hospital-atrium.jpg',
@@ -138,7 +139,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'BS. CKII. Phạm Minh Tuấn — Chuyên gia Phổi',
     doctor_en: 'Dr. Pham Minh Tuan, MD — Pulmonologist',
     icon: <IconFlask />,
-    color: '#6366F1',
+    color: '#4338CA',
     badge_vi: 'Chuyên sâu lồng ngực',
     badge_en: 'Thoracic Center',
     image: '/hospital-reception-v1.png',
@@ -151,7 +152,7 @@ const REALISTIC_DEPARTMENTS = [
     doctor_vi: 'BS. CKI. Vũ Đình Trọng — Trưởng kíp Cấp cứu',
     doctor_en: 'Dr. Vu Dinh Trong, MD — Head of Emergency Care',
     icon: <IconHospital />,
-    color: '#DC2626',
+    color: '#B91C1C',
     badge_vi: 'Ưu tiên cao nhất 24/7',
     badge_en: 'Immediate Priority',
     image: '/hospital-exterior-v1.png',
@@ -176,10 +177,10 @@ export const REALISTIC_NEWS = [
   },
   {
     id: 2,
-    title_vi: 'Hướng dẫn bệnh nhân tra cứu hồ sơ bệnh án điện tử và ảnh chụp DICOM qua mã QR',
-    title_en: 'Patient Guide: Accessing Electronic Health Records & DICOM Imaging via Smart QR Code',
-    summary_vi: 'Không còn sổ khám giấy hay bảo quản phim X-quang dễ hỏng. Người bệnh tại MedVision chỉ cần quét mã QR cấp tại quầy tiếp đón là có thể xem trực tiếp kết quả cận lâm sàng, ảnh chụp DICOM và đơn thuốc điện tử an toàn trên di động.',
-    summary_en: 'Eliminating paper records and fragile film: MedVision patients scan their personalized QR code to review lab diagnostics, DICOM chest images, and verified e-prescriptions safely on mobile.',
+    title_vi: 'Hướng dẫn bệnh nhân tra cứu hồ sơ bệnh án điện tử và báo cáo chẩn đoán hình ảnh qua mã QR',
+    title_en: 'Patient Guide: Accessing Electronic Health Records & Released Radiology Reports via Smart QR Code',
+    summary_vi: 'Không còn sổ khám giấy hay bảo quản hồ sơ rườm rà. Người bệnh tại MedVision chỉ cần quét mã QR cấp tại quầy tiếp đón là có thể xem trực tiếp kết quả xét nghiệm, báo cáo chẩn đoán hình ảnh đã phát hành và đơn thuốc điện tử an toàn trên di động.',
+    summary_en: 'Eliminating paper records: MedVision patients scan their personalized QR code to review lab diagnostics, released radiology reports, and verified e-prescriptions safely on mobile.',
     body_vi: 'Khi đăng ký tại quầy tiếp đón, người bệnh được cấp tài khoản cổng thông tin cá nhân kèm mật khẩu tạm dùng một lần.\n\nSau khi đổi mật khẩu bảo mật ở lần đăng nhập đầu tiên, người bệnh có thể theo dõi số thứ tự phòng khám theo thời gian thực tại mục Hôm nay, tra cứu đơn thuốc, kết quả xét nghiệm và toàn bộ các báo cáo chẩn đoán hình ảnh đã được bác sĩ ký phát hành.',
     body_en: 'Upon registration at reception, patients receive a personal portal account with a one-time temporary password.\n\nAfter setting a personal password on first sign-in, patients can track live queue tickets in Today, review prescriptions and laboratory results, and access doctor-signed released radiology reports.',
     category_vi: 'Hướng dẫn',
@@ -388,7 +389,7 @@ export function PublicHomePage() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  const getDashboardUrl = () => (user ? roleHome(user.roles) : '/login')
+  const getDashboardUrl = () => (user ? defaultRouteForRoles(user.roles) : '/login')
 
   const content = useQuery({
     queryKey: ['public-content'],
@@ -401,6 +402,98 @@ export function PublicHomePage() {
 
   const profile = content.data?.profile
   const hospitalName = language === 'en' && profile?.name_en ? profile.name_en : profile?.name_vi || 'MEDVISION DIGITAL HOSPITAL'
+  const prefersReducedMotion = useReducedMotion()
+
+  const displayedDepartments = useMemo(() => {
+    const normalize = (value: string) => value.trim().toLowerCase()
+    const existingVi = new Set(REALISTIC_DEPARTMENTS.map((dept) => normalize(dept.name_vi)))
+    const existingEn = new Set(REALISTIC_DEPARTMENTS.map((dept) => normalize(dept.name_en)))
+    const liveExtras = (content.data?.departments || [])
+      .filter(
+        (dept) =>
+          dept.name_vi &&
+          !existingVi.has(normalize(dept.name_vi)) &&
+          (!dept.name_en || !existingEn.has(normalize(dept.name_en)))
+      )
+      .map((dept, index) => ({
+        name_vi: dept.name_vi,
+        name_en: dept.name_en || dept.name_vi,
+        desc_vi: `Chuyên khoa lâm sàng đang hoạt động tại ${hospitalName}, tiếp nhận thăm khám và phối hợp cận lâm sàng khép kín.`,
+        desc_en: `Active clinical specialty at ${hospitalName}, providing outpatient consultation and integrated diagnostics.`,
+        doctor_vi: 'Đội ngũ Bác sĩ Chuyên khoa MedVision',
+        doctor_en: 'MedVision Specialist Physicians',
+        icon: <IconStethoscope />,
+        color: '#0369A1',
+        badge_vi: 'Đang hoạt động',
+        badge_en: 'Active Clinic',
+        image: REALISTIC_DEPARTMENTS[index % REALISTIC_DEPARTMENTS.length].image,
+      }))
+    return [...REALISTIC_DEPARTMENTS, ...liveExtras]
+  }, [content.data?.departments, hospitalName])
+
+  const hospitalJsonLd = useMemo(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173'
+    const addressText = profile?.address || 'Khu Y tế Kỹ thuật cao, Đường số 5, Q. Liên Chiểu, TP. Đà Nẵng'
+    const phoneText = profile?.phone || '1900 6868'
+    const emailText = profile?.email || 'contact@medvision.health.vn'
+    return {
+      '@context': 'https://schema.org',
+      '@graph': [
+        {
+          '@type': 'Hospital',
+          '@id': `${origin}/#hospital`,
+          name: hospitalName,
+          url: origin,
+          telephone: phoneText,
+          email: emailText,
+          description: t.heroSubtitle,
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress: addressText,
+            addressLocality: 'Đà Nẵng',
+            addressCountry: 'VN',
+          },
+          openingHours: 'Mo-Su 07:00-18:00',
+          department: displayedDepartments.map((_, idx) => ({
+            '@id': `${origin}/#clinic-${idx + 1}`,
+          })),
+        },
+        ...displayedDepartments.map((dept, idx) => ({
+          '@type': 'MedicalClinic',
+          '@id': `${origin}/#clinic-${idx + 1}`,
+          name: language === 'en' ? dept.name_en : dept.name_vi,
+          description: language === 'en' ? dept.desc_en : dept.desc_vi,
+          parentOrganization: { '@id': `${origin}/#hospital` },
+        })),
+        ...displayedDepartments.map((dept, idx) => ({
+          '@type': 'Physician',
+          '@id': `${origin}/#physician-${idx + 1}`,
+          name: (language === 'en' ? dept.doctor_en : dept.doctor_vi).split('—')[0].trim(),
+          medicalSpecialty: language === 'en' ? dept.name_en : dept.name_vi,
+          worksFor: { '@id': `${origin}/#hospital` },
+        })),
+      ],
+    }
+  }, [displayedDepartments, hospitalName, language, profile?.address, profile?.email, profile?.phone, t.heroSubtitle])
+
+  const displayedNews = useMemo(() => {
+    const livePosts = (content.data?.posts || [])
+      .filter((item) => item.kind === 'NEWS')
+      .map((item, index) => ({
+        id: `live-${item.id}`,
+        title_vi: item.title_vi,
+        title_en: item.title_en || item.title_vi,
+        summary_vi: item.summary_vi || item.body_vi.slice(0, 180),
+        summary_en: item.summary_en || item.summary_vi || item.body_vi.slice(0, 180),
+        category_vi: 'Bản tin Bệnh viện',
+        category_en: 'Hospital News',
+        image: REALISTIC_NEWS[index % REALISTIC_NEWS.length].image,
+        published_at: item.published_at || new Date().toISOString(),
+        slug: item.slug,
+      }))
+    const liveSlugs = new Set(livePosts.map((p) => p.slug))
+    return [...livePosts, ...REALISTIC_NEWS.filter((item) => !liveSlugs.has(item.slug))].slice(0, 6)
+  }, [content.data?.posts])
 
   const navLinks: [string, string][] = [
     [t.home, '#top'],
@@ -412,23 +505,6 @@ export function PublicHomePage() {
   ]
 
   const activeAnnouncement = content.data?.posts.find(item => item.kind === 'ANNOUNCEMENT' && item.priority !== 'NORMAL')
-  const mergedNewsCards = [
-    ...(content.data?.posts || [])
-      .filter(p => p.kind === 'NEWS')
-      .map((p, idx) => ({
-        id: `db-${p.id}`,
-        title_vi: p.title_vi,
-        title_en: p.title_en || p.title_vi,
-        summary_vi: p.summary_vi || p.body_vi.slice(0, 180),
-        summary_en: p.summary_en || p.body_en?.slice(0, 180) || p.summary_vi || p.body_vi.slice(0, 180),
-        category_vi: 'Bản tin Bệnh viện',
-        category_en: 'Hospital News',
-        image: REALISTIC_NEWS[idx % REALISTIC_NEWS.length].image,
-        published_at: p.published_at || p.updated_at,
-        slug: p.slug,
-      })),
-    ...REALISTIC_NEWS.filter(item => !(content.data?.posts || []).some(p => p.slug === item.slug)),
-  ]
 
   // Interactive Carousel Slides (with 4s auto timer)
   const heroSlides = [
@@ -450,8 +526,8 @@ export function PublicHomePage() {
       image: '/news-qr-portal.png',
       title_vi: 'Cổng Bệnh Nhân Di Động & Check-in Mã QR',
       title_en: 'Mobile Patient Portal & Smart QR Intake',
-      desc_vi: 'Tra cứu kết quả xét nghiệm, số thứ tự live và ảnh DICOM độ nét cao',
-      desc_en: 'Instant lab results, live ticket tracking, and high-res DICOM viewer',
+      desc_vi: 'Tra cứu kết quả xét nghiệm, số thứ tự trực tiếp và báo cáo chẩn đoán hình ảnh đã phát hành',
+      desc_en: 'Instant lab results, live ticket tracking, and released radiology reports',
     },
   ]
 
@@ -472,7 +548,7 @@ export function PublicHomePage() {
       body: t.patientPortalBody,
       href: '/login',
       internal: true,
-      color: '#0284C7',
+      color: '#0369A1',
       badge: 'Portal 24/7',
       isEmergency: false,
       image: '/news-qr-portal.png',
@@ -482,7 +558,7 @@ export function PublicHomePage() {
       title: t.patientJourney,
       body: t.patientJourneyBody,
       href: '#guide',
-      color: '#059669',
+      color: '#047857',
       badge: 'Workflow AI',
       isEmergency: false,
       image: '/hospital-reception-v1.png',
@@ -490,10 +566,13 @@ export function PublicHomePage() {
     {
       icon: <IconHospital fontSize="small" />,
       title: t.departmentsTitle,
-      body: language === 'vi' ? '5 chuyên khoa trọng điểm với bác sĩ chuyên môn và trang thiết bị cận lâm sàng hiện đại.' : '5 core clinical specialties with experienced physicians and AI diagnostics.',
+      body:
+        language === 'vi'
+          ? `${displayedDepartments.length} chuyên khoa trọng điểm với bác sĩ chuyên môn và trang thiết bị cận lâm sàng hiện đại.`
+          : `${displayedDepartments.length} core clinical specialties with experienced physicians and AI diagnostics.`,
       href: '#departments',
-      color: '#0891B2',
-      badge: '5 Chuyên khoa',
+      color: '#0E7490',
+      badge: `${displayedDepartments.length} Chuyên khoa`,
       isEmergency: false,
       image: '/hero-hospital-atrium.jpg',
     },
@@ -502,7 +581,7 @@ export function PublicHomePage() {
       title: t.latestTitle,
       body: language === 'vi' ? 'Cập nhật nghiên cứu AI lâm sàng, bản tin y khoa và lịch khám chuyên gia mới nhất.' : 'Latest clinical AI research, hospital news, and visiting specialist schedules.',
       href: '#news',
-      color: '#6366F1',
+      color: '#4338CA',
       badge: 'Nghiên cứu & Tin tức',
       isEmergency: false,
       image: '/news-ai-xray.png',
@@ -512,7 +591,7 @@ export function PublicHomePage() {
       title: t.emergencyHotline,
       body: t.emergencySubtitle,
       href: 'tel:19006868',
-      color: '#DC2626',
+      color: '#B91C1C',
       badge: 'Hotline 1900 6868',
       isEmergency: true,
       image: '/hospital-exterior-v1.png',
@@ -522,7 +601,7 @@ export function PublicHomePage() {
       title: t.hospitalInfo,
       body: language === 'vi' ? 'Khám ngoại trú 07:00 - 18:00 (T2 - CN). Khu Y tế Kỹ thuật cao, TP. Đà Nẵng.' : 'Outpatient Clinic 07:00 - 18:00 (Mon - Sun). Da Nang High-Tech Medical Zone.',
       href: '#contact',
-      color: '#D97706',
+      color: '#B45309',
       badge: '07:00 - 18:00',
       isEmergency: false,
       image: '/news-smart-queue.jpg',
@@ -534,13 +613,27 @@ export function PublicHomePage() {
       id="top"
       sx={{
         minHeight: '100vh',
-        bgcolor: '#DEF0FA',
-        background: 'linear-gradient(180deg, #DCEEFA 0%, #E6F3FB 20%, #D5EAF7 50%, #DFEFF9 80%, #D1E8F6 100%)',
-        color: '#0E2439',
+        bgcolor: '#F2F7FB',
+        background: 'linear-gradient(180deg, #EEF5FB 0%, #F5F9FC 40%, #EDF4FA 100%)',
+        color: '#0F2537',
         position: 'relative',
         overflowX: 'clip',
       }}
     >
+      <SeoHead
+        title={
+          language === 'en'
+            ? `${hospitalName} — AI Radiology & Digital Healthcare Portal`
+            : `${hospitalName} — Bệnh viện Số & Chẩn đoán Hình ảnh AI`
+        }
+        description={t.heroSubtitle}
+        canonicalPath="/"
+        jsonLd={hospitalJsonLd}
+      />
+      <a href="#main-content" className="mv-skip-link">
+        {language === 'vi' ? 'Chuyển đến nội dung chính' : 'Skip to main content'}
+      </a>
+
       {/* Background Ambient Living Motion with Soft Medical Light Theme */}
       <AmbientOrbs mode="light" />
 
@@ -553,45 +646,47 @@ export function PublicHomePage() {
           left: 0,
           right: 0,
           zIndex: 1200,
-          transition: 'all 240ms ease',
         }}
       >
         {/* Urgent Announcement Ticker if present */}
         {activeAnnouncement && (
           <Box
+            role="region"
+            aria-label={language === 'vi' ? 'Thông báo bệnh viện' : 'Hospital announcement'}
             sx={{
               bgcolor: activeAnnouncement.priority === 'URGENT' ? '#FEE2E2' : '#E0F2FE',
-              color: activeAnnouncement.priority === 'URGENT' ? '#B91C1C' : '#0369A1',
-              py: 0.85,
+              color: activeAnnouncement.priority === 'URGENT' ? '#991B1B' : '#075985',
+              py: 0.75,
               px: 2,
               position: 'relative',
               zIndex: 1100,
               borderBottom: '1px solid',
-              borderColor: activeAnnouncement.priority === 'URGENT' ? 'rgba(239, 68, 68, 0.25)' : 'rgba(2, 132, 199, 0.2)',
-              boxShadow: '0 2px 8px rgba(18, 59, 93, 0.04)',
+              borderColor: activeAnnouncement.priority === 'URGENT' ? 'rgba(220, 38, 38, 0.25)' : 'rgba(2, 132, 199, 0.2)',
             }}
           >
             <Container maxWidth="xl">
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minHeight: 32 }}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minHeight: 44 }}>
                 <Chip
                   size="small"
                   label={activeAnnouncement.priority === 'URGENT' ? 'CẤP BÁO' : 'THÔNG BÁO'}
                   sx={{
-                    bgcolor: activeAnnouncement.priority === 'URGENT' ? '#DC2626' : '#0284C7',
+                    bgcolor: activeAnnouncement.priority === 'URGENT' ? '#DC2626' : '#0369A1',
                     color: 'white',
-                    fontWeight: 800,
-                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    fontSize: '0.75rem',
                   }}
                 />
                 <Typography
                   variant="body2"
                   sx={{
                     flex: 1,
-                    fontWeight: 650,
+                    minWidth: 0,
+                    fontWeight: 600,
+                    color: 'inherit',
                     overflow: 'hidden',
                     textOverflow: 'ellipsis',
                     whiteSpace: 'nowrap',
-                    opacity: announcementPaused ? 0.75 : 1,
+                    opacity: announcementPaused ? 0.8 : 1,
                   }}
                 >
                   {localizedPost(activeAnnouncement, language).title}
@@ -600,14 +695,14 @@ export function PublicHomePage() {
                   component={Link}
                   to={`/news/${activeAnnouncement.slug}`}
                   size="small"
-                  sx={{ minHeight: 28, px: 1.5, fontSize: '0.8rem', bgcolor: 'rgba(255,255,255,0.85)', color: 'inherit' }}
+                  sx={{ minHeight: 44, px: 1.5, bgcolor: 'rgba(255,255,255,0.9)', color: 'inherit' }}
                 >
                   {t.read}
                 </Button>
                 <Button
                   onClick={() => setAnnouncementPaused(v => !v)}
                   size="small"
-                  sx={{ minHeight: 28, px: 1, opacity: 0.8, color: 'inherit' }}
+                  sx={{ minHeight: 44, px: 1.25, color: 'inherit' }}
                 >
                   {announcementPaused ? t.resume : t.pause}
                 </Button>
@@ -621,40 +716,41 @@ export function PublicHomePage() {
           position="static"
           elevation={0}
           sx={{
-            bgcolor: scrolled ? 'rgba(238, 247, 253, 0.96)' : 'rgba(238, 247, 253, 0.90)',
-            backdropFilter: 'blur(20px)',
+            bgcolor: scrolled ? 'rgba(255, 255, 255, 0.96)' : 'rgba(255, 255, 255, 0.90)',
+            backdropFilter: 'blur(16px)',
             borderBottom: '1px solid',
-            borderColor: scrolled ? 'rgba(36, 120, 207, 0.22)' : 'rgba(36, 120, 207, 0.14)',
+            borderColor: scrolled ? 'rgba(27, 110, 194, 0.20)' : 'rgba(27, 110, 194, 0.12)',
             boxShadow: scrolled
-              ? '0 10px 30px -5px rgba(18, 59, 93, 0.08)'
-              : '0 4px 16px -2px rgba(18, 59, 93, 0.03)',
-            color: '#0E2439',
-            transition: 'all 240ms ease',
+              ? '0 8px 24px -4px rgba(15, 52, 84, 0.08)'
+              : 'none',
+            color: '#0F2537',
+            transition: 'background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease',
           }}
         >
-          <Container maxWidth="xl">
-            <Toolbar disableGutters sx={{ minHeight: { xs: 66, md: 74 }, gap: 2 }}>
+          <Container maxWidth="xl" sx={{ px: { xs: 1.5, sm: 3 } }}>
+            <Toolbar disableGutters sx={{ minHeight: { xs: 64, md: 74 }, gap: { xs: 1, md: 2 }, justifyContent: 'space-between' }}>
               {/* MedVision Brand Logo Mark */}
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', textDecoration: 'none', color: 'inherit' }} component="a" href="#top">
+              <Stack direction="row" spacing={{ xs: 1, sm: 1.5 }} sx={{ alignItems: 'center', textDecoration: 'none', color: 'inherit', minWidth: 0 }} component="a" href="#top">
                 <Box
                   sx={{
-                    width: 42,
-                    height: 42,
-                    borderRadius: 3,
-                    background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 60%, #15B8C8 100%)',
+                    width: { xs: 34, sm: 42 },
+                    height: { xs: 34, sm: 42 },
+                    borderRadius: 2.5,
+                    bgcolor: '#1B6EC2',
                     display: 'grid',
                     placeItems: 'center',
                     color: '#FFFFFF',
-                    boxShadow: '0 4px 14px rgba(36, 120, 207, 0.35)',
+                    flexShrink: 0,
+                    boxShadow: '0 4px 12px rgba(27, 110, 194, 0.25)',
                   }}
                 >
-                  <IconHospital sx={{ fontSize: 22 }} />
+                  <IconHospital sx={{ fontSize: { xs: 19, sm: 22 } }} />
                 </Box>
-                <Box>
-                  <Typography sx={{ fontWeight: 900, fontSize: '1.25rem', letterSpacing: '-0.02em', color: '#123B5D', lineHeight: 1.1 }}>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 900, fontSize: { xs: '0.95rem', sm: '1.25rem' }, letterSpacing: '-0.02em', color: '#0F3454', lineHeight: 1.1 }}>
                     MEDVISION
                   </Typography>
-                  <Typography variant="caption" sx={{ fontSize: '0.68rem', fontWeight: 750, color: '#2478CF', letterSpacing: '0.08em', display: 'block' }}>
+                  <Typography variant="caption" sx={{ fontSize: '0.68rem', fontWeight: 750, color: '#1B6EC2', letterSpacing: '0.06em', display: { xs: 'none', sm: 'block' } }}>
                     {hospitalName.toUpperCase()}
                   </Typography>
                 </Box>
@@ -692,26 +788,27 @@ export function PublicHomePage() {
               </Box>
 
               {/* Right Controls: Emergency Hotline, Language, Auth Button */}
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+              <Stack direction="row" spacing={{ xs: 0.75, sm: 1.5 }} sx={{ alignItems: 'center', flexShrink: 0 }}>
                 {/* Emergency Call Pill */}
                 <Button
                   component="a"
                   href="tel:19006868"
                   variant="outlined"
                   size="small"
-                  startIcon={<IconPhone sx={{ fontSize: 16, color: '#DC2626' }} />}
+                  startIcon={<IconPhone sx={{ fontSize: 16, color: '#B91C1C' }} />}
                   sx={{
                     display: { xs: 'none', lg: 'inline-flex' },
-                    borderColor: 'rgba(220, 38, 38, 0.3)',
-                    color: '#DC2626',
-                    bgcolor: 'rgba(220, 38, 38, 0.04)',
+                    minHeight: 44,
+                    borderColor: 'rgba(185, 28, 28, 0.35)',
+                    color: '#B91C1C',
+                    bgcolor: 'rgba(185, 28, 28, 0.04)',
                     fontWeight: 700,
                     fontSize: '0.82rem',
                     borderRadius: 2.5,
                     px: 1.8,
                     '&:hover': {
-                      borderColor: '#DC2626',
-                      bgcolor: 'rgba(220, 38, 38, 0.08)',
+                      borderColor: '#B91C1C',
+                      bgcolor: 'rgba(185, 28, 28, 0.08)',
                     },
                   }}
                 >
@@ -729,13 +826,15 @@ export function PublicHomePage() {
                   size="medium"
                   startIcon={user ? <IconUser sx={{ fontSize: 18 }} /> : <IconActivity sx={{ fontSize: 18 }} />}
                   sx={{
-                    minHeight: 40,
-                    px: 2.4,
+                    minHeight: 44,
+                    px: { xs: 1.25, sm: 2.4 },
+                    fontSize: { xs: '0.85rem', sm: '0.9375rem' },
                     borderRadius: 2.5,
-                    fontWeight: 750,
-                    fontSize: '0.88rem',
-                    background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 100%)',
-                    boxShadow: '0 4px 14px rgba(36, 120, 207, 0.3)',
+                    fontWeight: 700,
+                    whiteSpace: 'nowrap',
+                    '& .MuiButton-startIcon': {
+                      display: { xs: 'none', sm: 'inline-flex' },
+                    },
                   }}
                 >
                   {user ? (language === 'vi' ? 'Bàn làm việc' : 'Workspace') : t.login}
@@ -745,7 +844,7 @@ export function PublicHomePage() {
                 <IconButton
                   aria-label={t.menu}
                   onClick={() => setDrawer(true)}
-                  sx={{ display: { md: 'none' }, color: '#123B5D' }}
+                  sx={{ display: { md: 'none' }, color: '#0F3454' }}
                 >
                   <IconMenu />
                 </IconButton>
@@ -765,7 +864,7 @@ export function PublicHomePage() {
             sx: {
               width: 300,
               bgcolor: '#FFFFFF',
-              color: '#0E2439',
+              color: '#0F2537',
               p: 3,
             },
           },
@@ -775,10 +874,10 @@ export function PublicHomePage() {
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
             <Box
               sx={{
-                width: 34,
-                height: 34,
+                width: 36,
+                height: 36,
                 borderRadius: 2,
-                background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 100%)',
+                bgcolor: 'primary.main',
                 display: 'grid',
                 placeItems: 'center',
                 color: 'white',
@@ -786,11 +885,11 @@ export function PublicHomePage() {
             >
               <IconHospital sx={{ fontSize: 18 }} />
             </Box>
-            <Typography variant="h6" sx={{ fontWeight: 850, color: '#123B5D' }}>
+            <Typography variant="h6" component="span" sx={{ fontWeight: 800, color: '#0F3454' }}>
               MEDVISION
             </Typography>
           </Stack>
-          <IconButton onClick={() => setDrawer(false)}>
+          <IconButton aria-label={language === 'vi' ? 'Đóng menu điều hướng' : 'Close navigation menu'} onClick={() => setDrawer(false)}>
             <IconClose />
           </IconButton>
         </Stack>
@@ -808,9 +907,9 @@ export function PublicHomePage() {
                 py: 1.2,
                 px: 2,
                 borderRadius: 2,
-                color: '#123B5D',
-                fontWeight: 650,
-                '&:hover': { bgcolor: 'rgba(36, 120, 207, 0.08)' },
+                color: '#0F3454',
+                fontWeight: 600,
+                '&:hover': { bgcolor: 'rgba(27, 110, 194, 0.08)' },
               }}
             >
               {label}
@@ -826,7 +925,7 @@ export function PublicHomePage() {
               px: 2,
               borderRadius: 2,
               color: '#DC2626',
-              fontWeight: 750,
+              fontWeight: 700,
             }}
           >
             Cấp cứu 24/7: 1900 6868
@@ -835,7 +934,12 @@ export function PublicHomePage() {
       </Drawer>
 
       {/* Main Content Sections */}
-      <Container maxWidth="xl" sx={{ pt: { xs: 4, md: 6 }, pb: 8, position: 'relative', zIndex: 1 }}>
+      <Container
+        component="main"
+        id="main-content"
+        maxWidth="xl"
+        sx={{ pt: { xs: 3.5, md: 5 }, pb: 8, position: 'relative', zIndex: 1 }}
+      >
         {/* Error notice if public API fails */}
         {content.isError && (
           <Alert severity="warning" sx={{ mb: 4, borderRadius: 3 }}>
@@ -883,7 +987,7 @@ export function PublicHomePage() {
                   mb: 3,
                 }}
               >
-                <PulseDot color="#059669" size={8} ping />
+                <PulseDot color="#047857" size={8} ping />
                 <Typography sx={{ fontSize: '0.82rem', fontWeight: 750, letterSpacing: '0.02em' }}>
                   {language === 'vi' ? 'TIÊN PHONG BỆNH VIỆN SỐ AI TẠI VIỆT NAM' : 'PIONEERING AI DIGITAL HOSPITAL IN VIETNAM'}
                 </Typography>
@@ -893,41 +997,25 @@ export function PublicHomePage() {
               <Typography
                 variant="h1"
                 sx={{
-                  fontSize: { xs: '2.4rem', sm: '3.2rem', md: '3.8rem' },
-                  fontWeight: 900,
-                  lineHeight: 1.12,
-                  letterSpacing: '-0.035em',
-                  color: '#123B5D',
+                  fontSize: { xs: '2.15rem', sm: '2.85rem', md: '3.4rem' },
+                  fontWeight: 800,
+                  lineHeight: 1.16,
+                  letterSpacing: '-0.03em',
+                  color: '#0F3454',
                   mb: 2.5,
                 }}
               >
                 {language === 'vi' ? (
                   <>
                     Chăm sóc tận tâm —{' '}
-                    <Box
-                      component="span"
-                      sx={{
-                        background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 50%, #15B8C8 100%)',
-                        WebkitBackgroundClip: 'text',
-                        WebkitTextFillColor: 'transparent',
-                        display: 'inline',
-                      }}
-                    >
+                    <Box component="span" sx={{ color: '#1B6EC2', display: 'inline' }}>
                       Đột phá công nghệ y tế số
                     </Box>
                   </>
                 ) : (
                   <>
                     Compassionate Care —{' '}
-                    <Box
-                      component="span"
-                      sx={{
-                        background: 'linear-gradient(135deg, #123B5D 0%, #2478CF 50%, #15B8C8 100%)',
-                        WebkitBackgroundClip: 'text',
-                        WebkitTextFillColor: 'transparent',
-                        display: 'inline',
-                      }}
-                    >
+                    <Box component="span" sx={{ color: '#1B6EC2', display: 'inline' }}>
                       AI Health Platform
                     </Box>
                   </>
@@ -998,33 +1086,33 @@ export function PublicHomePage() {
               </Stack>
 
               {/* Key Trust Counters — Functional Research & System Metrics */}
-              <Grid container spacing={2.5}>
+              <Grid container spacing={{ xs: 1.25, sm: 2.5 }}>
                 <Grid size={{ xs: 4 }}>
-                  <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(36, 120, 207, 0.1)', boxShadow: '0 4px 16px rgba(18, 59, 93, 0.04)' }}>
-                    <Typography variant="h4" sx={{ fontWeight: 900, color: '#2478CF', lineHeight: 1.1 }}>
+                  <Box sx={{ p: { xs: 1.25, sm: 1.75 }, height: '100%', borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(27, 110, 194, 0.14)', boxShadow: '0 4px 16px rgba(15, 52, 84, 0.04)' }}>
+                    <Typography variant="h4" component="p" sx={{ fontWeight: 800, color: '#1B6EC2', lineHeight: 1.15, fontSize: { xs: '1.2rem', sm: '1.65rem' }, fontVariantNumeric: 'tabular-nums' }}>
                       <StatCounter target={14} suffix="" />
                     </Typography>
-                    <Typography variant="caption" sx={{ color: '#4B637B', fontWeight: 600, fontSize: '0.75rem', display: 'block', mt: 0.5 }}>
+                    <Typography variant="caption" sx={{ color: '#415A72', fontWeight: 600, fontSize: { xs: '0.72rem', sm: '0.78rem' }, lineHeight: 1.35, display: 'block', mt: 0.5 }}>
                       {language === 'vi' ? 'Chỉ dấu lồng ngực' : 'Thoracic Findings'}
                     </Typography>
                   </Box>
                 </Grid>
                 <Grid size={{ xs: 4 }}>
-                  <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(36, 120, 207, 0.1)', boxShadow: '0 4px 16px rgba(18, 59, 93, 0.04)' }}>
-                    <Typography variant="h4" sx={{ fontWeight: 900, color: '#059669', lineHeight: 1.1 }}>
-                      <StatCounter target={4} suffix={language === 'vi' ? ' BƯỚC' : ' STEPS'} />
+                  <Box sx={{ p: { xs: 1.25, sm: 1.75 }, height: '100%', borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(27, 110, 194, 0.14)', boxShadow: '0 4px 16px rgba(15, 52, 84, 0.04)' }}>
+                    <Typography variant="h4" component="p" sx={{ fontWeight: 800, color: '#047857', lineHeight: 1.15, fontSize: { xs: '1.15rem', sm: '1.65rem' }, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+                      <StatCounter target={4} suffix={language === 'vi' ? ' bước' : ' steps'} />
                     </Typography>
-                    <Typography variant="caption" sx={{ color: '#4B637B', fontWeight: 600, fontSize: '0.75rem', display: 'block', mt: 0.5 }}>
+                    <Typography variant="caption" sx={{ color: '#415A72', fontWeight: 600, fontSize: { xs: '0.72rem', sm: '0.78rem' }, lineHeight: 1.35, display: 'block', mt: 0.5 }}>
                       {language === 'vi' ? 'Luồng khám khép kín' : 'Integrated Workflow'}
                     </Typography>
                   </Box>
                 </Grid>
                 <Grid size={{ xs: 4 }}>
-                  <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(36, 120, 207, 0.1)', boxShadow: '0 4px 16px rgba(18, 59, 93, 0.04)' }}>
-                    <Typography variant="h4" sx={{ fontWeight: 900, color: '#0284C7', lineHeight: 1.1, fontSize: { xs: '1.4rem', sm: '1.75rem' } }}>
+                  <Box sx={{ p: { xs: 1.25, sm: 1.75 }, height: '100%', borderRadius: 2.5, bgcolor: '#FFFFFF', border: '1px solid rgba(27, 110, 194, 0.14)', boxShadow: '0 4px 16px rgba(15, 52, 84, 0.04)' }}>
+                    <Typography variant="h4" component="p" sx={{ fontWeight: 800, color: '#0E7490', lineHeight: 1.15, fontSize: { xs: '1.05rem', sm: '1.55rem' } }}>
                       Grad-CAM
                     </Typography>
-                    <Typography variant="caption" sx={{ color: '#4B637B', fontWeight: 600, fontSize: '0.75rem', display: 'block', mt: 0.5 }}>
+                    <Typography variant="caption" sx={{ color: '#415A72', fontWeight: 600, fontSize: { xs: '0.72rem', sm: '0.78rem' }, lineHeight: 1.35, display: 'block', mt: 0.5 }}>
                       {language === 'vi' ? 'Bản đồ chú ý thị giác' : 'Visual Saliency Map'}
                     </Typography>
                   </Box>
@@ -1035,14 +1123,23 @@ export function PublicHomePage() {
             {/* Right Hero Carousel & Floating Badges */}
             <Grid size={{ xs: 12, lg: 6 }}>
               <Box
+                role="region"
+                aria-roledescription="carousel"
+                aria-label={language === 'vi' ? 'Hình ảnh nổi bật bệnh viện MedVision' : 'MedVision Hospital highlights'}
                 sx={{
                   position: 'relative',
-                  borderRadius: 5,
+                  borderRadius: 4,
                   overflow: 'visible',
-                  p: { xs: 1, sm: 2 },
+                  p: { xs: 0, sm: 1.5 },
                 }}
                 onMouseEnter={() => setHeroPaused(true)}
                 onMouseLeave={() => setHeroPaused(false)}
+                onFocusCapture={() => setHeroPaused(true)}
+                onBlurCapture={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                    setHeroPaused(false)
+                  }
+                }}
               >
                 {/* Hero Image Container */}
                 <Box
@@ -1051,9 +1148,9 @@ export function PublicHomePage() {
                     borderRadius: 4,
                     overflow: 'hidden',
                     aspectRatio: '16/10',
-                    boxShadow: '0 20px 50px -10px rgba(18, 59, 93, 0.22)',
-                    border: '1px solid rgba(255, 255, 255, 0.8)',
-                    bgcolor: '#FFFFFF',
+                    boxShadow: '0 20px 48px -10px rgba(15, 52, 84, 0.20)',
+                    border: '1px solid rgba(27, 110, 194, 0.16)',
+                    bgcolor: '#E2E8F0',
                   }}
                 >
                   <AnimatePresence mode="wait">
@@ -1061,10 +1158,14 @@ export function PublicHomePage() {
                       key={heroIndex}
                       src={heroSlides[heroIndex].image}
                       alt={language === 'vi' ? heroSlides[heroIndex].title_vi : heroSlides[heroIndex].title_en}
-                      initial={{ opacity: 0, scale: 0.96 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: 1.02 }}
-                      transition={{ duration: 0.7, ease: 'easeOut' }}
+                      width={960}
+                      height={600}
+                      fetchPriority={heroIndex === 0 ? 'high' : 'auto'}
+                      decoding="async"
+                      initial={prefersReducedMotion ? false : { opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={prefersReducedMotion ? undefined : { opacity: 0 }}
+                      transition={{ duration: 0.45, ease: 'easeOut' }}
                       style={{
                         width: '100%',
                         height: '100%',
@@ -1074,109 +1175,92 @@ export function PublicHomePage() {
                     />
                   </AnimatePresence>
 
-                  {/* Frosted Glass Bottom Caption Bar */}
+                  {/* Accessible Frosted Glass Bottom Caption & Controls Bar */}
                   <Box
                     sx={{
                       position: 'absolute',
                       bottom: 0,
                       left: 0,
                       right: 0,
-                      p: 2,
-                      bgcolor: 'rgba(18, 59, 93, 0.85)',
+                      px: 2,
+                      py: 1.5,
+                      bgcolor: 'rgba(15, 37, 55, 0.90)',
                       backdropFilter: 'blur(12px)',
                       color: '#FFFFFF',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
-                      borderTop: '1px solid rgba(255, 255, 255, 0.15)',
+                      gap: 1.5,
+                      borderTop: '1px solid rgba(255, 255, 255, 0.14)',
                     }}
                   >
-                    <Box sx={{ pr: 2 }}>
-                      <Typography variant="subtitle2" sx={{ fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2 }}>
-                        {`0${heroIndex + 1}/03 `}
+                    <Box sx={{ minWidth: 0, flex: 1 }} aria-live="polite" aria-atomic="true">
+                      <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#FFFFFF', lineHeight: 1.25 }}>
+                        {`${heroIndex + 1}/${heroSlides.length} · `}
                         {language === 'vi' ? heroSlides[heroIndex].title_vi : heroSlides[heroIndex].title_en}
                       </Typography>
-                      <Typography variant="caption" sx={{ color: '#E0F2FE', fontSize: '0.75rem' }}>
+                      <Typography variant="caption" sx={{ color: '#E0F2FE', fontSize: '0.78rem', display: { xs: 'none', sm: 'block' } }}>
                         {language === 'vi' ? heroSlides[heroIndex].desc_vi : heroSlides[heroIndex].desc_en}
                       </Typography>
                     </Box>
 
-                    {/* Slide Dots Indicator */}
-                    <Stack direction="row" spacing={0.8}>
-                      {heroSlides.map((_, idx) => (
-                        <Box
-                          key={idx}
-                          onClick={() => setHeroIndex(idx)}
-                          sx={{
-                            width: idx === heroIndex ? 22 : 8,
-                            height: 8,
-                            borderRadius: 4,
-                            bgcolor: idx === heroIndex ? '#38BDF8' : 'rgba(255, 255, 255, 0.4)',
-                            cursor: 'pointer',
-                            transition: 'all 240ms ease',
-                          }}
-                        />
-                      ))}
+                    {/* Accessible 44x44px Carousel Controls */}
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexShrink: 0 }}>
+                      <IconButton
+                        size="small"
+                        aria-label={language === 'vi' ? 'Ảnh trước' : 'Previous slide'}
+                        onClick={() => setHeroIndex((heroIndex - 1 + heroSlides.length) % heroSlides.length)}
+                        sx={{ minWidth: 44, minHeight: 44, color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
+                      >
+                        <IconChevronLeft sx={{ fontSize: 20 }} />
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        aria-label={
+                          heroPaused
+                            ? language === 'vi'
+                              ? 'Tiếp tục chuyển ảnh tự động'
+                              : 'Resume slide rotation'
+                            : language === 'vi'
+                              ? 'Tạm dừng chuyển ảnh tự động'
+                              : 'Pause slide rotation'
+                        }
+                        onClick={() => setHeroPaused((p) => !p)}
+                        sx={{ minWidth: 44, minHeight: 44, color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
+                      >
+                        {heroPaused ? <IconPlay sx={{ fontSize: 18 }} /> : <IconPause sx={{ fontSize: 18 }} />}
+                      </IconButton>
+                      <IconButton
+                        size="small"
+                        aria-label={language === 'vi' ? 'Ảnh tiếp theo' : 'Next slide'}
+                        onClick={() => setHeroIndex((heroIndex + 1) % heroSlides.length)}
+                        sx={{ minWidth: 44, minHeight: 44, color: '#FFFFFF', bgcolor: 'rgba(255, 255, 255, 0.12)', '&:hover': { bgcolor: 'rgba(255, 255, 255, 0.24)' } }}
+                      >
+                        <IconChevronRight sx={{ fontSize: 20 }} />
+                      </IconButton>
                     </Stack>
                   </Box>
                 </Box>
 
-                {/* Floating Badge 1: AI DenseNet121 & CAM (Top-Left) */}
-                <motion.div
-                  animate={{ y: [0, -10, 0] }}
-                  transition={{ duration: 3.5, repeat: Infinity, ease: 'easeInOut' }}
-                  style={{
-                    position: 'absolute',
-                    top: 10,
-                    left: -20,
-                    zIndex: 10,
-                  }}
-                >
+                {/* Floating Badges (Desktop XL+) */}
+                <Box sx={{ display: { xs: 'none', xl: 'block' }, position: 'absolute', top: 14, left: -12, zIndex: 10 }}>
                   <FloatingBadge
                     icon={<IconBrain sx={{ fontSize: 20 }} />}
                     title={t.badgeAi}
                     subtitle={t.badgeAiDesc}
                     dark={false}
                   />
-                </motion.div>
+                </Box>
 
-                {/* Floating Badge 2: Real-time Smart Queue (Top-Right) */}
-                <motion.div
-                  animate={{ y: [0, 12, 0] }}
-                  transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut', delay: 0.6 }}
-                  style={{
-                    position: 'absolute',
-                    top: -15,
-                    right: 20,
-                    zIndex: 10,
-                  }}
-                >
-                  <FloatingBadge
-                    icon={<IconActivity sx={{ fontSize: 20 }} />}
-                    title={t.badgeLive}
-                    subtitle={t.badgeLiveDesc}
-                    dark={false}
-                  />
-                </motion.div>
-
-                {/* Floating Badge 3: Medical Security Standard (Bottom-Right) */}
-                <motion.div
-                  animate={{ y: [0, -8, 0] }}
-                  transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut', delay: 1.2 }}
-                  style={{
-                    position: 'absolute',
-                    bottom: 75,
-                    right: -25,
-                    zIndex: 10,
-                  }}
-                >
+                <Box sx={{ display: { xs: 'none', xl: 'block' }, position: 'absolute', bottom: 88, right: -12, zIndex: 10 }}>
                   <FloatingBadge
                     icon={<IconShield sx={{ fontSize: 20 }} />}
                     title={t.badgeSecure}
                     subtitle={t.badgeSecureDesc}
+                    delay="0.8s"
                     dark={false}
                   />
-                </motion.div>
+                </Box>
               </Box>
             </Grid>
           </Grid>
@@ -1231,18 +1315,15 @@ export function PublicHomePage() {
               <Typography sx={{ fontSize: '0.84rem', fontWeight: 750, color: '#123B5D' }}>
                 {language === 'vi' ? 'Đội ngũ chuyên gia y tế & AI luôn thường trực 24/7' : 'Specialist Physicians & AI Telemetry On Duty 24/7'}
               </Typography>
-              <PulseDot color="#059669" size={8} ping />
+              <PulseDot color="#047857" size={8} ping />
             </Box>
           </Box>
 
           <Box sx={{ textAlign: 'center', mb: 5 }}>
-            <Typography variant="overline" sx={{ color: '#2478CF', fontWeight: 800 }}>
-              {t.quickAccess}
-            </Typography>
-            <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mt: 0.5 }}>
+            <Typography variant="h3" component="h2" sx={{ fontWeight: 800, color: '#0F3454' }}>
               {language === 'vi' ? 'Tiện ích định hướng khám & Dịch vụ y tế' : 'Direct Clinical Pathways & Navigation'}
             </Typography>
-            <Typography variant="body1" sx={{ color: '#4B637B', mt: 1, maxWidth: 640, mx: 'auto' }}>
+            <Typography variant="body1" sx={{ color: '#415A72', mt: 1, maxWidth: 640, mx: 'auto' }}>
               {t.quickSubtitle}
             </Typography>
           </Box>
@@ -1252,23 +1333,23 @@ export function PublicHomePage() {
               <Grid key={idx} size={{ xs: 12, sm: 6, md: 4 }}>
                 <motion.div
                   variants={staggerItemVariants}
-                  whileHover={{ y: -8, scale: 1.02 }}
-                  transition={{ duration: 0.25 }}
+                  whileHover={prefersReducedMotion ? undefined : { y: -4 }}
+                  transition={{ duration: 0.2 }}
+                  style={{ height: '100%' }}
                 >
                   <Card
                     sx={{
                       height: '100%',
                       borderRadius: 3.5,
                       bgcolor: '#FFFFFF',
-                      border: '1.5px solid rgba(36, 120, 207, 0.16)',
-                      boxShadow: '0 8px 24px rgba(18, 59, 93, 0.07)',
-                      transition: 'all 240ms ease',
+                      border: '1px solid rgba(27, 110, 194, 0.16)',
+                      boxShadow: '0 6px 20px rgba(15, 52, 84, 0.06)',
+                      transition: 'box-shadow 200ms ease, border-color 200ms ease, transform 200ms ease',
                       overflow: 'hidden',
                       display: 'flex',
                       flexDirection: 'column',
                       '&:hover': {
-                        transform: 'translateY(-6px)',
-                        boxShadow: `0 18px 40px -4px ${alpha(item.color, 0.22)}`,
+                        boxShadow: `0 14px 32px -4px ${alpha(item.color, 0.20)}`,
                         borderColor: alpha(item.color, 0.45),
                       },
                     }}
@@ -1289,22 +1370,25 @@ export function PublicHomePage() {
                       <Box
                         sx={{
                           position: 'relative',
-                          height: 140,
+                          height: 144,
                           width: '100%',
                           overflow: 'hidden',
-                          bgcolor: '#E0F2FE',
+                          bgcolor: '#0F2537',
                         }}
                       >
                         <Box
                           component="img"
                           src={item.image}
                           alt={item.title}
+                          width={640}
+                          height={288}
+                          loading="lazy"
+                          decoding="async"
                           sx={{
                             width: '100%',
                             height: '100%',
                             objectFit: 'cover',
-                            transition: 'transform 400ms ease',
-                            '&:hover': { transform: 'scale(1.06)' },
+                            transition: 'transform 320ms ease',
                           }}
                         />
                         {/* Gradient overlay for contrast & rich hospital feel */}
@@ -1397,14 +1481,11 @@ export function PublicHomePage() {
             position: 'relative',
           }}
         >
-          <Box sx={{ textAlign: 'center', mb: 6 }}>
-            <Typography variant="overline" sx={{ color: '#059669', fontWeight: 800 }}>
-              {language === 'vi' ? 'HÀNH TRÌNH KHÁM BỆNH THÔNG MINH' : 'SMART OUTPATIENT PATHWAY'}
-            </Typography>
-            <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mt: 0.5 }}>
+          <Box sx={{ textAlign: 'center', mb: 6, scrollMarginTop: '96px' }}>
+            <Typography variant="h3" component="h2" sx={{ fontWeight: 800, color: '#0F3454' }}>
               {t.guideTitle}
             </Typography>
-            <Typography variant="body1" sx={{ color: '#4B637B', mt: 1, maxWidth: 660, mx: 'auto' }}>
+            <Typography variant="body1" sx={{ color: '#415A72', mt: 1, maxWidth: 660, mx: 'auto' }}>
               {t.guideBody}
             </Typography>
           </Box>
@@ -1418,20 +1499,27 @@ export function PublicHomePage() {
                   return (
                     <Box
                       key={step.step}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={isActive}
                       onClick={() => setActiveStepIndex(idx)}
-                      component={motion.div}
-                      whileHover={{ scale: 1.01 }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          setActiveStepIndex(idx)
+                        }
+                      }}
                       sx={{
                         p: 3,
                         borderRadius: 3.5,
                         cursor: 'pointer',
-                        bgcolor: isActive ? '#FFFFFF' : 'rgba(255, 255, 255, 0.6)',
+                        bgcolor: isActive ? '#FFFFFF' : 'rgba(255, 255, 255, 0.72)',
                         border: '2px solid',
-                        borderColor: isActive ? '#2478CF' : 'rgba(36, 120, 207, 0.1)',
+                        borderColor: isActive ? '#1B6EC2' : 'rgba(27, 110, 194, 0.14)',
                         boxShadow: isActive
-                          ? '0 12px 32px -4px rgba(36, 120, 207, 0.16)'
-                          : '0 4px 12px rgba(18, 59, 93, 0.03)',
-                        transition: 'all 240ms ease',
+                          ? '0 10px 28px -4px rgba(27, 110, 194, 0.16)'
+                          : '0 2px 8px rgba(15, 52, 84, 0.03)',
+                        transition: 'background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease',
                       }}
                     >
                       <Stack direction="row" spacing={2.5} sx={{ alignItems: 'flex-start' }}>
@@ -1440,33 +1528,34 @@ export function PublicHomePage() {
                             width: 44,
                             height: 44,
                             borderRadius: 2.5,
-                            bgcolor: isActive ? '#2478CF' : '#E7F5FF',
-                            color: isActive ? '#FFFFFF' : '#123B5D',
+                            bgcolor: isActive ? '#1B6EC2' : '#E6F1FA',
+                            color: isActive ? '#FFFFFF' : '#0F3454',
                             display: 'grid',
                             placeItems: 'center',
-                            fontWeight: 900,
-                            fontSize: '1.1rem',
+                            fontWeight: 800,
+                            fontSize: '1.05rem',
+                            fontVariantNumeric: 'tabular-nums',
                             flexShrink: 0,
-                            boxShadow: isActive ? '0 4px 12px rgba(36, 120, 207, 0.35)' : 'none',
                           }}
                         >
                           {step.step}
                         </Box>
-                        <Box sx={{ flex: 1 }}>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
                           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 0.5, flexWrap: 'wrap', gap: 1 }}>
-                            <Typography variant="h6" sx={{ fontWeight: 800, color: '#123B5D' }}>
+                            <Typography variant="h6" component="h3" sx={{ fontWeight: 700, color: '#0F3454' }}>
                               {language === 'vi' ? step.title_vi : step.title_en}
                             </Typography>
-                            <Chip label={step.time} size="small" sx={{ bgcolor: '#E7F5FF', color: '#123B5D', fontWeight: 700, fontSize: '0.72rem' }} />
-                            <Chip label={step.badge} size="small" variant="outlined" sx={{ borderColor: 'rgba(36, 120, 207, 0.3)', color: '#2478CF', fontWeight: 700, fontSize: '0.72rem' }} />
+                            <Chip label={step.time} size="small" sx={{ bgcolor: '#E6F1FA', color: '#0F3454', fontWeight: 700, fontSize: '0.75rem' }} />
+                            <Chip label={step.badge} size="small" variant="outlined" sx={{ borderColor: 'rgba(27, 110, 194, 0.3)', color: '#1B6EC2', fontWeight: 700, fontSize: '0.75rem' }} />
                           </Stack>
-                          <Typography variant="body2" sx={{ color: '#4B637B', lineHeight: 1.6, mb: 1 }}>
+                          <Typography variant="body2" sx={{ color: '#415A72', lineHeight: 1.6, mb: 1 }}>
                             {language === 'vi' ? step.summary_vi : step.summary_en}
                           </Typography>
                           {isActive && (
-                            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F0FDF4', border: '1px solid rgba(5, 150, 105, 0.2)' }}>
-                              <Typography variant="caption" sx={{ color: '#047857', fontWeight: 650, display: 'block' }}>
-                                💡 {language === 'vi' ? step.tip_vi : step.tip_en}
+                            <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: '#F0FDF4', border: '1px solid rgba(4, 120, 87, 0.24)', display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                              <IconSparkles sx={{ fontSize: 18, color: '#047857', mt: 0.2, flexShrink: 0 }} />
+                              <Typography variant="caption" sx={{ color: '#065F46', fontWeight: 600 }}>
+                                {language === 'vi' ? step.tip_vi : step.tip_en}
                               </Typography>
                             </Box>
                           )}
@@ -1506,7 +1595,7 @@ export function PublicHomePage() {
                     position: 'relative',
                     boxShadow: '0 8px 24px rgba(18, 59, 93, 0.12)',
                     border: '1px solid rgba(36, 120, 207, 0.15)',
-                    bgcolor: '#E0F2FE',
+                    bgcolor: '#0F2537',
                   }}
                 >
                   <AnimatePresence mode="wait">
@@ -1535,7 +1624,7 @@ export function PublicHomePage() {
                       justifyContent: 'space-between',
                     }}
                   >
-                    <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.8rem' }}>
+                    <Typography variant="caption" sx={{ color: '#FFFFFF', fontWeight: 800, fontSize: '0.8rem' }}>
                       {`Bước ${CARE_STEPS[activeStepIndex].step}: ${language === 'vi' ? CARE_STEPS[activeStepIndex].title_vi : CARE_STEPS[activeStepIndex].title_en}`}
                     </Typography>
                     <Chip
@@ -1638,55 +1727,55 @@ export function PublicHomePage() {
                 {language === 'vi' ? 'Hơn 50 Bác sĩ Chuyên khoa & Cận lâm sàng kỹ thuật cao' : 'Over 50 Specialists & High-Precision Diagnostics'}
               </Typography>
             </Box>
-            <Typography variant="overline" sx={{ color: '#15B8C8', fontWeight: 800, display: 'block' }}>
-              {language === 'vi' ? 'CHUYÊN KHOA TRỌNG ĐIỂM' : 'CORE CLINICAL DEPARTMENTS'}
-            </Typography>
-            <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mt: 0.5 }}>
+            <Typography variant="h3" component="h2" sx={{ fontWeight: 800, color: '#0F3454', mt: 0.5 }}>
               {t.departmentsTitle}
             </Typography>
-            <Typography variant="body1" sx={{ color: '#4B637B', mt: 1, maxWidth: 640, mx: 'auto' }}>
+            <Typography variant="body1" sx={{ color: '#415A72', mt: 1, maxWidth: 640, mx: 'auto' }}>
               {t.departmentsSubtitle}
             </Typography>
           </Box>
 
           <Grid container spacing={3}>
-            {REALISTIC_DEPARTMENTS.map((dept, idx) => (
+            {displayedDepartments.map((dept, idx) => (
               <Grid key={idx} size={{ xs: 12, sm: 6, md: 4 }}>
                 <motion.div
                   variants={staggerItemVariants}
-                  whileHover={{ y: -6 }}
-                  transition={{ duration: 0.25 }}
+                  whileHover={prefersReducedMotion ? undefined : { y: -4 }}
+                  transition={{ duration: 0.2 }}
+                  style={{ height: '100%' }}
                 >
                   <Card
                     sx={{
                       height: '100%',
                       borderRadius: 3.5,
                       bgcolor: '#FFFFFF',
-                      border: '1.5px solid rgba(36, 120, 207, 0.16)',
-                      boxShadow: '0 8px 24px rgba(18, 59, 93, 0.07)',
+                      border: '1px solid rgba(27, 110, 194, 0.16)',
+                      boxShadow: '0 6px 20px rgba(15, 52, 84, 0.06)',
                       display: 'flex',
                       flexDirection: 'column',
                       overflow: 'hidden',
-                      transition: 'all 240ms ease',
+                      transition: 'box-shadow 200ms ease, border-color 200ms ease, transform 200ms ease',
                       '&:hover': {
-                        transform: 'translateY(-6px)',
-                        boxShadow: `0 18px 40px -4px ${alpha(dept.color, 0.22)}`,
+                        boxShadow: `0 14px 32px -4px ${alpha(dept.color, 0.20)}`,
                         borderColor: alpha(dept.color, 0.45),
                       },
                     }}
                   >
                     {/* Department Hospital Facility Photo */}
-                    <Box sx={{ position: 'relative', height: 135, width: '100%', overflow: 'hidden', bgcolor: '#E0F2FE' }}>
+                    <Box sx={{ position: 'relative', height: 140, width: '100%', overflow: 'hidden', bgcolor: '#0F2537' }}>
                       <Box
                         component="img"
                         src={dept.image}
-                        alt={dept.name_vi}
+                        alt={language === 'vi' ? dept.name_vi : dept.name_en}
+                        width={640}
+                        height={280}
+                        loading="lazy"
+                        decoding="async"
                         sx={{
                           width: '100%',
                           height: '100%',
                           objectFit: 'cover',
-                          transition: 'transform 400ms ease',
-                          '&:hover': { transform: 'scale(1.06)' },
+                          transition: 'transform 320ms ease',
                         }}
                       />
                       <Box
@@ -1749,9 +1838,10 @@ export function PublicHomePage() {
                         {language === 'vi' ? dept.desc_vi : dept.desc_en}
                       </Typography>
 
-                      <Box sx={{ pt: 1.5, borderTop: '1px solid rgba(36, 120, 207, 0.12)' }}>
-                        <Typography variant="caption" sx={{ color: '#2478CF', fontWeight: 750, display: 'block', fontSize: '0.78rem' }}>
-                          👨‍⚕️ {language === 'vi' ? dept.doctor_vi : dept.doctor_en}
+                      <Box sx={{ pt: 1.5, borderTop: '1px solid rgba(27, 110, 194, 0.12)', display: 'flex', alignItems: 'center', gap: 0.8 }}>
+                        <IconStethoscope sx={{ fontSize: 16, color: '#1B6EC2', flexShrink: 0 }} />
+                        <Typography variant="caption" sx={{ color: '#1B6EC2', fontWeight: 700, fontSize: '0.8rem' }}>
+                          {language === 'vi' ? dept.doctor_vi : dept.doctor_en}
                         </Typography>
                       </Box>
                     </Box>
@@ -1792,13 +1882,13 @@ export function PublicHomePage() {
                     py: 0.6,
                     borderRadius: 10,
                     bgcolor: '#E0F2FE',
-                    color: '#0284C7',
+                    color: '#0369A1',
                     fontWeight: 750,
                     fontSize: '0.8rem',
                     mb: 2.5,
                   }}
                 >
-                  <PulseDot color="#0284C7" size={8} />
+                  <PulseDot color="#0369A1" size={8} />
                   CỔNG THÔNG TIN BỆNH NHÂN DI ĐỘNG
                 </Box>
 
@@ -1813,11 +1903,11 @@ export function PublicHomePage() {
                 {/* Scan Steps */}
                 <Stack spacing={1.5} sx={{ mb: 4 }}>
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#2478CF', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>1</Box>
+                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#1B6EC2', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>1</Box>
                     <Typography variant="body2" sx={{ color: '#123B5D', fontWeight: 650 }}>{t.scanGuide}</Typography>
                   </Stack>
                   <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#2478CF', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>2</Box>
+                    <Box sx={{ width: 24, height: 24, borderRadius: '50%', bgcolor: '#E7F5FF', color: '#1B6EC2', display: 'grid', placeItems: 'center', fontWeight: 800, fontSize: '0.8rem' }}>2</Box>
                     <Typography variant="body2" sx={{ color: '#123B5D', fontWeight: 650 }}>{t.lanGuide}</Typography>
                   </Stack>
                 </Stack>
@@ -1866,7 +1956,7 @@ export function PublicHomePage() {
                     sx={{ display: { xs: 'none', lg: 'block' }, textAlign: 'center' }}
                   >
                     <ReceptionistGuidingCharacter size={165} animate />
-                    <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: '#2478CF', mt: 0.5 }}>
+                    <Typography variant="caption" sx={{ display: 'block', fontWeight: 700, color: '#1B6EC2', mt: 0.5 }}>
                       {language === 'vi' ? 'Tiếp đón hướng dẫn' : 'Guided Intake'}
                     </Typography>
                   </Box>
@@ -1913,8 +2003,8 @@ export function PublicHomePage() {
                             left: 10,
                             right: 10,
                             height: 3,
-                            background: 'linear-gradient(90deg, transparent 0%, #0284C7 50%, transparent 100%)',
-                            boxShadow: '0 0 12px #0284C7, 0 0 20px #38BDF8',
+                            background: 'linear-gradient(90deg, transparent 0%, #0369A1 50%, transparent 100%)',
+                            boxShadow: '0 0 12px #0369A1, 0 0 20px #38BDF8',
                             borderRadius: 2,
                             zIndex: 5,
                             pointerEvents: 'none',
@@ -1956,7 +2046,7 @@ export function PublicHomePage() {
                           height: 44,
                           borderRadius: '50%',
                           bgcolor: '#E0F2FE',
-                          color: '#0284C7',
+                          color: '#0369A1',
                           display: 'grid',
                           placeItems: 'center',
                           mx: 'auto',
@@ -1977,11 +2067,12 @@ export function PublicHomePage() {
                         variant="outlined"
                         size="small"
                         sx={{
+                          minHeight: 44,
                           borderRadius: 2,
                           fontWeight: 700,
                           textTransform: 'none',
-                          borderColor: '#2478CF',
-                          color: '#2478CF',
+                          borderColor: '#1B6EC2',
+                          color: '#1B6EC2',
                           fontSize: '0.78rem',
                         }}
                       >
@@ -2014,31 +2105,29 @@ export function PublicHomePage() {
           }}
         >
           <Box sx={{ textAlign: 'center', mb: 5 }}>
-            <Typography variant="overline" sx={{ color: '#2478CF', fontWeight: 800 }}>
-              {t.latest}
-            </Typography>
-            <Typography variant="h3" sx={{ fontWeight: 850, color: '#123B5D', mt: 0.5 }}>
+            <Typography variant="h3" component="h2" sx={{ fontWeight: 800, color: '#0F3454' }}>
               {t.latestTitle}
             </Typography>
-            <Typography variant="body1" sx={{ color: '#4B637B', mt: 1, maxWidth: 640, mx: 'auto' }}>
+            <Typography variant="body1" sx={{ color: '#415A72', mt: 1, maxWidth: 640, mx: 'auto' }}>
               {t.latestSubtitle}
             </Typography>
           </Box>
 
           <Grid container spacing={3}>
-            {mergedNewsCards.map(post => (
+            {displayedNews.map(post => (
               <Grid key={post.id} size={{ xs: 12, md: 4 }}>
                 <motion.div
                   variants={staggerItemVariants}
-                  whileHover={{ y: -6 }}
-                  transition={{ duration: 0.25 }}
+                  whileHover={prefersReducedMotion ? undefined : { y: -4 }}
+                  transition={{ duration: 0.2 }}
+                  style={{ height: '100%' }}
                 >
                   <Card
                     sx={{
                       height: '100%',
                       borderRadius: 3.5,
-                      border: '1px solid rgba(36, 120, 207, 0.1)',
-                      boxShadow: '0 6px 20px rgba(18, 59, 93, 0.04)',
+                      border: '1px solid rgba(27, 110, 194, 0.14)',
+                      boxShadow: '0 6px 20px rgba(15, 52, 84, 0.05)',
                       display: 'flex',
                       flexDirection: 'column',
                       overflow: 'hidden',
@@ -2048,7 +2137,11 @@ export function PublicHomePage() {
                       <img
                         src={post.image}
                         alt={language === 'vi' ? post.title_vi : post.title_en}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        width={640}
+                        height={360}
+                        loading="lazy"
+                        decoding="async"
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                       />
                     </Box>
                     <Box sx={{ p: 3, flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
@@ -2057,18 +2150,18 @@ export function PublicHomePage() {
                           <Chip
                             label={language === 'vi' ? post.category_vi : post.category_en}
                             size="small"
-                            sx={{ bgcolor: '#E7F5FF', color: '#2478CF', fontWeight: 700, fontSize: '0.72rem' }}
+                            sx={{ bgcolor: '#E6F1FA', color: '#1B6EC2', fontWeight: 700, fontSize: '0.75rem' }}
                           />
-                          <Typography variant="caption" sx={{ color: '#64748B', fontWeight: 600 }}>
+                          <Typography variant="caption" sx={{ color: '#415A72', fontWeight: 600 }}>
                             {formatPublished(post.published_at, language)}
                           </Typography>
                         </Stack>
 
-                        <Typography variant="h6" sx={{ fontWeight: 800, color: '#123B5D', mb: 1.2, lineHeight: 1.35 }}>
+                        <Typography variant="h6" component="h3" sx={{ fontWeight: 700, color: '#0F3454', mb: 1.2, lineHeight: 1.35 }}>
                           {language === 'vi' ? post.title_vi : post.title_en}
                         </Typography>
 
-                        <Typography variant="body2" sx={{ color: '#4B637B', lineHeight: 1.6, mb: 2 }}>
+                        <Typography variant="body2" sx={{ color: '#415A72', lineHeight: 1.6, mb: 2 }}>
                           {language === 'vi' ? post.summary_vi : post.summary_en}
                         </Typography>
                       </Box>
@@ -2077,7 +2170,7 @@ export function PublicHomePage() {
                         component={Link}
                         to={`/news/${post.slug}`}
                         size="small"
-                        sx={{ alignSelf: 'flex-start', px: 0, fontWeight: 750, color: '#2478CF' }}
+                        sx={{ alignSelf: 'flex-start', minHeight: 44, px: 1, mx: -1, fontWeight: 700, color: '#1B6EC2' }}
                       >
                         {t.read} →
                       </Button>
@@ -2127,7 +2220,7 @@ export function PublicHomePage() {
               <Typography variant="body2" sx={{ color: '#CBDCEB', lineHeight: 1.65, mb: 2.5 }}>
                 {t.fallback}
               </Typography>
-              <Typography variant="caption" sx={{ color: '#94A3B8', display: 'block', lineHeight: 1.6 }}>
+              <Typography variant="caption" sx={{ color: '#CBDCEB', display: 'block', lineHeight: 1.6 }}>
                 {language === 'vi'
                   ? 'Hệ thống phần mềm hỗ trợ chẩn đoán hình ảnh và quản trị luồng khám bệnh viện số. Dữ liệu thử nghiệm và mô hình AI phục vụ mục đích nghiên cứu học thuật, không thay thế chẩn đoán y khoa chính thức.'
                   : 'Digital hospital workflow and AI radiology decision-support system. Synthetic evaluation data and AI models are intended for research purposes and do not replace official clinical diagnoses.'}
@@ -2140,7 +2233,7 @@ export function PublicHomePage() {
                 {t.departmentsTitle}
               </Typography>
               <Stack spacing={1}>
-                {REALISTIC_DEPARTMENTS.map((dept, i) => (
+                {displayedDepartments.map((dept, i) => (
                   <Typography key={i} variant="body2" sx={{ color: '#CBDCEB' }}>
                     • {language === 'vi' ? dept.name_vi : dept.name_en}
                   </Typography>
@@ -2154,24 +2247,41 @@ export function PublicHomePage() {
                 {t.hospitalInfo}
               </Typography>
               <Stack spacing={1.5}>
-                <Typography variant="body2" sx={{ color: '#CBDCEB' }}>
-                  📍 Khu Y tế Kỹ thuật cao, Đường số 5, Q. Liên Chiểu, TP. Đà Nẵng
-                </Typography>
-                <Typography variant="body2" sx={{ color: '#CBDCEB' }}>
-                  📞 Cấp cứu khẩn cấp 24/7: <strong>1900 6868</strong>
-                </Typography>
-                <Typography variant="body2" sx={{ color: '#CBDCEB' }}>
-                  ⏰ Khám ngoại trú: 07:00 — 18:00 (Thứ 2 đến Chủ nhật)
-                </Typography>
-                <Typography variant="body2" sx={{ color: '#CBDCEB' }}>
-                  ✉️ Email: contact@medvision.health.vn
-                </Typography>
+                <Stack direction="row" spacing={1.2} sx={{ alignItems: 'flex-start' }}>
+                  <IconMapPin sx={{ fontSize: 18, color: '#7DD3FC', mt: 0.3, flexShrink: 0 }} />
+                  <Typography variant="body2" sx={{ color: '#E2E8F0' }}>
+                    {profile?.address || 'Khu Y tế Kỹ thuật cao, Đường số 5, Q. Liên Chiểu, TP. Đà Nẵng'}
+                  </Typography>
+                </Stack>
+                <Stack direction="row" spacing={1.2} sx={{ alignItems: 'center' }}>
+                  <IconPhone sx={{ fontSize: 18, color: '#FCA5A5', flexShrink: 0 }} />
+                  <Typography variant="body2" sx={{ color: '#E2E8F0' }}>
+                    {language === 'vi' ? 'Cấp cứu khẩn cấp 24/7: ' : '24/7 Emergency: '}
+                    <strong>{profile?.phone || '1900 6868'}</strong>
+                  </Typography>
+                </Stack>
+                <Stack direction="row" spacing={1.2} sx={{ alignItems: 'flex-start' }}>
+                  <IconClock sx={{ fontSize: 18, color: '#6EE7B7', mt: 0.3, flexShrink: 0 }} />
+                  <Typography variant="body2" sx={{ color: '#E2E8F0' }}>
+                    {(language === 'en' && profile?.opening_hours_en) ||
+                      profile?.opening_hours_vi ||
+                      (language === 'vi'
+                        ? 'Khám ngoại trú: 07:00 — 18:00 (Thứ 2 đến Chủ nhật)'
+                        : 'Outpatient hours: 07:00 — 18:00 (Monday to Sunday)')}
+                  </Typography>
+                </Stack>
+                <Stack direction="row" spacing={1.2} sx={{ alignItems: 'center' }}>
+                  <IconMail sx={{ fontSize: 18, color: '#7DD3FC', flexShrink: 0 }} />
+                  <Typography variant="body2" sx={{ color: '#E2E8F0' }}>
+                    Email: {profile?.email || 'contact@medvision.health.vn'}
+                  </Typography>
+                </Stack>
               </Stack>
             </Grid>
           </Grid>
 
           <Box sx={{ pt: 4, borderTop: '1px solid rgba(255, 255, 255, 0.1)', textAlign: 'center' }}>
-            <Typography variant="caption" sx={{ color: '#94A3B8' }}>
+            <Typography variant="caption" sx={{ color: '#CBDCEB' }}>
               © {new Date().getFullYear()} MedVision AI Hospital Platform. All rights reserved. {t.privacy}
             </Typography>
           </Box>

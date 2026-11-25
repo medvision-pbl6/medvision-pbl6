@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import func, or_, select
 
 from app.core.errors import DomainError
+from app.core.rate_limit import client_ip, enforce_rate_limit
 from app.db.base import utcnow
 from app.modules.audit.service import record
 from app.modules.auth.dependencies import Actor, Db, require
@@ -42,7 +43,8 @@ def public_post_projection(row: PublicPost) -> dict[str, Any]:
 
 
 @router.get("/public/content")
-async def public_content(db: Db) -> dict[str, Any]:
+async def public_content(request: Request, db: Db) -> dict[str, Any]:
+    await enforce_rate_limit(f"public_content_ip:{client_ip(request)}", 240, 60)
     profile = await db.scalar(select(HospitalProfile).where(HospitalProfile.key == "default"))
     posts = await db.scalars(
         select(PublicPost).where(*public_filter())
@@ -67,7 +69,8 @@ async def public_content(db: Db) -> dict[str, Any]:
 
 
 @router.get("/public/posts/{slug}")
-async def public_post(slug: str, db: Db) -> dict[str, Any]:
+async def public_post(slug: str, request: Request, db: Db) -> dict[str, Any]:
+    await enforce_rate_limit(f"public_post_ip:{client_ip(request)}", 240, 60)
     post = await db.scalar(select(PublicPost).where(PublicPost.slug == slug, *public_filter()))
     if post is None:
         raise DomainError("NOT_FOUND", "Published article not found", 404)

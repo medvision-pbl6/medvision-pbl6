@@ -39,10 +39,20 @@ function resolveApiBaseUrl(): string {
 const baseUrl = resolveApiBaseUrl()
 const TAB_USER_KEY = 'medvision.tab-user-id'
 const SESSION_NOTICE_KEY = 'medvision.session-notice'
+const HAS_SESSION_KEY = 'medvision.has-session'
 export const SESSION_ACCOUNT_CHANGED_EVENT = 'medvision:session-account-changed'
 
+const DEFAULT_TIMEOUT_MS = 30_000
+const UPLOAD_TIMEOUT_MS = 180_000
+
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code = '') { super(message) }
+  status: number
+  code: string
+  constructor(status: number, message: string, code = '') {
+    super(message)
+    this.status = status
+    this.code = code
+  }
 }
 
 export interface CurrentUser {
@@ -57,12 +67,18 @@ let sessionAccountChanged = false
 
 function rememberUser(user: CurrentUser) {
   sessionStorage.setItem(TAB_USER_KEY, user.id)
+  localStorage.setItem(HAS_SESSION_KEY, '1')
+}
+
+function clearRememberedSession() {
+  sessionStorage.removeItem(TAB_USER_KEY)
+  localStorage.removeItem(HAS_SESSION_KEY)
 }
 
 function flagAccountChange() {
   sessionAccountChanged = true
   accessToken = null
-  sessionStorage.removeItem(TAB_USER_KEY)
+  clearRememberedSession()
   sessionStorage.setItem(SESSION_NOTICE_KEY, 'Phiên đăng nhập đã thay đổi do một tài khoản khác được mở trong tab cùng trình duyệt. Vui lòng đăng nhập lại và dùng cửa sổ ẩn danh hoặc hồ sơ trình duyệt riêng cho mỗi vai trò.')
   window.dispatchEvent(new Event(SESSION_ACCOUNT_CHANGED_EVENT))
 }
@@ -75,9 +91,17 @@ export function takeSessionNotice(): string {
 
 async function refreshSession(): Promise<boolean> {
   if (!refreshing) {
-    refreshing = fetch(baseUrl + '/api/v1/auth/refresh', { method: 'POST', credentials: 'include' })
+    refreshing = fetch(baseUrl + '/api/v1/auth/refresh', {
+      method: 'POST',
+      credentials: 'include',
+      signal: typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(DEFAULT_TIMEOUT_MS) : undefined,
+    })
       .then(async response => {
-        if (!response.ok) { accessToken = null; return false }
+        if (!response.ok) {
+          accessToken = null
+          localStorage.removeItem(HAS_SESSION_KEY)
+          return false
+        }
         const data: TokenResponse = await response.json()
         const expectedUserId = sessionStorage.getItem(TAB_USER_KEY)
         if (expectedUserId && expectedUserId !== data.user.id) {
@@ -95,8 +119,26 @@ async function refreshSession(): Promise<boolean> {
 export async function api<T>(path: string, options: RequestInit = {}, retry = true, mode: 'json' | 'binary' = 'json'): Promise<T> {
   const headers = new Headers(options.headers)
   if (accessToken) headers.set('Authorization', 'Bearer ' + accessToken)
-  if (options.body && !(options.body instanceof FormData) && !(options.body instanceof Blob)) headers.set('Content-Type', 'application/json')
-  const response = await fetch(baseUrl + '/api/v1' + path, { ...options, headers, credentials: 'include' })
+  const isBinaryPayload = options.body instanceof FormData || options.body instanceof Blob
+  if (options.body && !isBinaryPayload) headers.set('Content-Type', 'application/json')
+  const timeoutMs = isBinaryPayload || mode === 'binary' ? UPLOAD_TIMEOUT_MS : DEFAULT_TIMEOUT_MS
+  const signal =
+    options.signal ??
+    (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(timeoutMs) : undefined)
+
+  let response: Response
+  try {
+    response = await fetch(baseUrl + '/api/v1' + path, { ...options, headers, credentials: 'include', signal })
+  } catch (err) {
+    const isTimeout = err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')
+    throw new ApiError(
+      0,
+      isTimeout
+        ? 'Yêu cầu quá thời gian chờ phản hồi từ máy chủ. Vui lòng thử lại.'
+        : 'Không thể kết nối đến máy chủ bệnh viện. Vui lòng kiểm tra kết nối mạng và thử lại.',
+      isTimeout ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR'
+    )
+  }
   if (response.status === 401 && retry && (!path.startsWith('/auth/') || path === '/auth/me')) {
     if (await refreshSession()) return api<T>(path, options, false, mode)
     if (sessionAccountChanged) throw new ApiError(409, 'Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.', 'SESSION_ACCOUNT_CHANGED')
@@ -122,9 +164,15 @@ export async function requestPasswordRecovery(identity: string, citizen_id: stri
   })
 }
 export async function signOut(): Promise<void> {
-  try { await api('/auth/logout', { method: 'POST' }) } finally { accessToken = null; sessionStorage.removeItem(TAB_USER_KEY) }
+  try { await api('/auth/logout', { method: 'POST' }) } finally { accessToken = null; clearRememberedSession() }
 }
 export async function currentUser(): Promise<CurrentUser> {
+  const hasStoredHint =
+    typeof window !== 'undefined' &&
+    (localStorage.getItem(HAS_SESSION_KEY) === '1' || Boolean(sessionStorage.getItem(TAB_USER_KEY)))
+  if (!accessToken && !hasStoredHint) {
+    throw new ApiError(401, 'Please sign in')
+  }
   if (!accessToken && !(await refreshSession())) {
     if (sessionAccountChanged) throw new ApiError(409, 'Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại.', 'SESSION_ACCOUNT_CHANGED')
     throw new ApiError(401, 'Please sign in')

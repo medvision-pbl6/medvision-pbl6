@@ -23,10 +23,17 @@ class Actor:
     user: User
     roles: list[str]
     permissions: set[str]
+    user_id: UUID | None = None
+    session_id: UUID | None = None
+
+    def __post_init__(self) -> None:
+        if self.user_id is None:
+            self.user_id = self.user.id
 
     @property
     def id(self) -> UUID:
-        return self.user.id
+        assert self.user_id is not None
+        return self.user_id
 
 
 async def current_actor(db: Db, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> Actor:
@@ -39,7 +46,7 @@ async def current_actor(db: Db, credentials: Annotated[HTTPAuthorizationCredenti
             or session.revoked_at is not None or session.expires_at <= utcnow()):
         raise DomainError("UNAUTHENTICATED", "Session expired or invalid", 401)
     roles, permissions = await grants(db, user_id)
-    return Actor(user, roles, permissions)
+    return Actor(user, roles, permissions, user_id=user.id, session_id=session.id)
 
 
 AuthenticatedActor = Annotated[Actor, Depends(current_actor)]

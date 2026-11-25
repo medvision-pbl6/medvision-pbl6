@@ -18,15 +18,15 @@ export function DocumentsPanel({ id, editable }: { id: string; editable: boolean
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = row.id + '.pdf'; anchor.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   } })
-  return <Paper sx={{ p: 3 }}>
-    <Typography variant="h6">{t('documents.title')}</Typography>
+  return <Paper variant="outlined" sx={{ p: { xs: 2, md: 2.5 }, borderRadius: 2.5, bgcolor: 'rgba(242, 247, 251, 0.5)' }}>
+    <Typography variant="subtitle1" sx={{ fontWeight: 700, mb: 1 }}>{t('documents.title')}</Typography>
     <QueryState pending={documents.isPending} error={documents.error || upload.error || download.error} retry={documents.refetch} />
-    {documents.data?.length === 0 && <Typography color="text.secondary">{t('documents.noDocuments')}</Typography>}
-    {documents.data?.map(row => <Stack key={row.id} direction="row" spacing={2} sx={{ my: 1 }}>
-      <Typography>{row.title} · {Math.ceil(row.size_bytes / 1024)} KB</Typography>
-      <Button disabled={download.isPending} onClick={() => download.mutate(row)}>{t('documents.download')}</Button>
+    {documents.data?.length === 0 && <Typography color="text.secondary" sx={{ mb: 1 }}>{t('documents.noDocuments')}</Typography>}
+    {documents.data?.map(row => <Stack key={row.id} direction="row" useFlexGap sx={{ my: 1, flexWrap: 'wrap', gap: 1.5, alignItems: 'center', justifyContent: 'space-between' }}>
+      <Typography sx={{ wordBreak: 'break-word' }}>{row.title} · {Math.ceil(row.size_bytes / 1024)} KB</Typography>
+      <Button variant="outlined" size="small" disabled={download.isPending} onClick={() => download.mutate(row)}>{t('documents.download')}</Button>
     </Stack>)}
-    {editable && <Button component="label" disabled={upload.isPending}>{t('documents.upload')}
+    {editable && <Button variant="outlined" component="label" sx={{ mt: 1 }} disabled={upload.isPending}>{t('documents.upload')}
       <input hidden type="file" accept="application/pdf,.pdf" onChange={e => { const file = e.target.files?.[0]; if (file) upload.mutate(file); e.target.value = '' }} />
     </Button>}
   </Paper>

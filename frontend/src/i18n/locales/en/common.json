@@ -29,7 +29,9 @@
                    "AI_QUEUED":  "Waiting for AI",
                    "AI_PROCESSING":  "AI analyzing",
                    "RELEASED":  "Released",
-                   "ROUTINE":  "Routine"
+                   "ROUTINE":  "Routine",
+                   "EMERGENCY":  "Emergency",
+                   "SKIPPED":  "Skipped"
                },
     "yes":  "Yes",
     "no":  "No",
@@ -76,7 +78,9 @@
                               "AI_HTTP_422":  "The image does not meet the AI model input requirements.",
                               "AI_HTTP_500":  "The AI service encountered an internal error.",
                               "AI_UNAVAILABLE_OR_INVALID_OUTPUT":  "The AI service is unavailable or returned an invalid result.",
-                              "AI_WORKER_INTERRUPTED":  "The AI worker was interrupted."
+                              "AI_WORKER_INTERRUPTED":  "The AI worker was interrupted.",
+                              "HERMES_CLINICAL_PROVIDER_NOT_APPROVED":  "A clinical Hermes provider is not yet approved for real AI results.",
+                              "HERMES_UNAVAILABLE_OR_INVALID_OUTPUT":  "The Hermes service is unavailable or returned an invalid assessment."
                           },
     "workflowActions":  {
                             "ACCEPT":  "Accept",
@@ -86,10 +90,13 @@
                         },
     "timelineReasons":  {
                             "Created":  "Study created",
+                            "Created from imaging order":  "Created from imaging order",
                             "AI attempt failed":  "AI analysis attempt failed",
                             "Bounded retry":  "AI retry scheduled",
                             "AI recovery exhausted bounded attempts":  "AI retry limit reached",
-                            "Doctor elected independent review without Hermes":  "Doctor selected independent review without Hermes"
+                            "Doctor elected independent review without Hermes":  "Doctor selected independent review without Hermes",
+                            "Clinical Hermes provider and evidence binding are not approved":  "Clinical Hermes provider and evidence binding are not approved",
+                            "Hermes failed; retry or independent review available":  "Hermes failed; retry or independent review is available"
                         },
     "retry":  "Retry",
     "auditActions":  {

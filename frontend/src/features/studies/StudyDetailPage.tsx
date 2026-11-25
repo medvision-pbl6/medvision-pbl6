@@ -29,20 +29,20 @@ export function StudyDetailPage() {
     <QueryState pending={study.isPending} error={study.error} retry={study.refetch} />
     {study.data && <>
       <PageTitle title={study.data.code} subtitle={study.data.patient_name + ' · ' + study.data.description} />
-      <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
-        <Chip label={statusI18n(study.data.status)} color="primary" />
-        <Chip label={t(`new.${study.data.priority.toLowerCase()}`, study.data.priority)} variant="outlined" />
-        {!patientView && me.permissions.includes('images.read') && <Button component={Link} to={prefix + '/studies/' + id + '/viewer'}>{t('detail.openViewer')}</Button>}
+      <Stack direction="row" useFlexGap sx={{ mb: 3, flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
+        <Chip label={statusI18n(study.data.status)} color="primary" sx={{ fontWeight: 600 }} />
+        <Chip label={t(`new.${study.data.priority.toLowerCase()}`, study.data.priority)} variant="outlined" sx={{ fontWeight: 600 }} />
+        {!patientView && me.permissions.includes('images.read') && <Button variant="contained" component={Link} to={prefix + '/studies/' + id + '/viewer'}>{t('detail.openViewer')}</Button>}
       </Stack>
       {!patientView && me.permissions.includes('patients.read') && <PatientSummary id={study.data.patient_id} includeHistory />}
       {!patientView && me.permissions.includes('clinical.read') && <ClinicalPanel id={id} editable={!patientView && me.permissions.includes('clinical.write') && ['DRAFT','UPLOADING','NEED_MORE_DATA'].includes(study.data.status)} />}
       {!patientView && me.permissions.includes('images.read') && <DicomPanel id={id} editable={!patientView && me.permissions.includes('images.write') && ['DRAFT','UPLOADING'].includes(study.data.status)} />}
-      {!patientView && me.permissions.includes('images.read') && <AnalysisPanel id={id} status={study.data.status} canQueue={!patientView && me.permissions.includes('jobs.write')} canReview={!patientView && me.permissions.includes('reviews.write')} />}
+      {!patientView && me.permissions.includes('images.read') && <AnalysisPanel id={id} status={study.data.status} canQueue={!patientView && me.permissions.includes('jobs.write')} canReview={!patientView && me.permissions.includes('reviews.write')} isDoctor={!patientView && me.roles.includes('DOCTOR')} />}
       {!patientView && me.permissions.includes('reviews.write') && <ReviewPanel id={id} status={study.data.status} doctorId={me.id} />}
       {(me.permissions.includes('reports.write') || me.permissions.includes('reports.read-own')) && <ReportsPanel id={id} status={study.data.status} canWrite={!patientView && me.permissions.includes('reports.write')} />}
-      {internal && <Paper sx={{ p: 3, mt: 3 }}><Typography variant="h6">{t('detail.timeline')}</Typography>
+      {internal && <Paper variant="outlined" sx={{ p: { xs: 2.5, md: 3 }, mt: 3, borderRadius: 3 }}><Typography variant="h6" sx={{ fontWeight: 700, mb: 1.5 }}>{t('detail.timeline')}</Typography>
         <QueryState pending={events.isPending} error={events.error} retry={events.refetch} />
-        {events.data?.map(event => <Typography key={event.id} sx={{ mt: 1 }}>{new Date(event.created_at).toLocaleString()} · {statusI18n(event.to_state)}{event.reason && <> · {timelineReason(event.reason)}</>}</Typography>)}
+        {events.data?.map(event => <Typography key={event.id} sx={{ mt: 1, fontVariantNumeric: 'tabular-nums', color: 'text.secondary' }}>{new Date(event.created_at).toLocaleString()} · <strong style={{ color: '#0F2537' }}>{statusI18n(event.to_state)}</strong>{event.reason && <> · {timelineReason(event.reason)}</>}</Typography>)}
       </Paper>}
     </>}
   </>

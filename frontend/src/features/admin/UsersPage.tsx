@@ -16,8 +16,8 @@ export function UsersPage() {
   const users = useQuery({ queryKey: ['admin-users', q, page], queryFn: () => api<Page<User>>('/admin/users?q=' + encodeURIComponent(q) + '&page=' + page) })
   return <>
     <PageTitle title={t('users.title')} subtitle={t('users.subtitle')} />
-    <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap', mb: 3 }}><TextField label={t('users.search')} size="small" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} />
-      <Button variant="contained" onClick={() => { setSelected(null); setOpen(true); setSaved(false) }}>{t('users.create')}</Button><Button onClick={() => users.refetch()} disabled={users.isFetching}>{t('users.refresh')}</Button></Stack>
+    <Stack direction="row" useFlexGap sx={{ gap: 2, flexWrap: 'wrap', mb: 3, alignItems: 'center' }}><TextField label={t('users.search')} size="small" spellCheck={false} value={q} onChange={e => { setQ(e.target.value); setPage(1) }} />
+      <Button variant="contained" onClick={() => { setSelected(null); setOpen(true); setSaved(false) }}>{t('users.create')}</Button><Button variant="outlined" onClick={() => users.refetch()} disabled={users.isFetching}>{t('users.refresh')}</Button></Stack>
     {saved && <Alert severity="success" sx={{ mb: 2 }}>{t('users.saved')}</Alert>}
     <DataTable rows={users.data?.items || []} total={users.data?.total || 0} page={page} onPage={setPage} pending={users.isPending} error={users.error} retry={users.refetch}
       columns={[

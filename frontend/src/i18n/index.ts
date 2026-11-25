@@ -58,9 +58,18 @@ i18n
     },
   });
 
-// Automatically save language preference on change
+const syncDocumentLang = (lng: string) => {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = lng.startsWith('en') ? 'en' : 'vi';
+  }
+};
+
+syncDocumentLang(i18n.language || getStoredLanguage());
+
+// Automatically save language preference and sync <html lang> on change
 i18n.on('languageChanged', (lng) => {
   localStorage.setItem('medvision.language', lng);
+  syncDocumentLang(lng);
 });
 
 export default i18n;

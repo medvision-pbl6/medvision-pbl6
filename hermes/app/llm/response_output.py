@@ -109,7 +109,7 @@ def reconcile_synthetic_stream(response: Any, events: list[Any], *,
     if not any(_get(event, "type") in {"response.output_item.added", "response.output_item.done"}
                for event in events):
         return "NONE", None
-    if not 3 <= len(events) <= 512:
+    if not 3 <= len(events) <= 2048:
         return "REJECTED", None
     added: dict[int, dict[str, Any]] = {}
     done: dict[int, dict[str, Any]] = {}
@@ -233,6 +233,13 @@ def reconcile_synthetic_stream(response: Any, events: list[Any], *,
             if seen_terminal or number != len(events) - 1 or _get(event, "response") is not response:
                 return "REJECTED", None
             seen_terminal = True
+        elif kind in {
+            "response.metadata", "response.reasoning_summary_part.added",
+            "response.reasoning_summary_part.done", "response.reasoning_summary_text.delta",
+            "response.reasoning_summary_text.done", "response.reasoning_text.delta",
+            "response.reasoning_text.done",
+        }:
+            continue
         else:
             # Delta/content/reasoning extensions need their own exact validation.
             return "REJECTED", None
@@ -261,7 +268,10 @@ def reconcile_synthetic_stream(response: Any, events: list[Any], *,
                         or index in text_done and text_done[index] != final_text):
                     return "REJECTED", None
     items = [done[index] for index in range(len(done))]
-    if final_message_request and (len(items) != 1 or items[0].get("type") != "message"):
+    if final_message_request and (
+        not items or items[-1].get("type") != "message"
+        or any(entry.get("type") != "reasoning" for entry in items[:-1])
+    ):
         return "REJECTED", None
     if first_tool_request and items[-1].get("type") != "function_call":
         # A complete message is a valid no-tool decision, still classified below.

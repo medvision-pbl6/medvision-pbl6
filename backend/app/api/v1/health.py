@@ -28,23 +28,23 @@ async def check_ready(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str,
     # Check DB
     try:
         await db.execute(text("SELECT 1"))
-    except Exception as e:
+    except Exception:
         ready = False
-        errors.append(f"DB Error: {e!s}")
+        errors.append("database_unavailable")
         logger.exception("Database readiness check failed")
 
     # Check Redis
     try:
         async with redis.from_url(settings.REDIS_URL) as r:
             await r.ping()
-    except Exception as e:
+    except Exception:
         ready = False
-        errors.append(f"Redis Error: {e!s}")
+        errors.append("cache_unavailable")
         logger.exception("Redis readiness check failed")
 
     if not ready:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"status": "not_ready", "errors": errors}
+            detail={"code": "SERVICE_UNAVAILABLE", "message": "One or more backing services are unavailable"},
         )
     return {"status": "ready"}

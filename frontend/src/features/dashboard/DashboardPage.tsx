@@ -343,6 +343,7 @@ export function DashboardPage() {
                       fontWeight: 900,
                       color: 'primary.dark',
                       letterSpacing: -0.5,
+                      fontVariantNumeric: 'tabular-nums',
                       my: 1.5,
                     }}
                   >

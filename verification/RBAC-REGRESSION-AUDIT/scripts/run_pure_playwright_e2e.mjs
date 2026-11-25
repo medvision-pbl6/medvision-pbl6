@@ -152,7 +152,7 @@ try {
   await page.getByLabel(/^CCCD$/i).fill(testCccd)
   await page.getByLabel(/Địa chỉ/i).fill('123 Nguyễn Lương Bằng, Liên Chiểu, Đà Nẵng')
   await page.getByRole('button', { name: 'Tiếp tục' }).click()
-  await page.getByLabel(/Mã BHYT/i).fill('DN448' + suffix)
+  await page.getByLabel(/Mã BHYT/i).fill('DN4480960' + suffix)
   await page.getByRole('button', { name: 'Tiếp tục' }).click()
   await page.getByLabel(/Lý do đến khám/i).fill('Ho đờm kèm đau ngực phải 4 ngày')
   await selectMuiOption(page, /Mức ưu tiên/i, /^Cấp cứu$/i)

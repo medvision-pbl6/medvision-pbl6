@@ -119,9 +119,9 @@ Tuyệt đối **không** dùng lệnh `docker compose down -v` nếu bạn khô
 
 Nếu bạn gặp lỗi liên quan đến "Docker Linux named pipe" trên Windows, hãy chắc chắn Docker Desktop đã chạy và chuyển sang trạng thái xanh hoàn toàn (Engine running) trước khi gõ lệnh `compose up`.
 
-## 9. Chạy AI thật, giữ Hermes mock
+## 9. Chạy model E2 local, chặn Hermes lâm sàng
 
-Service AI nằm ở repo riêng ../Medvision_AI, commit nguồn 760e49d26dd3df5ff71c20fa26168114024a995a. Thư mục ai_service mới đang là thay đổi chưa commit trong repo AI; cần nhận cả thư mục này từ bản bàn giao, không chỉ clone commit upstream. Không chép checkpoint hoặc dependency ML vào repo Web.
+`../Medvision_AI/ai_service` chạy DenseNet121 V4 E2 trên CPU. Thư mục service và trọng số E2 hiện là thay đổi local chưa commit trong repo AI; clone commit upstream riêng sẽ chưa có chúng. Chỉ dùng DICOM tổng hợp trong môi trường development; không chép checkpoint hoặc dependency ML vào repo Web.
 
 Trong .env riêng (không commit), đặt:
 
@@ -130,7 +130,7 @@ AI_REPOSITORY_PATH=../Medvision_AI
 AI_PROVIDER=http
 HERMES_PROVIDER=mock
 AI_SERVICE_BASE_URL=http://ai-service:8001
-AI_EXPECTED_CHECKPOINT_SHA256=515c268fc1472dfa58d66beb8275c15d11ab793af8b4d8ecc4cc0d76b43e46e9
+AI_EXPECTED_CHECKPOINT_SHA256=cdbf31bec73904c334f39dd1bac3cd850cc1f3f43dc8a278b659109db12a804a
 AI_DEVICE=cpu
 AI_CPU_THREADS=2
 AI_READ_TIMEOUT_SECONDS=120
@@ -138,14 +138,17 @@ AI_JOB_LEASE_SECONDS=180
 AI_MAX_ATTEMPTS=3
 ```
 
-Tạo AI_SERVICE_TOKEN ngẫu nhiên riêng và lưu vào .env. Compose truyền cùng token cho backend, worker và AI service; không đưa token vào browser hoặc tài liệu. Ví dụ tạo bằng Python secrets.token_hex(32), không commit giá trị sinh ra.
+Tạo `AI_SERVICE_TOKEN` ngẫu nhiên riêng (ít nhất 32 ký tự) và lưu trong `.env` mode 0600. Compose truyền cùng token cho backend, worker và AI service; không đưa token vào browser hoặc Git.
 
-```powershell
-docker compose --profile real-ai build ai-service
-docker compose --profile real-ai up -d
-docker compose ps
-docker compose exec -T ai-service python -c "import urllib.request; print(urllib.request.urlopen('http://localhost:8001/ready').read().decode())"
+```sh
+./scripts/ai-service-e2.sh start
+docker compose up -d --no-build --pull never postgres redis backend worker frontend
+./scripts/ai-service-e2.sh status
+docker compose exec -T backend python -m scripts.verify_e2_web_workflow
+node scripts/verify-e2-web-browser.mjs
 ```
+
+Hai lệnh cuối tạo một study DICOM tổng hợp dưới tài khoản demo `DEMO-P001`, chạy AI E2 qua Celery, xác nhận yêu cầu Hermes bị chặn với `HERMES_CLINICAL_PROVIDER_NOT_APPROVED` và **không** tạo assessment mock, rồi bác sĩ đánh giá độc lập, ký/phát hành báo cáo. Chúng còn kiểm cách ly dữ liệu và Grad-CAM trên Chrome headless ở Mac. `HERMES_PROVIDER=mock` chỉ giữ adapter phát triển cho các ca AI mock; nó không mở Hermes cho kết quả E2 thật. Bằng chứng gồm metadata tổng hợp và screenshot dưới `.runtime/e2-web-workflow/` (Git bỏ qua). Lệnh browser cần Node 24 và Google Chrome. Để thử thủ công, mở `http://localhost:5173/login`; API ở port cấu hình `BACKEND_PORT` (trên Mac này là 8080).
 
 Port 8001 chỉ dùng trong mạng Docker, không publish lên host. Canonical prediction: POST /v1/analyze; /v1/predict là alias tương thích cùng handler. /model-info và prediction cần Bearer token. Liveness /health khác với readiness /ready.
 
@@ -153,17 +156,7 @@ AI nhận DICOM DX/CR, một frame, MONOCHROME1/2, ViewPosition PA hoặc AP, t�
 
 Nếu quay lại mock: đặt AI_PROVIDER=mock, HERMES_PROVIDER=mock rồi docker compose up -d backend worker. Nếu để provider trống, hệ thống kế thừa INTEGRATION_MODE. Khi bật lại chế độ thật sau docker compose down, dùng --profile real-ai; không dùng down -v.
 
-### CUDA và kiểm chứng
-
-Không cần cài CUDA toolkit ngẫu nhiên lên Windows. Docker Desktop phải hỗ trợ --gpus all; image PyTorch cung cấp CUDA runtime. Từ thư mục Web:
-
-```powershell
-docker build -f ../Medvision_AI/ai_service/Dockerfile --build-arg TORCH_INDEX_URL=https://download.pytorch.org/whl/cu128 -t medvision-ai-service:cuda ../Medvision_AI
-```
-
-Bản CPU và CUDA dùng cùng torch 2.8.0 / torchvision 0.23.0, OpenCV headless khai báo trong requirements.txt. Chưa bật FP16. Cách chạy benchmark/test tái lập nằm ở ../Medvision_AI/ai_service/README.md và docs/AI-INFERENCE-BENCHMARK.md. Cấu hình Compose mặc định vẫn CPU; không tự đổi inference device sau benchmark.
-
-Browser E2E: node scripts/verify-real-ai-e2e.mjs (Chrome, Docker đang chạy, tài khoản seed development và ảnh tổng hợp /tmp/medvision-synthetic.dcm trong backend). Script tạo study thử mới, tạm dừng AI để kiểm tra viewer rồi khôi phục service; không dùng trên dữ liệu thật. Bằng chứng JSON không chứa password, token hoặc pixel DICOM.
+Image E2 hiện pin PyTorch CPU 2.5.1 và torchvision CPU 0.20.1; không có biến thể CUDA đã được kiểm. Threshold E2 tối ưu trên chính tập validation nghiên cứu và score chưa hiệu chuẩn thành xác suất bệnh. Kiểm thử kỹ thuật local không cấp quyền sử dụng lâm sàng, dữ liệu bệnh nhân thật hoặc mở Hermes provider gate. Script `verify-real-ai-e2e.mjs` và tài liệu benchmark cũ là chứng cứ lịch sử cho baseline, không dùng để xác nhận E2.
 
 ## 10. Hospital workflow development seed
 

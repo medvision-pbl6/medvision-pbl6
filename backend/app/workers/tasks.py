@@ -3,8 +3,10 @@ import asyncio
 import base64
 import struct
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
+from uuid import UUID
 
 import httpx
 from celery import Celery  # type: ignore[import-untyped]
@@ -34,6 +36,8 @@ from app.modules.clinical.models import ClinicalInformation, Symptom
 from app.modules.hermes.models import (
     HermesAssessment,
     HermesCitation,
+    HermesClinicalWorkup,
+    HermesClinicalWorkupTest,
     HermesEvidence,
     HermesRun,
     MissingDataRequest,
@@ -54,6 +58,16 @@ celery_app.conf.update(
 )
 
 
+@dataclass(frozen=True)
+class _InstanceSnapshot:
+    id: UUID
+    frames: int
+    columns: int
+    rows: int
+    storage_key: str
+    serialized: dict[str, Any]
+
+
 async def clinical_payload(db: AsyncSession, study: Study) -> dict[str, Any]:
     clinical = await db.scalar(select(ClinicalInformation).where(ClinicalInformation.study_id == study.id))
     symptoms = await db.scalars(select(Symptom).where(Symptom.study_id == study.id))
@@ -61,7 +75,6 @@ async def clinical_payload(db: AsyncSession, study: Study) -> dict[str, Any]:
     return {"study_id": str(study.id),
             "clinical": {key: getattr(clinical, key, "") for key in ("chief_complaint", "history", "notes")},
             "symptoms": [serialize(row) for row in symptoms], "laboratory": [serialize(row) for row in labs]}
-
 
 
 async def process_ai(db: AsyncSession) -> bool:
@@ -92,27 +105,55 @@ async def process_ai(db: AsyncSession) -> bool:
     job.updated_at = utcnow()
     if study.status != "AI_PROCESSING":
         transition(db, study, "AI_PROCESSING", job.requested_by)
-    await db.commit()  # Observable running state; expired claims are recoverable after a crash.
-    await db.refresh(run)
-    await db.refresh(job, with_for_update=True)
-    await db.refresh(study, with_for_update=True)
+    await db.flush()
+    job_id = job.id
+    study_id = study.id
+    run_id = run.id
+    requested_by = job.requested_by
+    await db.commit()  # Observable running state; release row locks BEFORE disk & HTTP I/O.
+
     artifact_keys: list[str] = []
     try:
+        instances = list(await db.scalars(select(ImagingInstance).where(ImagingInstance.study_id == study_id)
+                                           .order_by(ImagingInstance.id)))
+        if not instances or sum(row.size_bytes for row in instances) > settings.MAX_UPLOAD_BYTES:
+            raise ValueError("Study exceeds integration payload limit")
+        study_snapshot = await db.get(Study, study_id)
+        if study_snapshot is None:
+            raise ValueError("Missing study")
+        payload = await clinical_payload(db, study_snapshot)
+        instance_rows = [
+            _InstanceSnapshot(
+                id=row.id,
+                frames=row.frames,
+                columns=row.columns,
+                rows=row.rows,
+                storage_key=row.storage_key,
+                serialized=serialize(row),
+            )
+            for row in instances
+        ]
+        await db.commit()  # End read transaction so zero DB connections/locks sit idle during HTTP inference.
+
+        payload["images"] = [
+            {**item.serialized, "dicom_base64": base64.b64encode(storage.path(item.storage_key).read_bytes()).decode()}
+            for item in instance_rows
+        ]
+        output = await get_ai_adapter().analyze(payload, str(job_id))
+
+        job = await db.scalar(select(AIJob).where(AIJob.id == job_id).with_for_update())
+        study = await db.scalar(select(Study).where(Study.id == study_id).with_for_update())
+        run_locked = await db.scalar(select(AIRun).where(AIRun.id == run_id).with_for_update())
+        if job is None or study is None or run_locked is None:
+            raise ValueError("Missing AI job state")
+        run = run_locked
+
         async with db.begin_nested():
-            instances = list(await db.scalars(select(ImagingInstance).where(ImagingInstance.study_id == study.id)
-                                               .order_by(ImagingInstance.id)))
-            if not instances or sum(row.size_bytes for row in instances) > settings.MAX_UPLOAD_BYTES:
-                raise ValueError("Study exceeds integration payload limit")
-            payload = await clinical_payload(db, study)
-            payload["images"] = [
-                {**serialize(row), "dicom_base64": base64.b64encode(storage.path(row.storage_key).read_bytes()).decode()}
-                for row in instances]
-            output = await get_ai_adapter().analyze(payload, str(job.id))
             for finding in output.findings:
-                if finding.instance_id is not None and not any(row.id == finding.instance_id for row in instances):
+                if finding.instance_id is not None and not any(item.id == finding.instance_id for item in instance_rows):
                     raise ValueError("Finding references another study")
                 for loc in finding.localizations:
-                    image = next((row for row in instances if row.id == loc.instance_id), None)
+                    image = next((item for item in instance_rows if item.id == loc.instance_id), None)
                     if (image is None or loc.frame >= image.frames or loc.x + loc.width > image.columns
                             or loc.y + loc.height > image.rows or (finding.instance_id and finding.instance_id != loc.instance_id)):
                         raise ValueError("AI localization does not match study image")
@@ -167,24 +208,33 @@ async def process_ai(db: AsyncSession) -> bool:
         for key in artifact_keys:
             storage.delete(key)
         artifact_keys.clear()
-        run.status = "FAILED"
-        run.completed_at = utcnow()
+        await db.rollback()
+        job = await db.scalar(select(AIJob).where(AIJob.id == job_id).with_for_update())
+        study = await db.scalar(select(Study).where(Study.id == study_id).with_for_update())
+        run_err = await db.scalar(select(AIRun).where(AIRun.id == run_id).with_for_update())
+        if job is None or study is None or run_err is None:
+            raise
+        run_err.status = "FAILED"
+        run_err.completed_at = utcnow()
         job.error_code = exc.code if isinstance(exc, AIIntegrationFailure) else "AI_UNAVAILABLE_OR_INVALID_OUTPUT"
         retryable = exc.retryable if isinstance(exc, AIIntegrationFailure) else not isinstance(exc, ValueError)
-        transition(db, study, "INGESTED", job.requested_by, reason="AI attempt failed")
+        if study.status == "AI_PROCESSING":
+            transition(db, study, "INGESTED", requested_by, reason="AI attempt failed")
         if retryable and attempt < settings.AI_MAX_ATTEMPTS:
             job.status = "QUEUED"
-            transition(db, study, "AI_QUEUED", job.requested_by, reason="Bounded retry")
+            if study.status == "INGESTED":
+                transition(db, study, "AI_QUEUED", requested_by, reason="Bounded retry")
         else:
             job.status = "FAILED"
-        record(db, job.requested_by, "ai.failed", "ai_job", job.id, study.id)
+        record(db, requested_by, "ai.failed", "ai_job", job.id, study.id)
     else:
         run.status = "COMPLETED"
         run.completed_at = utcnow()
         job.status = "COMPLETED"
         job.error_code = ""
-        transition(db, study, "AI_COMPLETED", job.requested_by)
-        record(db, job.requested_by, "ai.completed", "ai_result", result.id, study.id)
+        if study.status == "AI_PROCESSING":
+            transition(db, study, "AI_COMPLETED", requested_by)
+        record(db, requested_by, "ai.completed", "ai_result", result.id, study.id)
     try:
         await db.commit()
     except BaseException:
@@ -197,21 +247,67 @@ async def process_ai(db: AsyncSession) -> bool:
 async def artifact_chunks(raw: bytes) -> AsyncIterator[bytes]:
     yield raw
 
+
 async def process_hermes(db: AsyncSession) -> bool:
-    run = await db.scalar(select(HermesRun).where(HermesRun.status == "QUEUED")
-                           .order_by(HermesRun.created_at).with_for_update(skip_locked=True).limit(1))
+    stale_before = utcnow() - timedelta(seconds=settings.AI_JOB_LEASE_SECONDS)
+    run = await db.scalar(
+        select(HermesRun)
+        .where(or_(HermesRun.status == "QUEUED", and_(HermesRun.status == "PROCESSING", HermesRun.updated_at < stale_before)))
+        .order_by(HermesRun.created_at)
+        .with_for_update(skip_locked=True)
+        .limit(1)
+    )
     if run is None:
         return False
     study = await db.scalar(select(Study).where(Study.id == run.study_id).with_for_update())
     if study is None:
         raise ValueError("Missing study")
+    if study.status != "HERMES_PROCESSING":
+        run.status = "SKIPPED"
+        run.completed_at = utcnow()
+        await db.commit()
+        return True
+    ai = await db.get(AIResult, run.ai_result_id) if run.ai_result_id else None
+    if ai is not None and not ai.is_mock:
+        run.status = "FAILED"
+        run.error_code = "HERMES_CLINICAL_PROVIDER_NOT_APPROVED"
+        run.completed_at = utcnow()
+        transition(db, study, "AI_COMPLETED", None, reason="Clinical Hermes provider and evidence binding are not approved")
+        record(db, None, "hermes.failed", "hermes_run", run.id, study.id)
+        await db.commit()
+        return True
+
+    run.status = "PROCESSING"
+    run.updated_at = utcnow()
+    payload = await clinical_payload(db, study)
+    findings: list[AIFinding] = (
+        list(await db.scalars(select(AIFinding).where(AIFinding.result_id == run.ai_result_id)))
+        if run.ai_result_id
+        else []
+    )
+    payload["ai_result"] = {**serialize(ai), "findings": [serialize(f) for f in findings]} if ai else None
+    run_id = run.id
+    study_id = study.id
+    ai_result_id = run.ai_result_id
+    await db.commit()  # Release row locks before external Hermes HTTP assessment.
+
     try:
+        output = await get_hermes_adapter().assess(payload, str(run_id))
+        run_locked = await db.scalar(select(HermesRun).where(HermesRun.id == run_id).with_for_update())
+        study_locked = await db.scalar(select(Study).where(Study.id == study_id).with_for_update())
+        if run_locked is None or study_locked is None:
+            raise ValueError("Missing Hermes run state")
+        if study_locked.status != "HERMES_PROCESSING":
+            run_locked.status = "SKIPPED"
+            run_locked.completed_at = utcnow()
+            await db.commit()
+            return True
+        run = run_locked
+        study = study_locked
+        ai_locked = await db.get(AIResult, ai_result_id) if ai_result_id else None
         async with db.begin_nested():
-            payload = await clinical_payload(db, study)
-            ai = await db.get(AIResult, run.ai_result_id)
-            findings = await db.scalars(select(AIFinding).where(AIFinding.result_id == run.ai_result_id))
-            payload["ai_result"] = {**serialize(ai), "findings": [serialize(f) for f in findings]} if ai else None
-            output = await get_hermes_adapter().assess(payload, str(run.id))
+            if output.workup_tests and (ai_locked is None or ai_locked.is_mock or study.encounter_id is None):
+                raise ValueError("Clinical workup requires a real AI result and encounter-linked study")
             assessment = HermesAssessment(run_id=run.id, study_id=study.id, assessment=output.assessment,
                                           draft_report=output.draft_report, service_version=output.service_version,
                                           is_mock=output.is_mock)
@@ -225,19 +321,41 @@ async def process_hermes(db: AsyncSession) -> bool:
                     db.add(HermesCitation(evidence_id=row.id, title=citation.title, url=str(citation.url)))
             for missing in output.missing_data:
                 db.add(MissingDataRequest(assessment_id=assessment.id, **missing.model_dump()))
+            if output.workup_tests and ai_locked is not None:
+                workup = HermesClinicalWorkup(assessment_id=assessment.id, study_id=study.id,
+                                              ai_result_id=ai_locked.id, encounter_id=study.encounter_id,
+                                              status="PROPOSED")
+                db.add(workup)
+                await db.flush()
+                for suggested in output.workup_tests:
+                    db.add(HermesClinicalWorkupTest(workup_id=workup.id,
+                                                    service_code=suggested.service_code,
+                                                    reason=suggested.reason, status="CANDIDATE"))
             await db.flush()
     except (httpx.HTTPError, ValueError, OSError, SQLAlchemyError):
-        run.status = "FAILED"
-        run.error_code = "HERMES_UNAVAILABLE_OR_INVALID_OUTPUT"
-        transition(db, study, "AI_COMPLETED", None, reason="Hermes failed; retry or independent review available")
-        record(db, None, "hermes.failed", "hermes_run", run.id, study.id)
+        await db.rollback()
+        run_err = await db.scalar(select(HermesRun).where(HermesRun.id == run_id).with_for_update())
+        study_err = await db.scalar(select(Study).where(Study.id == study_id).with_for_update())
+        if run_err is None or study_err is None:
+            raise
+        if study_err.status != "HERMES_PROCESSING":
+            run_err.status = "SKIPPED"
+        else:
+            run_err.status = "FAILED"
+            run_err.error_code = "HERMES_UNAVAILABLE_OR_INVALID_OUTPUT"
+            transition(db, study_err, "AI_COMPLETED", None, reason="Hermes failed; retry or independent review available")
+            record(db, None, "hermes.failed", "hermes_run", run_err.id, study_err.id)
+        run_err.completed_at = utcnow()
+        await db.commit()
+        return True
     else:
         run.status = "COMPLETED"
-        transition(db, study, "NEED_MORE_DATA" if output.missing_data else "READY_FOR_REVIEW", None)
+        transition(db, study, "NEED_MORE_DATA" if output.missing_data or output.workup_tests
+                   else "READY_FOR_REVIEW", None)
         record(db, None, "hermes.completed", "hermes_assessment", assessment.id, study.id)
-    run.completed_at = utcnow()
-    await db.commit()
-    return True
+        run.completed_at = utcnow()
+        await db.commit()
+        return True
 
 
 async def drain() -> None:

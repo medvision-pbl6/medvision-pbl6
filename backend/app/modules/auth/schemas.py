@@ -3,6 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.validation import validate_vn_birth_date, validate_vn_citizen_id
+
 
 class LoginInput(BaseModel):
     email: str = Field(min_length=3, max_length=254)
@@ -54,7 +56,9 @@ class PasswordRecoveryRequestInput(BaseModel):
     @field_validator("citizen_id")
     @classmethod
     def normalize_citizen_id(cls, value: str) -> str:
-        value = value.strip()
-        if not value.isalnum():
-            raise ValueError("Invalid citizen identifier")
-        return value
+        return validate_vn_citizen_id(value, allow_empty=False)
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def valid_birth_date(cls, value: date) -> date:
+        return validate_vn_birth_date(value)

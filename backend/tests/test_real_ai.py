@@ -3,7 +3,7 @@ import base64
 import struct
 import zlib
 from datetime import timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -17,7 +17,9 @@ from app.integrations.ai import client as ai_client
 from app.integrations.contracts import AIProvenance
 from app.modules.ai_results import routes as ai_routes
 from app.modules.ai_results.models import AIJob
+from app.modules.hermes.models import HermesRun
 from app.modules.imaging import routes as imaging_routes
+from app.modules.studies.models import Study
 from app.services.storage import LocalStorage
 from app.workers import tasks
 from tests.conftest import login
@@ -114,13 +116,31 @@ def test_heatmap_provenance_hermes_and_access(client,test_database_url,tmp_path,
             captured.append(payload)
             return await super().assess(payload,key)
     monkeypatch.setattr(tasks,"get_hermes_adapter",Capture)
-    assert client.post(prefix+"/hermes-runs",headers=staff).status_code==202
+    rejected = client.post(prefix+"/hermes-runs",headers=staff)
+    assert rejected.status_code==409
+    assert rejected.json()["error"]["code"]=="HERMES_CLINICAL_PROVIDER_NOT_APPROVED"
+    assert client.get(prefix+"/hermes",headers=staff).json()["assessments"]==[]
+
+    async def queue_legacy_run():
+        engine=create_async_engine(test_database_url,poolclass=NullPool)
+        try:
+            async with async_sessionmaker(engine,expire_on_commit=False)() as db:
+                study=await db.get(Study,UUID(prefix.rsplit("/",1)[1]))
+                study.status="HERMES_PROCESSING"
+                db.add(HermesRun(study_id=study.id,ai_result_id=UUID(result["id"]),
+                                 adapter="mock",status="QUEUED"))
+                await db.commit()
+        finally: await engine.dispose()
+    asyncio.run(queue_legacy_run())
     consume(test_database_url,hermes=True)
-    assert captured[0]["ai_result"]["id"]==result["id"]
-    assert not captured[0]["ai_result"]["is_mock"]
-    assert captured[0]["ai_result"]["provenance"]==result["provenance"]
-    assert captured[0]["clinical"]["chief_complaint"]=="Synthetic"
+    assert captured==[]
+    assert client.get(prefix+"/hermes",headers=staff).json()["runs"][0]["error_code"]=="HERMES_CLINICAL_PROVIDER_NOT_APPROVED"
+    assert client.get(prefix+"/hermes",headers=staff).json()["assessments"]==[]
+    assert client.get(prefix,headers=staff).json()["status"]=="AI_COMPLETED"
     assert client.get(prefix+"/ai",headers=staff).json()["results"][0]==result
+    doctor=login(client,"doctor")
+    assert client.post(prefix+"/review-without-hermes",headers=doctor).status_code==200
+    assert client.get(prefix,headers=doctor).json()["status"]=="READY_FOR_REVIEW"
 
 
 def test_admin_reports_independent_providers(client, monkeypatch):

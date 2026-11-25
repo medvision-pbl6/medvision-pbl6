@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import hashlib
 import os
 import subprocess
 import sys
@@ -15,18 +14,20 @@ from pathlib import Path
 from hermes.app import local_runtime as runtime
 from hermes.app.llm.live_ledger import AttemptLedger
 from hermes.app.llm.siwc_local_oauth import OAuthStop, load_registration
+from hermes.app.e2_demo_input import E2DemoInput
+from backend.app.integrations.canonical_v1 import CANONICAL_CLASSES
 
 
 class LiveSyntheticRuntimeTests(unittest.TestCase):
-    def test_clinical_service_and_worker_gates_keep_original_bytes(self) -> None:
+    def test_clinical_service_and_worker_gates_remain_closed(self) -> None:
         root = Path(__file__).resolve().parents[2]
-        expected = {
-            "hermes/app/api/v2_routes.py": "e29a49f6e182a3e24c0bc21cfaa4c257900aec4d5c42f81376442e950b262d9c",
-            "backend/app/workers/hermes_v2.py": "de447a61a90b369dab3f2e44d218979bc67151d3fe44104f8be2e1ea87e4b840",
-        }
-        for relative, digest in expected.items():
-            with self.subTest(path=relative):
-                self.assertEqual(hashlib.sha256((root / relative).read_bytes()).hexdigest(), digest)
+        service = (root / "backend/app/modules/hermes/routes.py").read_text()
+        worker = (root / "backend/app/workers/tasks.py").read_text()
+        self.assertIn('if not result.is_mock:', service)
+        self.assertIn('"HERMES_CLINICAL_PROVIDER_NOT_APPROVED"', service)
+        self.assertIn('if ai is not None and not ai.is_mock:', worker)
+        self.assertIn('run.error_code = "HERMES_CLINICAL_PROVIDER_NOT_APPROVED"', worker)
+        self.assertNotIn("app.llm.siwc", service + worker)
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -42,8 +43,9 @@ class LiveSyntheticRuntimeTests(unittest.TestCase):
     def tearDownClass(cls) -> None:
         cls._temporary.cleanup()
 
-    def probe(self, scenario: str) -> tuple[int, dict[str, object]]:
-        child_base = self.base / ("probe-" + scenario)
+    def probe(self, scenario: str, *, e2_demo: bool = False,
+              e2_round2: bool = False) -> tuple[int, dict[str, object]]:
+        child_base = self.base / (("probe-e2-r2-" if e2_round2 else "probe-e2-" if e2_demo else "probe-") + scenario)
         child_base.mkdir(mode=0o700)
         ledger_root = child_base / "ledger"
         ledger = AttemptLedger.create(ledger_root, turn_id="SYN-SESSION:SYN-TASK:12345678",
@@ -57,9 +59,27 @@ class LiveSyntheticRuntimeTests(unittest.TestCase):
                        "nonce": ledger.nonce, "turn_id": ledger.turn_id,
                        "epoch": ledger.epoch, "profile": ledger.profile},
         }
+        if e2_demo:
+            payload["e2_demo_input"] = {
+                "kind": "SYNTHETIC_E2_DEMO", "marker": "SYNTHETIC_E2_DEMO_ONLY",
+                "model_version": "v4-e2-beta099-best-epoch-11",
+                "checkpoint_sha256": "cdbf31bec73904c334f39dd1bac3cd850cc1f3f43dc8a278b659109db12a804a",
+                "findings": [
+                    {"class_id": index, "name": name, "score": 0.9 if index == 3 else 0.1,
+                     "threshold": 0.5, "decision": "POSITIVE" if index == 3 else "NEGATIVE"}
+                    for index, name in enumerate(CANONICAL_CLASSES)
+                ],
+            }
+            if e2_round2:
+                first_digest = E2DemoInput.model_validate(payload["e2_demo_input"]).digest()
+                payload["e2_demo_input"].update({
+                    "round_number": 2, "prior_input_sha256": first_digest,
+                    "workup_results": [{"code": "CBC", "result": "INCONCLUSIVE"}],
+                })
+            E2DemoInput.model_validate(payload["e2_demo_input"])
         process = subprocess.run(
             [sys.executable, "-m", "hermes.app.local_runtime", "_live_worker",
-             str(self.pinned), str(self.frozen)], cwd=self.base,
+             str(self.pinned), str(runtime.FROZEN if e2_demo else self.frozen)], cwd=self.base,
             env=runtime._child_environment(child_base, self.pinned),
             input=json.dumps(payload), text=True, capture_output=True,
             timeout=80, check=False,
@@ -75,6 +95,26 @@ class LiveSyntheticRuntimeTests(unittest.TestCase):
         self.assertEqual(result["ledger_revision"], snapshot["revision"])
         self.assertEqual(ledger.counts()["attempted"], result["fake_responses_posts"])
         return process.returncode, result
+
+    def test_e2_demo_uses_frozen_evidence_skill_and_actual_native_handler(self) -> None:
+        code, result = self.probe("success", e2_demo=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(result["code"], "LIVE_SYNTHETIC_WIRING_OFFLINE_PASS")
+        self.assertEqual(result["demo_message"], "hello")
+        self.assertEqual((result["fake_responses_posts"], result["completed_events"],
+                          result["native_skill_view_calls"], result["wire_guard_receipts"]),
+                         (2, 2, 1, 2))
+        code, rejected = self.probe("wrong-tool", e2_demo=True)
+        self.assertEqual(code, 4)
+        self.assertEqual(rejected["native_skill_view_calls"], 0)
+        self.assertEqual(rejected["fake_responses_posts"], 1)
+
+    def test_e2_second_turn_replays_bound_synthetic_workup_through_native_agent(self) -> None:
+        code, result = self.probe("success", e2_demo=True, e2_round2=True)
+        self.assertEqual(code, 0)
+        self.assertEqual((result["fake_responses_posts"], result["completed_events"],
+                          result["native_skill_view_calls"], result["wire_guard_receipts"]),
+                         (2, 2, 1, 2))
 
     def test_full_native_agent_live_profile_with_fake_transport(self) -> None:
         code, result = self.probe("success")

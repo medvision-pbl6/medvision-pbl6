@@ -2,12 +2,17 @@ import secrets
 from datetime import timedelta
 from uuid import uuid4
 
-import redis.asyncio as redis
 from fastapi import APIRouter, Request, Response
 from sqlalchemy import select, update
 
 from app.core.config import settings
 from app.core.errors import DomainError
+from app.core.rate_limit import (
+    check_count,
+    client_ip,
+    enforce_rate_limit,
+    increment_window,
+)
 from app.db.base import utcnow
 from app.modules.audit.service import record
 from app.modules.auth.dependencies import AuthenticatedActor, Db
@@ -62,19 +67,21 @@ async def issue(db: Db, user: User, response: Response, family_id=None) -> Token
 @router.post("/login", response_model=TokenOutput)
 async def login(payload: LoginInput, request: Request, response: Response, db: Db) -> TokenOutput:
     check_origin(request)
-    identity = digest(payload.email + ":" + (request.client.host if request.client else "unknown"))
-    try:
-        async with redis.from_url(settings.REDIS_URL) as cache:
-            attempts = await cache.eval(
-                "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],900) end; return n",
-                1, f"login:{identity}")
-    except redis.RedisError:
-        raise DomainError("UNAVAILABLE", "Sign-in is temporarily unavailable", 503) from None
-    if int(attempts) > 10:
+    host = client_ip(request)
+    identity = digest(payload.email + ":" + host)
+    if await check_count(f"login_fail_ip:{host}") >= 20:
         raise DomainError("RATE_LIMITED", "Too many sign-in attempts; try later", 429)
+    await enforce_rate_limit(
+        f"login:{identity}",
+        10,
+        900,
+        rate_message="Too many sign-in attempts; try later",
+        fail_closed_message="Sign-in is temporarily unavailable",
+    )
     user = await by_identity(db, payload.email)
     valid = await verify_password(payload.password, user.password_hash if user else DUMMY_HASH)
     if not valid or user is None or not user.is_active:
+        await increment_window(f"login_fail_ip:{host}", 900)
         record(db, None, "login.failed", "auth", request=request)
         await db.commit()
         raise DomainError("INVALID_CREDENTIALS", "Invalid email or password", 401)
@@ -88,20 +95,28 @@ async def login(payload: LoginInput, request: Request, response: Response, db: D
 async def request_password_recovery(payload: PasswordRecoveryRequestInput, request: Request, db: Db) -> dict[str, str]:
     """Record a patient recovery request without disclosing account existence."""
     check_origin(request)
-    identity = digest(payload.identity + ":" + (request.client.host if request.client else "unknown"))
-    try:
-        async with redis.from_url(settings.REDIS_URL) as cache:
-            attempts = await cache.eval(
-                "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],900) end; return n",
-                1, f"password-recovery:{identity}")
-    except redis.RedisError:
-        raise DomainError("UNAVAILABLE", "Password recovery is temporarily unavailable", 503) from None
-    if int(attempts) > 5:
-        raise DomainError("RATE_LIMITED", "Too many recovery attempts; try later", 429)
+    host = client_ip(request)
+    identity = digest(payload.identity + ":" + host)
+    await enforce_rate_limit(
+        f"password-recovery-ip:{host}",
+        20,
+        900,
+        rate_message="Too many recovery attempts; try later",
+        fail_closed_message="Password recovery is temporarily unavailable",
+    )
+    await enforce_rate_limit(
+        f"password-recovery:{identity}",
+        5,
+        900,
+        rate_message="Too many recovery attempts; try later",
+        fail_closed_message="Password recovery is temporarily unavailable",
+    )
     user = await by_identity(db, payload.identity)
-    patient = None if user is None else await db.scalar(select(Patient).where(
+    clean_citizen_id = payload.citizen_id.strip()
+    patient = None if (user is None or not clean_citizen_id) else await db.scalar(select(Patient).where(
         Patient.user_id == user.id,
-        Patient.citizen_id == payload.citizen_id,
+        Patient.citizen_id.is_not(None),
+        Patient.citizen_id == clean_citizen_id,
         Patient.date_of_birth == payload.date_of_birth,
         Patient.is_active.is_(True),
     ))
@@ -124,6 +139,7 @@ async def request_password_recovery(payload: PasswordRecoveryRequestInput, reque
 @router.post("/refresh", response_model=TokenOutput)
 async def refresh(request: Request, response: Response, db: Db) -> TokenOutput:
     check_origin(request)
+    await enforce_rate_limit(f"refresh_ip:{client_ip(request)}", 120, 60)
     token = request.cookies.get(COOKIE, "")
     session = await db.scalar(select(AuthSession).where(AuthSession.refresh_digest == digest(token)).with_for_update())
     if session is None:
@@ -165,10 +181,20 @@ async def me(actor: AuthenticatedActor, db: Db) -> UserOutput:
 async def change_password(payload: ChangePasswordInput, request: Request,
                           actor: AuthenticatedActor, db: Db) -> None:
     check_origin(request)
-    if not await verify_password(payload.current_password, actor.user.password_hash):
+    user = await db.scalar(select(User).where(User.id == actor.id).with_for_update())
+    if user is None or not user.is_active:
+        raise DomainError("UNAUTHENTICATED", "Session expired or invalid", 401)
+    if not await verify_password(payload.current_password, user.password_hash):
         raise DomainError("INVALID_PASSWORD", "Current password is incorrect", 422)
-    actor.user.password_hash = await hash_password(payload.new_password)
-    actor.user.must_change_password = False
-    actor.user.token_version += 1
+    user.password_hash = await hash_password(payload.new_password)
+    user.must_change_password = False
+    user.token_version += 1
+    revoke_other_sessions = update(AuthSession).where(
+        AuthSession.user_id == user.id,
+        AuthSession.revoked_at.is_(None),
+    )
+    if actor.session_id is not None:
+        revoke_other_sessions = revoke_other_sessions.where(AuthSession.id != actor.session_id)
+    await db.execute(revoke_other_sessions.values(revoked_at=utcnow()))
     record(db, actor.id, "password.change", "user", actor.id, request=request)
     await db.commit()

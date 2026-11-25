@@ -63,12 +63,12 @@ export function ViewerOverlays({ id, viewport, element, ready }: {
   }
   return <>
     <HeatmapOverlay data={ai.data} viewport={viewport} element={element} ready={ready} visible={showAI} />
-    <Stack direction="row" spacing={2} sx={{ position: 'absolute', top: 8, left: 8, right: 8, zIndex: 2, bgcolor: 'rgba(255,255,255,.9)', p: 1 }}>
+    <Stack direction="row" useFlexGap sx={{ position: 'absolute', top: 12, left: 12, right: 12, zIndex: 2, flexWrap: 'wrap', alignItems: 'center', gap: 1.5, bgcolor: 'rgba(255, 255, 255, 0.94)', backdropFilter: 'blur(10px)', borderRadius: 2.5, border: '1px solid rgba(15, 52, 84, 0.14)', boxShadow: '0 4px 16px rgba(15, 37, 55, 0.12)', px: 2, py: 1 }}>
       <FormControlLabel control={<Checkbox checked={showAI} onChange={e => setShowAI(e.target.checked)} />} label={t('viewer.aiOverlay')} />
       <FormControlLabel control={<Checkbox checked={showDoctor} onChange={e => setShowDoctor(e.target.checked)} />} label={t('viewer.doctorNotes')} />
-      {canAnnotate && <TextField size="small" label={t('viewer.noteThenClick')} value={note} onChange={e => setNote(e.target.value)} />}
+      {canAnnotate && <TextField size="small" sx={{ minWidth: { xs: '100%', sm: 240 } }} label={t('viewer.noteThenClick')} value={note} onChange={e => setNote(e.target.value)} />}
     </Stack>
-    {(ai.error || review.error || save.error) && <Alert severity="error" sx={{ position: 'absolute', bottom: 0, zIndex: 3 }}>{(ai.error || review.error || save.error)?.message}</Alert>}
+    {(ai.error || review.error || save.error) && <Alert severity="error" sx={{ position: 'absolute', bottom: 12, left: 12, right: 12, zIndex: 3 }}>{(ai.error || review.error || save.error)?.message}</Alert>}
     <svg onClick={annotate} aria-label={t('viewer.overlays')} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: canAnnotate && note.trim() ? 'auto' : 'none', cursor: 'crosshair' }}>
       {drawings.map(row => { const [x,y] = row.points.split(' ')[0].split(',').map(Number); return <g key={row.key}>
         <polygon points={row.points} fill="none" stroke={row.doctor ? '#ffbf00' : '#00ffff'} strokeWidth="2" />

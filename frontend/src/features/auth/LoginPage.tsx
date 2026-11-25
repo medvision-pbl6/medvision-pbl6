@@ -18,8 +18,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import { requestPasswordRecovery, signIn, takeSessionNotice } from '../../services/api/client'
 import { useTranslation } from 'react-i18next'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
-import { AmbientOrbs, FloatingBadge } from '../../components/common/LivingMotion'
+import { AmbientOrbs, FloatingBadge, PulseDot } from '../../components/common/LivingMotion'
 import { IconHospital, IconShield, IconBrain, IconStethoscope, IconArrowRight } from '../../components/common/MedicalIcons'
+import { SeoHead } from '../../components/common/SeoHead'
 
 export const roleHome = (roles: string[]) =>
   roles.includes('ADMIN')
@@ -43,7 +44,8 @@ export const roleHome = (roles: string[]) =>
                     : '/patient/today'
 
 export function LoginPage() {
-  const { t } = useTranslation('auth')
+  const { t, i18n } = useTranslation('auth')
+  const isEn = i18n.language.startsWith('en')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [recoveryOpen, setRecoveryOpen] = useState(false)
@@ -72,14 +74,25 @@ export function LoginPage() {
       sx={{
         minHeight: '100vh',
         display: 'grid',
-        gridTemplateColumns: { xs: '1fr', lg: 'minmax(520px, 45%) 1fr' },
+        gridTemplateColumns: { xs: '1fr', lg: 'minmax(520px, 46%) 1fr' },
         bgcolor: 'background.default',
         position: 'relative',
         overflow: 'hidden',
       }}
     >
+      <SeoHead
+        title={isEn ? 'Sign In — MedVision Digital Hospital' : 'Đăng nhập — Bệnh viện Số MedVision'}
+        description="Cổng xác thực dành cho bệnh nhân, bác sĩ, nhân viên y tế và quản trị viên hệ thống bệnh viện số MedVision."
+        noindex
+      />
+      <a href="#main-content" className="mv-skip-link">
+        {isEn ? 'Skip to sign-in form' : 'Chuyển đến biểu mẫu đăng nhập'}
+      </a>
+
       {/* Left Column: Login Form & Navigation */}
       <Box
+        component="main"
+        id="main-content"
         sx={{
           display: 'flex',
           flexDirection: 'column',
@@ -93,40 +106,39 @@ export function LoginPage() {
         <Paper
           elevation={0}
           sx={{
-            p: { xs: 3, sm: 4.5, md: 5.5 },
+            p: { xs: 3, sm: 4.5, md: 5 },
             width: '100%',
             maxWidth: 520,
             borderRadius: 4,
             border: '1px solid',
             borderColor: 'divider',
-            boxShadow: '0 20px 48px -12px rgba(18, 59, 93, 0.08)',
-            background: 'rgba(255, 255, 255, 0.95)',
-            backdropFilter: 'blur(16px)',
+            boxShadow: '0 16px 44px -12px rgba(15, 52, 84, 0.10)',
+            bgcolor: 'background.paper',
           }}
         >
           {/* Header row */}
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-            <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10 }}>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3.5 }}>
+            <Link to="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 12 }}>
               <Box
                 sx={{
-                  width: 36,
-                  height: 36,
+                  width: 40,
+                  height: 40,
                   borderRadius: 2.5,
-                  background: 'linear-gradient(135deg, #2478CF 0%, #15B8C8 100%)',
+                  bgcolor: 'primary.main',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   color: 'white',
-                  boxShadow: '0 6px 14px rgba(36, 120, 207, 0.3)',
+                  boxShadow: '0 4px 12px rgba(27, 110, 194, 0.25)',
                 }}
               >
-                <IconHospital sx={{ fontSize: 20 }} />
+                <IconHospital sx={{ fontSize: 22 }} />
               </Box>
               <Box>
-                <Typography variant="h6" sx={{ fontWeight: 900, color: 'primary.dark', letterSpacing: 1.2, lineHeight: 1 }}>
+                <Typography variant="h6" component="span" sx={{ display: 'block', fontWeight: 800, color: 'primary.dark', letterSpacing: '0.04em', lineHeight: 1.1 }}>
                   MEDVISION
                 </Typography>
-                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.68rem', letterSpacing: 0.5 }}>
+                <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600, fontSize: '0.72rem', letterSpacing: '0.04em' }}>
                   DIGITAL HOSPITAL
                 </Typography>
               </Box>
@@ -134,10 +146,14 @@ export function LoginPage() {
             <LanguageSwitcher />
           </Box>
 
-          <Typography variant="h3" sx={{ fontWeight: 800, mb: 1, color: 'primary.dark', fontSize: { xs: '1.75rem', sm: '2.1rem' } }}>
+          <Typography
+            variant="h3"
+            component="h1"
+            sx={{ fontWeight: 800, mb: 1, color: 'primary.dark', fontSize: { xs: '1.75rem', sm: '2rem' } }}
+          >
             {t('welcomeBack')}
           </Typography>
-          <Typography color="text.secondary" sx={{ mb: 3.5, fontSize: { xs: '0.95rem', sm: '1.05rem' }, lineHeight: 1.5 }}>
+          <Typography color="text.secondary" sx={{ mb: 3.5, fontSize: '1rem', lineHeight: 1.55 }}>
             {t('signInSubtitle')}
           </Typography>
 
@@ -150,35 +166,40 @@ export function LoginPage() {
           >
             <Stack spacing={2.5}>
               {sessionNotice && (
-                <Alert severity="warning" sx={{ borderRadius: 2 }}>
+                <Alert severity="warning" role="status" aria-live="polite">
                   {sessionNotice}
                 </Alert>
               )}
 
               <TextField
+                name="identity"
                 label={t('identity')}
                 placeholder="Email, SĐT (09xx) hoặc tên đăng nhập"
                 type="text"
                 autoComplete="username"
+                spellCheck={false}
                 required
                 fullWidth
+                error={login.isError}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
 
               <TextField
+                name="password"
                 label={t('password')}
                 type="password"
-                placeholder="••••••••••••"
+                placeholder="Nhập mật khẩu bảo mật…"
                 autoComplete="current-password"
                 required
                 fullWidth
+                error={login.isError}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
 
               {login.isError && (
-                <Alert severity="error" sx={{ borderRadius: 2 }}>
+                <Alert severity="error" role="alert" aria-live="polite">
                   {login.error.message}
                 </Alert>
               )}
@@ -189,127 +210,117 @@ export function LoginPage() {
                 type="submit"
                 disabled={login.isPending}
                 sx={{
-                  py: 1.5,
-                  fontSize: '1rem',
                   fontWeight: 700,
-                  boxShadow: '0 8px 24px rgba(36, 120, 207, 0.28)',
                 }}
               >
                 {login.isPending ? t('signingIn') : t('signIn')}
               </Button>
 
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', pt: 0.5 }}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
                 <Button
                   type="button"
                   color="primary"
-                  sx={{ px: 0.5, minHeight: 32, fontSize: '0.88rem', fontWeight: 600 }}
+                  variant="text"
+                  sx={{ px: 1.25, fontWeight: 600 }}
                   onClick={() => {
                     recovery.reset()
                     setRecoveryOpen(true)
                   }}
                 >
-                  Quên mật khẩu?
+                  {isEn ? 'Forgot password?' : 'Quên mật khẩu?'}
                 </Button>
 
                 <Button
                   component={Link}
                   to="/"
                   color="inherit"
-                  sx={{ px: 0.5, minHeight: 32, fontSize: '0.88rem', color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
+                  variant="text"
+                  sx={{ px: 1.25, color: 'text.secondary', '&:hover': { color: 'primary.main' } }}
                   endIcon={<IconArrowRight sx={{ fontSize: 16 }} />}
                 >
-                  Về trang chủ
+                  {isEn ? 'Back to homepage' : 'Về trang chủ'}
                 </Button>
               </Box>
             </Stack>
           </form>
 
-          {/* Quick hospital role tags for reference */}
-          <Box sx={{ mt: 4, pt: 3, borderTop: '1px dashed', borderColor: 'divider' }}>
-            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 1.2, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-              Cổng truy cập phân quyền
+          {/* Role badges */}
+          <Box sx={{ mt: 3.5, pt: 3, borderTop: '1px solid', borderColor: 'divider' }}>
+            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700, display: 'block', mb: 1.2 }}>
+              {isEn ? 'Authorized clinical & patient workspaces' : 'Không gian làm việc phân quyền theo vai trò'}
             </Typography>
-            <Stack direction="row" spacing={0.8} sx={{ flexWrap: 'wrap', gap: 0.8 }}>
-              <Chip size="small" icon={<IconStethoscope sx={{ fontSize: '15px !important' }} />} label="Bác sĩ điều trị" variant="outlined" sx={{ borderRadius: 1.5 }} />
-              <Chip size="small" icon={<IconHospital sx={{ fontSize: '15px !important' }} />} label="Tiếp nhận bệnh nhân" variant="outlined" sx={{ borderRadius: 1.5 }} />
-              <Chip size="small" icon={<IconBrain sx={{ fontSize: '15px !important' }} />} label="Chẩn đoán & Lab" variant="outlined" sx={{ borderRadius: 1.5 }} />
-              <Chip size="small" icon={<IconShield sx={{ fontSize: '15px !important' }} />} label="Quản trị số" variant="outlined" sx={{ borderRadius: 1.5 }} />
+            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+              <Chip size="small" icon={<IconStethoscope sx={{ fontSize: '15px !important' }} />} label={isEn ? 'Physician' : 'Bác sĩ điều trị'} variant="outlined" />
+              <Chip size="small" icon={<IconHospital sx={{ fontSize: '15px !important' }} />} label={isEn ? 'Reception' : 'Tiếp đón bệnh nhân'} variant="outlined" />
+              <Chip size="small" icon={<IconBrain sx={{ fontSize: '15px !important' }} />} label={isEn ? 'Imaging & Lab' : 'Chẩn đoán & Xét nghiệm'} variant="outlined" />
+              <Chip size="small" icon={<IconShield sx={{ fontSize: '15px !important' }} />} label={isEn ? 'Patient Portal' : 'Cổng bệnh nhân'} variant="outlined" />
             </Stack>
           </Box>
         </Paper>
       </Box>
 
-      {/* Right Column: Premium Living Visual Showcase */}
+      {/* Right Column: Calm Hospital Visual Showcase */}
       <Box
+        role="img"
         aria-label="Không gian bệnh viện thông minh MedVision"
         sx={{
           display: { xs: 'none', lg: 'block' },
           position: 'relative',
           overflow: 'hidden',
-          backgroundImage: 'linear-gradient(135deg, rgba(18, 59, 93, 0.45) 0%, rgba(36, 120, 207, 0.3) 100%), url(/hospital-hero.png)',
+          backgroundImage: 'linear-gradient(155deg, rgba(15, 52, 84, 0.52) 0%, rgba(27, 110, 194, 0.28) 100%), url(/hospital-hero.png)',
           backgroundSize: 'cover',
           backgroundPosition: 'center',
         }}
       >
         <AmbientOrbs />
 
-        {/* Ambient floating cards showcasing hospital systems */}
-        <Box sx={{ position: 'absolute', top: 56, right: 56, zIndex: 3 }}>
+        <Box sx={{ position: 'absolute', top: 48, right: 48, zIndex: 3 }}>
           <FloatingBadge
-            icon={<IconShield sx={{ fontSize: 20, color: '#56CFAE' }} />}
+            icon={<IconShield sx={{ fontSize: 20 }} />}
             title="Chuẩn mực Bảo mật Y tế"
-            subtitle="Phân quyền RBAC & Mã hóa hồ sơ"
-            delay="0.5s"
+            subtitle="Phân quyền RBAC & Nhật ký kiểm toán"
+            delay="0.4s"
           />
         </Box>
 
-        <Box sx={{ position: 'absolute', top: 160, right: 120, zIndex: 3 }}>
+        <Box sx={{ position: 'absolute', top: 148, right: 96, zIndex: 3 }}>
           <FloatingBadge
-            icon={<IconBrain sx={{ fontSize: 20, color: '#15B8C8' }} />}
+            icon={<IconBrain sx={{ fontSize: 20 }} />}
             title="Hỗ trợ Chẩn đoán AI"
-            subtitle="DenseNet121 & Heatmap lâm sàng"
-            delay="1.2s"
+            subtitle="DenseNet121 & Grad-CAM lâm sàng"
+            delay="1.1s"
           />
         </Box>
 
-        {/* Bottom narrative glassmorphic card */}
+        {/* Bottom narrative card */}
         <Box
           sx={{
             position: 'absolute',
-            left: 56,
-            bottom: 56,
-            right: 56,
+            left: 48,
+            bottom: 48,
+            right: 48,
             maxWidth: 580,
             p: 3.5,
             borderRadius: 4,
             color: 'white',
-            bgcolor: 'rgba(18, 59, 93, 0.85)',
-            backdropFilter: 'blur(20px)',
-            border: '1px solid rgba(255, 255, 255, 0.15)',
-            boxShadow: '0 24px 60px rgba(0, 0, 0, 0.3)',
+            bgcolor: 'rgba(15, 52, 84, 0.90)',
+            backdropFilter: 'blur(16px)',
+            border: '1px solid rgba(255, 255, 255, 0.16)',
+            boxShadow: '0 24px 56px rgba(0, 0, 0, 0.28)',
             zIndex: 3,
           }}
         >
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
-            <Box
-              sx={{
-                width: 10,
-                height: 10,
-                borderRadius: '50%',
-                bgcolor: '#56CFAE',
-                boxShadow: '0 0 12px #56CFAE',
-                animation: 'mv-pulse-glow 2s ease-in-out infinite',
-              }}
-            />
-            <Typography variant="overline" sx={{ letterSpacing: 1.5, color: '#56CFAE', fontWeight: 800 }}>
-              MEDVISION LIVING HEALTHCARE PLATFORM
+          <Stack direction="row" spacing={1.2} sx={{ alignItems: 'center', mb: 1.2 }}>
+            <PulseDot color="#34D399" size={9} />
+            <Typography variant="body2" sx={{ color: '#E0F2FE', fontWeight: 600 }}>
+              Bệnh viện Số MedVision
             </Typography>
-          </Box>
-          <Typography variant="h4" sx={{ fontWeight: 800, mb: 1, lineHeight: 1.3, color: '#FFFFFF' }}>
+          </Stack>
+          <Typography variant="h4" component="h2" sx={{ color: '#FFFFFF', fontWeight: 800, mb: 1, lineHeight: 1.3 }}>
             Chăm sóc toàn diện, chẩn đoán chính xác và liền mạch
           </Typography>
-          <Typography sx={{ fontSize: '0.95rem', lineHeight: 1.6, color: 'rgba(255, 255, 255, 0.92)' }}>
-            Nền tảng số hóa quy trình bệnh viện thông minh, kết nối bác sĩ, bệnh nhân, điều dưỡng và các khoa cận lâm sàng trên một hệ thống bảo mật cao cấp.
+          <Typography sx={{ color: '#E2E8F0', fontSize: '0.95rem', lineHeight: 1.6 }}>
+            Nền tảng số hóa quy trình bệnh viện thông minh, kết nối bác sĩ, người bệnh, điều dưỡng và các khoa cận lâm sàng trên một hệ thống bảo mật đồng nhất.
           </Typography>
         </Box>
       </Box>
@@ -320,44 +331,43 @@ export function LoginPage() {
         onClose={() => setRecoveryOpen(false)}
         fullWidth
         maxWidth="sm"
-        slotProps={{
-          paper: {
-            sx: {
-              borderRadius: 3.5,
-              p: 1,
-            },
-          },
-        }}
       >
-        <DialogTitle sx={{ fontWeight: 800, color: 'primary.dark', pb: 1 }}>
+        <DialogTitle>
           Yêu cầu cấp lại mật khẩu
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2.5} sx={{ pt: 1 }}>
             <Typography color="text.secondary" sx={{ fontSize: '0.95rem' }}>
-              Nhập email, số điện thoại hoặc tên đăng nhập, số CCCD và ngày sinh. Yêu cầu hợp lệ được gửi đến quầy tiếp nhận; nhân viên sẽ đối chiếu giấy tờ và cấp mật khẩu tạm.
+              Nhập email, số điện thoại hoặc tên đăng nhập, số CCCD (hỗ trợ dán trực tiếp) và ngày sinh. Yêu cầu hợp lệ được chuyển đến quầy tiếp đón để nhân viên đối chiếu giấy tờ và cấp mật khẩu tạm.
             </Typography>
 
             <TextField
+              name="recovery_identity"
               label="Email, SĐT hoặc tên đăng nhập"
-              placeholder="VD: 0901234567, email@domain.com, username"
+              placeholder="Ví dụ: 0901234567, BN0001 hoặc email@example.com…"
               value={recoveryIdentity}
               onChange={(event) => setRecoveryIdentity(event.target.value)}
               autoComplete="username"
+              spellCheck={false}
               required
               fullWidth
             />
 
             <TextField
+              name="recovery_citizen_id"
               label="Số CCCD"
+              placeholder="Nhập hoặc dán 12 chữ số CCCD…"
               value={recoveryCitizenId}
               onChange={(event) => setRecoveryCitizenId(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
               slotProps={{ htmlInput: { inputMode: 'numeric' } }}
               required
               fullWidth
             />
 
             <TextField
+              name="recovery_birth_date"
               label="Ngày sinh"
               type="date"
               value={recoveryBirthDate}
@@ -368,29 +378,28 @@ export function LoginPage() {
             />
 
             {recovery.isSuccess && (
-              <Alert severity="success" sx={{ borderRadius: 2 }}>
-                Nếu thông tin khớp với tài khoản đang hoạt động, yêu cầu đã được ghi nhận. Vui lòng đến quầy tiếp nhận cùng CCCD để nhận mật khẩu tạm.
+              <Alert severity="success" role="status" aria-live="polite">
+                Nếu thông tin khớp với tài khoản đang hoạt động, yêu cầu đã được ghi nhận. Vui lòng đến quầy tiếp nhận cùng CCCD bản gốc để nhận mật khẩu tạm.
               </Alert>
             )}
 
             {recovery.isError && (
-              <Alert severity="error" sx={{ borderRadius: 2 }}>
+              <Alert severity="error" role="alert" aria-live="polite">
                 {recovery.error.message}
               </Alert>
             )}
           </Stack>
         </DialogContent>
-        <DialogActions sx={{ p: 2.5, pt: 1 }}>
-          <Button onClick={() => setRecoveryOpen(false)} sx={{ fontWeight: 600 }}>
+        <DialogActions>
+          <Button onClick={() => setRecoveryOpen(false)}>
             Đóng
           </Button>
           <Button
             variant="contained"
             disabled={recovery.isPending || recovery.isSuccess || !recoveryIdentity || !recoveryCitizenId || !recoveryBirthDate}
             onClick={() => recovery.mutate()}
-            sx={{ fontWeight: 700 }}
           >
-            Gửi yêu cầu
+            {recovery.isPending ? 'Đang gửi…' : 'Gửi yêu cầu'}
           </Button>
         </DialogActions>
       </Dialog>
