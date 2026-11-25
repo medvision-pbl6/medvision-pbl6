@@ -47,3 +47,8 @@
 - [Post-audit hardening progress — 2026-10-20](POST-AUDIT-HARDENING-2026-10.md)
 - [Web development roadmap — 2026-10](WEB-DEVELOPMENT-ROADMAP-2026-10.md)
 - [Frontend UI/UX, A11y & SEO standardization report — 2026-11-24](FRONTEND-UI-UX-STANDARDIZATION-2026-11.md)
+- [Online appointment architecture design](ONLINE-APPOINTMENT-DESIGN.md)
+- [Agent skills 2-zone architecture (`skillfe` & `skilltester`) — 2026-11-25](AGENT-SKILLS-ARCHITECTURE-2026-11.md)
+- [System testing & healthcare security audit — 2026-11-25](SYSTEM-TESTING-SECURITY-AUDIT-2026-11.md)
+- [Post-audit TDD remediation, Hermes PR #8 sync & QA verification — 2026-11-25](POST-AUDIT-TDD-REMEDIATION-2026-11.md)
+- [Deep verification Round 2: adversarial RBAC/IDOR, concurrency torture & multi-role live E2E — 2026-11-25](DEEP-VERIFICATION-ROUND2-2026-11.md)
