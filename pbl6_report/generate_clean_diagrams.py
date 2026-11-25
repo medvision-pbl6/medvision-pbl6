@@ -231,16 +231,16 @@ def build_all():
     # 6. RBAC & 10 Roles Diagram (exact updated ROLE_GRANTS counts from modules/auth/seed.py)
     s_rbac = []
     roles = [
-        ("ADMIN", "24 quyền", "Quản trị User, Catalog, Audit Log, Backup Quyền"),
-        ("DOCTOR", "16 quyền", "Khám, Chỉ định, Đơn thuốc, Review AI, Sign/Release"),
-        ("RECEPTIONIST", "6 quyền", "Tiếp đón 7 bước, Tra cứu BN, Điều phối Hàng đợi"),
+        ("ADMIN", "3 quyền", "Quản trị User/RBAC, Danh mục BV, AI Jobs &amp; Audit Log (Cô lập lâm sàng)"),
+        ("DOCTOR", "16 quyền", "Khám, Tiền sử bệnh, Chỉ định, Đơn thuốc, Review AI, Sign/Release"),
+        ("RECEPTIONIST", "6 quyền", "Tiếp đón hành chính 7 bước, Tra cứu BN che CCCD, Hàng đợi"),
         ("STAFF (Guidance)", "3 quyền", "Hướng dẫn sảnh chỉ đọc (Sơ đồ phòng, Tra cứu BN, Xem STT)"),
         ("LAB_STAFF", "6 quyền", "Hàng đợi XN, Nhập KQ 2 bước, Đính kèm PDF/ảnh"),
         ("IMAGING_STAFF", "13 quyền", "Hàng đợi CĐHA, Study/Clinical, Upload DICOM, Kích hoạt AI"),
-        ("CASHIER", "5 quyền", "Lập hóa đơn, Thu tiền mặt / VietQR"),
-        ("PHARMACIST", "3 quyền", "Hàng đợi đơn thuốc, Xuất kho dược"),
+        ("CASHIER", "4 quyền", "Lập hóa đơn, Gọi số quầy BILLING, Thu tiền mặt / VietQR"),
+        ("PHARMACIST", "3 quyền", "Hàng đợi đơn thuốc, Xuất kho dược (Chỉ xem phần đơn thuốc)"),
         ("INPATIENT_STAFF", "6 quyền", "Nhận nội trú, Cấp/Đổi giường, Xuất viện"),
-        ("PATIENT", "4 quyền", "Portal cá nhân + Anti-IDOR 404 (read-own)"),
+        ("PATIENT", "4 quyền", "Portal cá nhân + Anti-IDOR 404 (read-own, ẩn nháp)"),
     ]
     s_rbac.append(box(420, 20, 360, 75, "FastAPI RBAC Guard &amp; Identity Engine", ["JWT Bearer (HS256, leeway 5s) + Brute-force 10 req/15p", "require_permission(...) trên 35 quyền độc nhất"], "#eff6ff", "#1d4ed8"))
     for i, (rname, pcount, desc) in enumerate(roles):

@@ -1,0 +1,1251 @@
+﻿diff --git a/backend/app/modules/auth/seed.py b/backend/app/modules/auth/seed.py
+index c08b5d0..c23d4bc 100644
+--- a/backend/app/modules/auth/seed.py
++++ b/backend/app/modules/auth/seed.py
+@@ -2,7 +2,7 @@
+ import asyncio
+ from datetime import date
+ 
+-from sqlalchemy import select
++from sqlalchemy import delete, select
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from app.core.config import settings
+@@ -38,19 +38,14 @@ ROLE_GRANTS = {
+         "queues.read", "queues.write", "studies.read", "studies.write",
+         "clinical.read", "clinical.write", "images.read", "images.write", "jobs.write",
+     },
+-    "CASHIER": {"encounters.read", "billing.read", "billing.write", "queues.read", "queues.write"},
++    "CASHIER": {"encounters.read", "billing.read", "billing.write", "queues.write"},
+     "PHARMACIST": {"encounters.read", "pharmacy.read", "pharmacy.write"},
+     "INPATIENT_STAFF": {
+         "patients.read", "encounters.read", "queues.read", "queues.write",
+         "admissions.read", "admissions.write",
+     },
+     "ADMIN": {
+-        "admin.manage", "audit.read", "hospital.admin", "patients.read",
+-        "patients.write", "encounters.read", "encounters.write", "queues.read",
+-        "queues.write", "consultations.write", "orders.read", "orders.write",
+-        "results.read", "results.write", "billing.read", "billing.write",
+-        "pharmacy.read", "pharmacy.write", "admissions.read", "admissions.write",
+-        "studies.read", "studies.write", "images.read", "images.write",
++        "admin.manage", "audit.read", "hospital.admin",
+     },
+ }
+ 
+@@ -71,6 +66,13 @@ async def seed(db: AsyncSession, password: str) -> None:
+             role = Role(name=name)
+             db.add(role)
+             await db.flush()
++        allowed_perm_ids = {permissions[code].id for code in codes}
++        await db.execute(
++            delete(RolePermission).where(
++                RolePermission.role_id == role.id,
++                RolePermission.permission_id.not_in(allowed_perm_ids),
++            )
++        )
+         for code in codes:
+             existing = await db.scalar(select(RolePermission).where(
+                 RolePermission.role_id == role.id, RolePermission.permission_id == permissions[code].id))
+diff --git a/backend/app/modules/hospital/care_routes.py b/backend/app/modules/hospital/care_routes.py
+index af8c7dc..6b0bf7d 100644
+--- a/backend/app/modules/hospital/care_routes.py
++++ b/backend/app/modules/hospital/care_routes.py
+@@ -55,7 +55,6 @@ router = APIRouter(tags=["hospital-care"])
+ Doctor = Annotated[Actor, Depends(require("consultations.write"))]
+ OrderWriter = Annotated[Actor, Depends(require("orders.write"))]
+ ResultWriter = Annotated[Actor, Depends(require("results.write"))]
+-ResultReader = Annotated[Actor, Depends(require("results.read"))]
+ Cashier = Annotated[Actor, Depends(require("billing.write"))]
+ Pharmacist = Annotated[Actor, Depends(require("pharmacy.write"))]
+ AdmissionWriter = Annotated[Actor, Depends(require("admissions.write"))]
+@@ -67,6 +66,33 @@ async def encounter_orders(db: Db, encounter_id: UUID) -> list[DiagnosticOrderIt
+         .where(DiagnosticOrder.encounter_id == encounter_id)))
+ 
+ 
++async def close_consultation_tickets(
++    db: Db,
++    encounter_id: UUID,
++    actor_id: UUID,
++    request: Request | None = None,
++) -> None:
++    open_tickets = list(
++        await db.scalars(
++            select(QueueTicket)
++            .where(
++                QueueTicket.encounter_id == encounter_id,
++                QueueTicket.queue_kind.in_(["CONSULTATION", "RECONSULTATION"]),
++                QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"]),
++            )
++            .with_for_update()
++        )
++    )
++    for ticket in open_tickets:
++        if ticket.status == "WAITING":
++            transition_ticket(db, ticket, "CALLED", actor_id, request)
++            transition_ticket(db, ticket, "IN_SERVICE", actor_id, request)
++        elif ticket.status == "CALLED":
++            transition_ticket(db, ticket, "IN_SERVICE", actor_id, request)
++        transition_ticket(db, ticket, "COMPLETED", actor_id, request)
++        ticket.service_ended_at = utcnow()
++
++
+ async def ensure_diagnostic_item_access(db: Db, item: DiagnosticOrderItem, actor: Actor) -> ServiceCatalog:
+     """Check service category and the operator's active destination-room assignment."""
+     service = await get_row(db, ServiceCatalog, item.service_id)
+@@ -145,7 +171,7 @@ async def run_decision_support(encounter_id: UUID, request: Request, db: Db, act
+ 
+ 
+ @router.get("/encounters/{encounter_id}/decision-support")
+-async def decision_support_history(encounter_id: UUID, db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
++async def decision_support_history(encounter_id: UUID, db: Db, actor: Doctor) -> list[dict[str, Any]]:
+     await accessible_encounter(db, encounter_id, actor)
+     runs = list((await db.scalars(select(ClinicalDecisionRun).where(
+         ClinicalDecisionRun.encounter_id == encounter_id).order_by(ClinicalDecisionRun.created_at.desc()))).all())
+@@ -185,6 +211,7 @@ async def create_order(encounter_id: UUID, payload: OrderInput, request: Request
+         db.add(item); await db.flush()
+         await room_ticket(db, encounter, room, actor.id, kind=service.category, order_item_id=item.id)
+         items.append(item)
++    await close_consultation_tickets(db, encounter.id, actor.id, request=request)
+     transition_encounter(db, encounter, "ORDERS_PENDING", actor.id, request=request)
+     transition_encounter(db, encounter, "WAITING_DIAGNOSTIC", actor.id, request=request)
+     order.status = "WAITING"
+@@ -212,7 +239,7 @@ async def diagnostic_queue(db: Db, actor: Annotated[Actor, Depends(require("orde
+         .join(ServiceCatalog, ServiceCatalog.id == DiagnosticOrderItem.service_id)
+         .outerjoin(Study, Study.diagnostic_order_item_id == DiagnosticOrderItem.id)
+         .outerjoin(DiagnosticResult, DiagnosticResult.order_item_id == DiagnosticOrderItem.id)
+-        .where(DiagnosticOrderItem.status.in_(["WAITING", "IN_PROGRESS", "COMPLETED"])))
++        .where(DiagnosticOrderItem.status.in_(["WAITING", "IN_PROGRESS", "COMPLETED", "VERIFIED"])))
+     if category:
+         statement = statement.where(ServiceCatalog.category == category.upper())
+     elif allowed_categories is not None:
+@@ -272,8 +299,12 @@ async def complete_result(item_id: UUID, payload: ResultInput, request: Request,
+ 
+ 
+ @router.get("/diagnostic-items/{item_id}/attachments")
+-async def diagnostic_attachments(item_id: UUID, db: Db, actor: ResultReader) -> list[dict[str, Any]]:
+-    await get_row(db, DiagnosticOrderItem, item_id)
++async def diagnostic_attachments(item_id: UUID, db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
++    item = await get_row(db, DiagnosticOrderItem, item_id)
++    if "results.read" not in actor.permissions:
++        if "results.write" not in actor.permissions:
++            raise DomainError("FORBIDDEN", "Missing permission: results.read", 403)
++        await ensure_diagnostic_item_access(db, item, actor)
+     rows = await db.scalars(select(ClinicalDocument).where(
+         ClinicalDocument.diagnostic_order_item_id == item_id).order_by(ClinicalDocument.created_at))
+     return [serialize(row) for row in rows]
+@@ -311,10 +342,15 @@ async def upload_diagnostic_attachment(item_id: UUID, request: Request, db: Db,
+ 
+ 
+ @router.get("/diagnostic-attachments/{document_id}/file")
+-async def download_diagnostic_attachment(document_id: UUID, db: Db, actor: ResultReader) -> FileResponse:
++async def download_diagnostic_attachment(document_id: UUID, db: Db, actor: CurrentActor) -> FileResponse:
+     row = await get_row(db, ClinicalDocument, document_id)
+     if row.diagnostic_order_item_id is None:
+         raise DomainError("NOT_FOUND", "Attachment not found", 404)
++    if "results.read" not in actor.permissions:
++        if "results.write" not in actor.permissions:
++            raise DomainError("FORBIDDEN", "Missing permission: results.read", 403)
++        item = await get_row(db, DiagnosticOrderItem, row.diagnostic_order_item_id)
++        await ensure_diagnostic_item_access(db, item, actor)
+     return FileResponse(storage.path(row.storage_key), media_type=row.mime_type,
+                         filename=row.title, headers={"X-Content-Type-Options": "nosniff"})
+ 
+@@ -379,6 +415,7 @@ async def treatment_plan(encounter_id: UUID, payload: TreatmentInput, request: R
+     instruction = CareInstruction(encounter_id=encounter.id, approved_by=actor.id,
+                                   **payload.model_dump(exclude={"prescriptions"}))
+     db.add(instruction)
++    await close_consultation_tickets(db, encounter.id, actor.id, request=request)
+     transition_encounter(db, encounter, "TREATMENT_PLANNED", actor.id, request=request)
+     transition_encounter(db, encounter, "WAITING_PAYMENT", actor.id, request=request)
+     services = (await db.execute(select(ServiceCatalog.name_vi, ServiceCatalog.price)
+@@ -579,6 +616,7 @@ async def request_admission(encounter_id: UUID, payload: AdmissionInput, request
+     row = Admission(encounter_id=encounter.id, department_id=payload.department_id,
+                     requested_by=actor.id, reason=payload.reason)
+     db.add(row); await db.flush()
++    await close_consultation_tickets(db, encounter.id, actor.id, request=request)
+     transition_encounter(db, encounter, "ADMISSION_REQUESTED", actor.id, request=request)
+     transition_encounter(db, encounter, "BED_ASSIGNMENT", actor.id, request=request)
+     record(db, actor.id, "admission.request", "admission", row.id, request=request)
+diff --git a/backend/app/modules/hospital/routes.py b/backend/app/modules/hospital/routes.py
+index 82eadee..293ecb6 100644
+--- a/backend/app/modules/hospital/routes.py
++++ b/backend/app/modules/hospital/routes.py
+@@ -87,6 +87,22 @@ def mask_identifier(value: str) -> str:
+     return mask_citizen_id(value)
+ 
+ 
++def ensure_room_service_permission(actor: Actor, room: Room) -> None:
++    required_perm = {
++        "CONSULTATION": "consultations.write",
++        "LAB": "results.write",
++        "IMAGING": "results.write",
++        "BILLING": "billing.write",
++        "PHARMACY": "pharmacy.write",
++        "WARD": "admissions.write",
++    }.get(room.room_type)
++    if required_perm is None or required_perm not in actor.permissions:
++        raise DomainError("SERVICE_ROLE_REQUIRED", "Your role cannot operate this room queue", 403)
++    required_role = {"LAB": "LAB_STAFF", "IMAGING": "IMAGING_STAFF"}.get(room.room_type)
++    if required_role and required_role not in actor.roles:
++        raise DomainError("SERVICE_ROLE_REQUIRED", "Your role cannot operate this diagnostic room queue", 403)
++
++
+ def ensure_ticket_service_permission(actor: Actor, ticket: QueueTicket) -> None:
+     required = {
+         "CONSULTATION": "consultations.write",
+@@ -97,8 +113,17 @@ def ensure_ticket_service_permission(actor: Actor, ticket: QueueTicket) -> None:
+         "BILLING": "billing.write",
+         "PHARMACY": "pharmacy.write",
+     }.get(ticket.queue_kind)
+-    if required and required not in actor.permissions:
++    if required is None or required not in actor.permissions:
+         raise DomainError("SERVICE_ROLE_REQUIRED", "Your role cannot serve this queue", 403)
++    required_role = {"LAB": "LAB_STAFF", "IMAGING": "IMAGING_STAFF"}.get(ticket.queue_kind)
++    if required_role and required_role not in actor.roles:
++        raise DomainError("SERVICE_ROLE_REQUIRED", "Your role cannot serve this diagnostic queue", 403)
++
++
++def ensure_queue_coordination_permission(actor: Actor, ticket: QueueTicket) -> None:
++    if "encounters.write" in actor.permissions:
++        return
++    ensure_ticket_service_permission(actor, ticket)
+ 
+ 
+ def username_base(full_name: str) -> str:
+@@ -464,8 +489,18 @@ async def list_encounters(db: Db, actor: EncounterReader, q: str = Query("", max
+     total = int(await db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
+     rows = (await db.execute(statement.order_by(Encounter.created_at.desc())
+                              .offset((page - 1) * page_size).limit(page_size))).all()
+-    return {"items": [{**serialize(row), "patient_name": name} for row, name in rows],
+-            "total": total, "page": page, "page_size": page_size}
++    is_clinical = bool({"consultations.write", "clinical.read", "results.read", "orders.read", "admissions.read"} & actor.permissions)
++    items = []
++    for row, name in rows:
++        item = {**serialize(row), "patient_name": name}
++        if not is_clinical:
++            for clinical_field in ("physical_examination", "vital_signs", "organ_system", "initial_notes"):
++                item.pop(clinical_field, None)
++            if "encounters.write" not in actor.permissions:
++                item.pop("initial_symptoms", None)
++                item.pop("symptom_duration", None)
++        items.append(item)
++    return {"items": items, "total": total, "page": page, "page_size": page_size}
+ 
+ 
+ @router.post("/encounters", status_code=201)
+@@ -499,6 +534,8 @@ async def complete_intake(encounter_id: UUID, payload: IntakeInput, request: Req
+     room = await get_row(db, Room, payload.room_id)
+     if room.department_id != department.id or not room.is_active or not department.is_active:
+         raise DomainError("INVALID_DESTINATION", "Room is not active in the selected department", 422)
++    if room.room_type != "CONSULTATION":
++        raise DomainError("INVALID_DESTINATION_ROOM_TYPE", "Initial outpatient intake must route to a consultation room", 422)
+     encounter.department_id = department.id; encounter.room_id = room.id; encounter.priority = payload.priority
+     transition_encounter(db, encounter, "INTAKE", actor.id, request=request)
+     transition_encounter(db, encounter, "ROUTED", actor.id, request=request)
+@@ -536,12 +573,53 @@ async def encounter_detail(encounter_id: UUID, db: Db, actor: CurrentActor) -> d
+         .outerjoin(Report, Report.study_id == Study.id)
+         .outerjoin(ReportVersion, (ReportVersion.report_id == Report.id) & (ReportVersion.number == Report.latest_version))
+         .where(Study.encounter_id == encounter.id))).all()
++    is_clinical = bool({"consultations.write", "clinical.read", "results.read", "orders.read", "admissions.read"} & actor.permissions)
++    is_patient_owner = patient.user_id == actor.id
++
+     studies = []
+-    for study, report, report_version in studies_rows:
+-        studies.append({
+-            **serialize(study),
+-            "report_version": serialize(report_version) if report_version else None
+-        })
++    if is_clinical or is_patient_owner:
++        for study, _report, report_version in studies_rows:
++            visible_version = (
++                report_version
++                if (is_clinical or (report_version is not None and report_version.released_at is not None))
++                else None
++            )
++            version_payload = None
++            if visible_version is not None:
++                v_status = (
++                    "RELEASED"
++                    if visible_version.released_at is not None
++                    else ("SIGNED" if visible_version.signed_at is not None else "DRAFT")
++                )
++                version_payload = {**serialize(visible_version), "status": v_status}
++            studies.append({
++                **serialize(study),
++                "report_version": version_payload,
++            })
++
++    if not is_clinical and not is_patient_owner:
++        patient_data = serialize(patient)
++        patient_data.pop("citizen_id", None)
++        patient_data.pop("insurance_number", None)
++        patient_data["citizen_id_masked"] = mask_identifier(patient.citizen_id)
++        patient_data["insurance_number_masked"] = mask_identifier(patient.insurance_number)
++        return {
++            **serialize(encounter),
++            "patient": patient_data,
++            "tickets": [serialize(row) for row in tickets],
++            "diagnostic_items": [{**serialize(item), "service": serialize(service), "result": None}
++                                 for item, _value, service in order_rows],
++            "studies": [],
++            "diagnoses": [],
++            "prescription": serialize(prescription) if (prescription and "pharmacy.read" in actor.permissions) else None,
++            "prescription_items": prescription_items if "pharmacy.read" in actor.permissions else [],
++            "care_instruction": None,
++            "invoice": serialize(invoice) if (invoice and "billing.read" in actor.permissions) else None,
++            "medical_history": [],
++            "current_medications": [],
++            "previous_encounters": [],
++            "events": [{**serialize(event), "actor_name": actor_name or "Hệ thống"} for event, actor_name in event_rows],
++        }
+ 
+     histories = await db.scalars(select(MedicalHistory).where(
+         MedicalHistory.patient_id == patient.id, MedicalHistory.is_active).order_by(MedicalHistory.created_at.desc()))
+@@ -570,12 +648,14 @@ async def encounter_detail(encounter_id: UUID, db: Db, actor: CurrentActor) -> d
+               "prescription": serialize(prescription) if prescription else None,
+               "prescription_items": prescription_items,
+               "care_instruction": serialize(instruction) if instruction else None,
+-              "invoice": serialize(invoice) if invoice else None,
+-              "medical_history": [serialize(row) for row in histories],
+-              "current_medications": [serialize(row) for row in medications],
+-              "previous_encounters": previous}
+-
+-    if "encounters.read" in actor.permissions:
++              "invoice": serialize(invoice)
++              if (invoice and (is_patient_owner or "billing.read" in actor.permissions or "consultations.write" in actor.permissions))
++              else None,
++              "medical_history": [serialize(row) for row in histories] if is_clinical else [],
++              "current_medications": [serialize(row) for row in medications] if is_clinical else [],
++              "previous_encounters": previous if is_clinical else []}
++
++    if is_clinical:
+         result["events"] = [{**serialize(event), "actor_name": actor_name or "Hệ thống"}
+                             for event, actor_name in event_rows]
+     return result
+@@ -612,7 +692,8 @@ async def room_queue(room_id: UUID, db: Db, actor: QueueReader) -> list[dict[str
+ 
+ @router.post("/queue/rooms/{room_id}/call-next")
+ async def call_next(room_id: UUID, request: Request, db: Db, actor: QueueWriter) -> dict[str, Any]:
+-    await get_row(db, Room, room_id, lock=True)
++    room = await get_row(db, Room, room_id, lock=True)
++    ensure_room_service_permission(actor, room)
+     priority = case((QueueTicket.priority == "EMERGENCY", 0), (QueueTicket.priority == "URGENT", 1), else_=2)
+     ticket = await db.scalar(select(QueueTicket).where(QueueTicket.room_id == room_id, QueueTicket.status == "WAITING")
+                              .order_by(priority, QueueTicket.sequence_number).with_for_update(skip_locked=True).limit(1))
+@@ -658,6 +739,7 @@ async def start_service(ticket_id: UUID, request: Request, db: Db, actor: QueueW
+ @router.post("/queue/tickets/{ticket_id}/complete")
+ async def complete_service(ticket_id: UUID, request: Request, db: Db, actor: QueueWriter) -> dict[str, Any]:
+     ticket = await get_row(db, QueueTicket, ticket_id, lock=True)
++    ensure_ticket_service_permission(actor, ticket)
+     await ensure_room_access(db, actor, ticket.room_id)
+     transition_ticket(db, ticket, "COMPLETED", actor.id, request)
+     ticket.service_ended_at = utcnow()
+@@ -704,6 +786,7 @@ async def public_queue_display(room_id: UUID, db: Db) -> dict[str, Any]:
+ @router.post("/queue/tickets/{ticket_id}/skip")
+ async def skip_ticket(ticket_id: UUID, request: Request, db: Db, actor: QueueWriter) -> dict[str, Any]:
+     ticket = await get_row(db, QueueTicket, ticket_id, lock=True)
++    ensure_queue_coordination_permission(actor, ticket)
+     await ensure_room_access(db, actor, ticket.room_id)
+     transition_ticket(db, ticket, "SKIPPED", actor.id, request)
+     await db.commit()
+@@ -714,11 +797,29 @@ async def skip_ticket(ticket_id: UUID, request: Request, db: Db, actor: QueueWri
+ async def transfer_ticket(ticket_id: UUID, payload: QueueTransferInput, request: Request,
+                           db: Db, actor: QueueWriter) -> dict[str, Any]:
+     ticket = await get_row(db, QueueTicket, ticket_id, lock=True)
++    ensure_queue_coordination_permission(actor, ticket)
+     await ensure_room_access(db, actor, ticket.room_id)
+     destination = await get_row(db, Room, payload.destination_room_id)
+     if not destination.is_active or destination.id == ticket.room_id:
+         raise DomainError("INVALID_DESTINATION", "Choose another active room", 422)
++    expected_room_type = {
++        "CONSULTATION": "CONSULTATION",
++        "RECONSULTATION": "CONSULTATION",
++        "LAB": "LAB",
++        "IMAGING": "IMAGING",
++        "BILLING": "BILLING",
++        "PHARMACY": "PHARMACY",
++    }.get(ticket.queue_kind)
++    if expected_room_type and destination.room_type != expected_room_type:
++        raise DomainError("INVALID_DESTINATION_ROOM_TYPE", "Destination room type does not match ticket service kind", 422)
+     encounter = await get_row(db, Encounter, ticket.encounter_id, lock=True)
++    if ticket.queue_kind in {"CONSULTATION", "RECONSULTATION"}:
++        encounter.room_id = destination.id
++        encounter.department_id = destination.department_id
++    if ticket.diagnostic_order_item_id:
++        diag_item = await db.get(DiagnosticOrderItem, ticket.diagnostic_order_item_id)
++        if diag_item is not None:
++            diag_item.destination_room_id = destination.id
+     ticket.transfer_reason = payload.reason
+     transition_ticket(db, ticket, "TRANSFERRED", actor.id, request)
+     replacement = await room_ticket(db, encounter, destination, actor.id,
+diff --git a/backend/app/modules/patients/routes.py b/backend/app/modules/patients/routes.py
+index bdfcf7c..e08d1c0 100644
+--- a/backend/app/modules/patients/routes.py
++++ b/backend/app/modules/patients/routes.py
+@@ -23,6 +23,9 @@ router = APIRouter(prefix="/patients", tags=["patients"])
+ Reader = Annotated[Actor, Depends(require("patients.read"))]
+ Writer = Annotated[Actor, Depends(require("patients.write"))]
+ 
++CLINICAL_PATIENT_PERMS = {"consultations.write", "clinical.read", "orders.read", "admissions.read"}
++ClinicalWriter = Annotated[Actor, Depends(require("consultations.write"))]
++
+ 
+ def mask_citizen_id(value: str) -> str:
+     value = value.strip()
+@@ -35,7 +38,9 @@ def mask_citizen_id(value: str) -> str:
+ def patient_list_projection(patient: Patient) -> dict[str, Any]:
+     data = serialize(patient)
+     data.pop("citizen_id", None)
++    data.pop("insurance_number", None)
+     data["citizen_id_masked"] = mask_citizen_id(patient.citizen_id)
++    data["insurance_number_masked"] = mask_citizen_id(patient.insurance_number)
+     return data
+ 
+ 
+@@ -83,7 +88,11 @@ async def create_patient(payload: PatientInput, request: Request, db: Db, actor:
+ 
+ @router.get("/{patient_id}")
+ async def patient_detail(patient_id: UUID, db: Db, actor: Reader) -> dict[str, Any]:
++    if not (CLINICAL_PATIENT_PERMS & actor.permissions) and "patients.write" not in actor.permissions:
++        raise DomainError("FORBIDDEN", "Guidance staff must use the masked reception summary endpoint", 403)
+     patient = await get_row(db, Patient, patient_id)
++    if not (CLINICAL_PATIENT_PERMS & actor.permissions):
++        return {**patient_list_projection(patient), "medical_history": [], "medications": []}
+     result = serialize(patient)
+     result["medical_history"] = [serialize(r) for r in await db.scalars(select(MedicalHistory).where(
+         MedicalHistory.patient_id == patient_id, MedicalHistory.is_active))]
+@@ -118,7 +127,7 @@ async def update_patient(patient_id: UUID, payload: PatientUpdate, request: Requ
+ 
+ 
+ @router.post("/{patient_id}/history", status_code=201)
+-async def add_history(patient_id: UUID, payload: HistoryInput, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
++async def add_history(patient_id: UUID, payload: HistoryInput, request: Request, db: Db, actor: ClinicalWriter) -> dict[str, Any]:
+     await get_row(db, Patient, patient_id)
+     row = MedicalHistory(patient_id=patient_id, description=payload.description)
+     db.add(row)
+@@ -129,7 +138,7 @@ async def add_history(patient_id: UUID, payload: HistoryInput, request: Request,
+ 
+ 
+ @router.post("/{patient_id}/medications", status_code=201)
+-async def add_medication(patient_id: UUID, payload: MedicationInput, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
++async def add_medication(patient_id: UUID, payload: MedicationInput, request: Request, db: Db, actor: ClinicalWriter) -> dict[str, Any]:
+     await get_row(db, Patient, patient_id)
+     row = Medication(patient_id=patient_id, **payload.model_dump())
+     db.add(row)
+diff --git a/backend/tests/test_admin.py b/backend/tests/test_admin.py
+index 5a4dcab..623067e 100644
+--- a/backend/tests/test_admin.py
++++ b/backend/tests/test_admin.py
+@@ -44,21 +44,28 @@ def test_admin_lifecycle_revokes_sessions_and_audit_is_restricted(client: TestCl
+     assert audit["total"] >= 2
+     assert password not in str(audit)
+ 
+-    patient = client.post("/api/v1/patients", headers=staff, json={
++    receptionist = login(client, "receptionist")
++    imaging_staff = login(client, "imaging_staff")
++    assert client.post("/api/v1/patients", headers=admin, json={
++        "full_name": "Admin clinical write blocked", "date_of_birth": "1990-01-01", "sex": "UNKNOWN",
++    }).status_code == 403
++    assert client.get("/api/v1/patients", headers=admin).status_code == 403
++
++    patient = client.post("/api/v1/patients", headers=receptionist, json={
+         "full_name": "Synthetic linked patient", "date_of_birth": "1990-01-01", "sex": "UNKNOWN",
+     }).json()
+-    linked = client.post(f"/api/v1/patients/{patient['id']}/portal-account", headers=staff, json={"email": email})
++    linked = client.post(f"/api/v1/patients/{patient['id']}/portal-account", headers=receptionist, json={"email": email})
+     assert linked.status_code == 200 and linked.json()["user_id"] == user["id"]
+-    assert client.post(f"/api/v1/patients/{patient['id']}/portal-account", headers=staff,
++    assert client.post(f"/api/v1/patients/{patient['id']}/portal-account", headers=receptionist,
+                        json={"email": email}).status_code == 409
+     assert client.patch("/api/v1/admin/users/" + user["id"], headers=admin, json={
+-        "display_name": "Synthetic multi-role account", "is_active": True, "roles": ["PATIENT", "STAFF"],
++        "display_name": "Synthetic multi-role account", "is_active": True, "roles": ["PATIENT", "IMAGING_STAFF"],
+     }).status_code == 200
+     auth = client.post("/api/v1/auth/login", json={"email": email, "password": password}).json()
+     combined = {"Authorization": "Bearer " + auth["access_token"]}
+-    other_patient = next(p for p in client.get("/api/v1/patients", headers=staff).json()["items"]
++    other_patient = next(p for p in client.get("/api/v1/patients", headers=imaging_staff).json()["items"]
+                          if p["code"] == "DEMO-P001")
+-    other_study = client.post("/api/v1/studies", headers=staff, json={
++    other_study = client.post("/api/v1/studies", headers=imaging_staff, json={
+         "patient_id": other_patient["id"], "description": "Synthetic ownership test",
+     }).json()
+     assert client.get(f"/api/v1/studies/{other_study['id']}", headers=combined).status_code == 200
+diff --git a/backend/tests/test_patient_study.py b/backend/tests/test_patient_study.py
+index d2e0075..01c79aa 100644
+--- a/backend/tests/test_patient_study.py
++++ b/backend/tests/test_patient_study.py
+@@ -30,14 +30,26 @@ def test_imaging_staff_patient_study_clinical_and_patient_isolation(client: Test
+ 
+ def test_staff_guidance_role_is_read_only(client: TestClient) -> None:
+     staff = login(client, "staff")
++    receptionist = login(client, "receptionist")
++    doctor = login(client, "doctor")
+     assert client.get("/api/v1/hospital/departments", headers=staff).status_code == 200
+     patients = client.get("/api/v1/patients?q=DEMO", headers=staff)
+     assert patients.status_code == 200
+     patient1 = next(p for p in patients.json()["items"] if p["code"] == "DEMO-P001")
++    assert "citizen_id" not in patient1 and "insurance_number" not in patient1
++    assert "citizen_id_masked" in patient1 and "insurance_number_masked" in patient1
++
+     summary = client.get(f"/api/v1/reception/patients/{patient1['id']}/summary", headers=staff)
+     assert summary.status_code == 200
+     assert "citizen_id_masked" in summary.json()
+ 
++    # Guidance STAFF cannot fetch raw clinical patient detail, while DOCTOR can record medical history
++    assert client.get(f"/api/v1/patients/{patient1['id']}", headers=staff).status_code == 403
++    assert client.post(f"/api/v1/patients/{patient1['id']}/history", headers=receptionist,
++                       json={"description": "Receptionist blocked from clinical history"}).status_code == 403
++    assert client.post(f"/api/v1/patients/{patient1['id']}/history", headers=doctor,
++                       json={"description": "Doctor recorded clinical history"}).status_code == 201
++
+     # Write & clinical/DICOM operations are strictly blocked for guidance STAFF
+     assert client.post("/api/v1/patients", headers=staff, json={
+         "full_name": "Blocked Staff Write", "date_of_birth": "1990-01-01", "sex": "UNKNOWN",
+diff --git a/docs/ROLE-PERMISSIONS-V2.md b/docs/ROLE-PERMISSIONS-V2.md
+index 7dd2d0e..79874f5 100644
+--- a/docs/ROLE-PERMISSIONS-V2.md
++++ b/docs/ROLE-PERMISSIONS-V2.md
+@@ -9,11 +9,11 @@ Permissions enforce actions; routes and navigation reflect the logical role but
+ | DOCTOR | encounters, consultations, diagnostic orders/results read, room queues, imaging review and reports |
+ | LAB_STAFF | diagnostic order queue, result verification, queues |
+ | IMAGING_STAFF | imaging order queue, DICOM/Study read/write, pre-scan clinical notes, AI job request, queues |
+-| CASHIER | billing read/write and encounter read |
+-| PHARMACIST | pharmacy read/write and encounter read |
++| CASHIER | billing read/write, encounter read (redacted non-clinical), and billing-room queue service (`queues.write`) |
++| PHARMACIST | pharmacy read/write and encounter read (prescription-scoped) |
+ | INPATIENT_STAFF | admission read/write, patient and encounter read |
+-| ADMIN | hospital catalogs, assignments, audit, user/RBAC administration and operational read/write |
+-| STAFF | read-only patient guidance and lobby support (`patients.read`, `encounters.read`, `queues.read`) |
++| ADMIN | hospital catalogs, staff assignments, public content, AI job monitoring, audit, and user/RBAC administration (`admin.manage`, `hospital.admin`, `audit.read` — strictly isolated from clinical/financial writes) |
++| STAFF | read-only patient guidance and lobby support (`patients.read`, `encounters.read`, `queues.read` — masked PII/non-clinical) |
+ 
+ Patient-owned endpoints resolve the authenticated user's Patient record and return 404 for another patient's encounter. Raw AI/Hermes internals, doctor notes and audit logs are not exposed through patient workflow endpoints.
+ 
+diff --git a/frontend/src/components/layout/Workspace.tsx b/frontend/src/components/layout/Workspace.tsx
+index 53838b6..d9b7d2f 100644
+--- a/frontend/src/components/layout/Workspace.tsx
++++ b/frontend/src/components/layout/Workspace.tsx
+@@ -71,9 +71,6 @@ const navigation: Record<string, [string, string][]> = {
+     ['nav.dashboard', '/admin/dashboard'],
+     ['hospital.admin', '/admin/hospital'],
+     ['nav.publicContent', '/admin/public-content'],
+-    ['hospital.reception', '/reception/dashboard'],
+-    ['hospital.patientLookup', '/reception/patients'],
+-    ['hospital.queue', '/reception/queue'],
+     ['nav.users', '/admin/users'],
+     ['nav.roles', '/admin/roles'],
+     ['nav.permissions', '/admin/permissions'],
+@@ -83,15 +80,15 @@ const navigation: Record<string, [string, string][]> = {
+ }
+ 
+ const pathRoles: Record<string, string[]> = {
+-  reception: ['RECEPTIONIST', 'STAFF', 'ADMIN'],
+-  doctor: ['DOCTOR', 'ADMIN'],
+-  lab: ['LAB_STAFF', 'ADMIN'],
+-  imaging: ['IMAGING_STAFF', 'ADMIN'],
+-  cashier: ['CASHIER', 'ADMIN'],
+-  pharmacy: ['PHARMACIST', 'ADMIN'],
+-  inpatient: ['INPATIENT_STAFF', 'ADMIN'],
+-  patient: ['PATIENT', 'ADMIN'],
+-  staff: ['STAFF', 'IMAGING_STAFF', 'ADMIN'],
++  reception: ['RECEPTIONIST', 'STAFF'],
++  doctor: ['DOCTOR'],
++  lab: ['LAB_STAFF'],
++  imaging: ['IMAGING_STAFF'],
++  cashier: ['CASHIER'],
++  pharmacy: ['PHARMACIST'],
++  inpatient: ['INPATIENT_STAFF'],
++  patient: ['PATIENT'],
++  staff: ['STAFF', 'IMAGING_STAFF', 'DOCTOR', 'RECEPTIONIST'],
+   admin: ['ADMIN'],
+ }
+ 
+@@ -167,10 +164,15 @@ export function Workspace() {
+   const baseAllowed = !pathRoles[section] || pathRoles[section].some((role) => me.data.roles.includes(role))
+   const receptionWriteBlocked =
+     location.pathname === '/reception/dashboard' && !me.data.permissions.includes('encounters.write')
++  const isStaffPatientRoute = location.pathname.startsWith('/staff/patients')
+   const staffClinicalBlocked =
+     section === 'staff' &&
+     location.pathname !== '/staff/dashboard' &&
+-    !me.data.permissions.includes('studies.read')
++    !(isStaffPatientRoute
++      ? me.data.permissions.includes('studies.read') ||
++        me.data.permissions.includes('patients.write') ||
++        me.data.permissions.includes('consultations.write')
++      : me.data.permissions.includes('studies.read'))
+   const allowed = baseAllowed && !receptionWriteBlocked && !staffClinicalBlocked
+ 
+   // Render sidebar menu groups
+diff --git a/frontend/src/features/hospital/DiagnosticOrderBuilder.tsx b/frontend/src/features/hospital/DiagnosticOrderBuilder.tsx
+index 1a398ed..cae618b 100644
+--- a/frontend/src/features/hospital/DiagnosticOrderBuilder.tsx
++++ b/frontend/src/features/hospital/DiagnosticOrderBuilder.tsx
+@@ -5,7 +5,7 @@ type Draft = { priority: string; notes: string; destination_room_id?: string }
+ export function DiagnosticOrderBuilder({ services, departments, selected, drafts, disabled, onToggle, onDraft, onSubmit }: { services: Service[]; departments: Department[]; selected: string[]; drafts: Record<string, Draft>; disabled: boolean; onToggle: (id: string, checked: boolean) => void; onDraft: (id: string, draft: Draft) => void; onSubmit: () => void }) {
+   const rooms = (departments || []).flatMap(department => department.rooms || [])
+   return <Card><CardContent><Typography variant="h6">Chỉ định cận lâm sàng</Typography><Typography color="text.secondary">Bác sĩ chịu trách nhiệm chọn dịch vụ, mức ưu tiên, phòng thực hiện và câu hỏi lâm sàng.</Typography><Stack spacing={2} sx={{ mt: 2 }}>
+-    {services.map(service => { const checked = selected.includes(service.id); const draft = drafts[service.id] || { priority: 'ROUTINE', notes: '', destination_room_id: service.default_room_id }; return <Card key={service.id} variant="outlined"><CardContent><FormControlLabel control={<Checkbox checked={checked} onChange={event => onToggle(service.id, event.target.checked)} />} label={`${service.code} · ${service.name_vi} · ${service.category}`} />{checked && <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mt: 1 }}><TextField select label="Ưu tiên" value={draft.priority} onChange={event => onDraft(service.id, { ...draft, priority: event.target.value })} sx={{ minWidth: 150 }}><MenuItem value="ROUTINE">Thông thường</MenuItem><MenuItem value="URGENT">Khẩn</MenuItem><MenuItem value="EMERGENCY">Cấp cứu</MenuItem></TextField><TextField select label="Phòng thực hiện" value={draft.destination_room_id || ''} onChange={event => onDraft(service.id, { ...draft, destination_room_id: event.target.value })} sx={{ minWidth: 220 }}>{rooms.filter(room => ['LAB', 'IMAGING'].includes(room.room_type)).map(room => <MenuItem key={room.id} value={room.id}>{room.code} · {room.name}</MenuItem>)}</TextField><TextField label="Câu hỏi lâm sàng / ghi chú" value={draft.notes} onChange={event => onDraft(service.id, { ...draft, notes: event.target.value })} fullWidth /></Stack>}</CardContent></Card> })}
++    {services.map(service => { const checked = selected.includes(service.id); const draft = drafts[service.id] || { priority: 'ROUTINE', notes: '', destination_room_id: service.default_room_id }; const compatibleRooms = rooms.filter(room => room.room_type === service.category && (!service.default_department_id || room.department_id === service.default_department_id)); return <Card key={service.id} variant="outlined"><CardContent><FormControlLabel control={<Checkbox checked={checked} onChange={event => onToggle(service.id, event.target.checked)} />} label={`${service.code} · ${service.name_vi} · ${service.category}`} />{checked && <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mt: 1 }}><TextField select label="Ưu tiên" value={draft.priority} onChange={event => onDraft(service.id, { ...draft, priority: event.target.value })} sx={{ minWidth: 150 }}><MenuItem value="ROUTINE">Thông thường</MenuItem><MenuItem value="URGENT">Khẩn</MenuItem><MenuItem value="EMERGENCY">Cấp cứu</MenuItem></TextField><TextField select label="Phòng thực hiện" value={draft.destination_room_id || ''} onChange={event => onDraft(service.id, { ...draft, destination_room_id: event.target.value })} sx={{ minWidth: 220 }}>{(compatibleRooms.length ? compatibleRooms : rooms.filter(room => room.room_type === service.category)).map(room => <MenuItem key={room.id} value={room.id}>{room.code} · {room.name}</MenuItem>)}</TextField><TextField label="Câu hỏi lâm sàng / ghi chú" value={draft.notes} onChange={event => onDraft(service.id, { ...draft, notes: event.target.value })} fullWidth /></Stack>}</CardContent></Card> })}
+     <Button variant="contained" disabled={disabled || !selected.length} onClick={onSubmit}>Gửi chỉ định đã duyệt</Button>
+   </Stack></CardContent></Card>
+ }
+diff --git a/frontend/src/features/hospital/DoctorEncounterPage.tsx b/frontend/src/features/hospital/DoctorEncounterPage.tsx
+index fac19f1..58dd230 100644
+--- a/frontend/src/features/hospital/DoctorEncounterPage.tsx
++++ b/frontend/src/features/hospital/DoctorEncounterPage.tsx
+@@ -762,7 +762,10 @@ export function DoctorEncounterPage() {
+         <Stack spacing={1.5}>
+           {diagnosticItems.length ? (
+             diagnosticItems.map((item) => {
+-              const linkedStudy = studiesList.find((s) => s.description === item.service.name_vi) || null
++              const linkedStudy =
++                studiesList.find((s) => s.diagnostic_order_item_id === item.id) ||
++                studiesList.find((s) => s.description === item.service.name_vi) ||
++                null
+               return (
+                 <Card key={item.id} variant="outlined" sx={{ borderRadius: 2.5 }}>
+                   <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+@@ -1092,7 +1095,7 @@ export function DoctorEncounterPage() {
+               fullWidth
+             >
+               {departments.data
+-                ?.filter((d) => d.code === 'INPATIENT' || d.code === 'GENERAL')
++                ?.filter((d) => d.kind === 'INPATIENT' || d.code === 'INPATIENT' || d.rooms.some((r) => r.room_type === 'WARD'))
+                 .map((d) => (
+                   <MenuItem key={d.id} value={d.id}>
+                     {d.name_vi}
+diff --git a/frontend/src/features/hospital/DoctorPatientContext.tsx b/frontend/src/features/hospital/DoctorPatientContext.tsx
+index d5d1adc..578c0bb 100644
+--- a/frontend/src/features/hospital/DoctorPatientContext.tsx
++++ b/frontend/src/features/hospital/DoctorPatientContext.tsx
+@@ -1,5 +1,8 @@
+-import { Card, CardContent, Chip, Divider, Grid, Stack, Typography } from '@mui/material'
++import { useState } from 'react'
++import { Alert, Button, Card, CardContent, Chip, Divider, Grid, Stack, TextField, Typography } from '@mui/material'
++import { useMutation, useQueryClient } from '@tanstack/react-query'
+ import { useTranslation } from 'react-i18next'
++import { api } from '../../services/api/client'
+ import { workflowLabel } from './labels'
+ import { Encounter } from './types'
+ 
+@@ -15,7 +18,31 @@ function formatDiagnosis(diag: unknown): string {
+ 
+ export function DoctorPatientContext({ encounter }: { encounter: Encounter }) {
+   const { i18n } = useTranslation()
++  const cache = useQueryClient()
+   const patient = encounter.patient
++  const [historyText, setHistoryText] = useState('')
++  const [medName, setMedName] = useState('')
++  const [medDose, setMedDose] = useState('')
++
++  const addHistory = useMutation({
++    mutationFn: () => api('/patients/' + patient?.id + '/history', { method: 'POST', body: JSON.stringify({ description: historyText.trim() }) }),
++    onSuccess: () => {
++      setHistoryText('')
++      void cache.invalidateQueries({ queryKey: ['encounter', encounter.id] })
++      if (patient?.id) void cache.invalidateQueries({ queryKey: ['patient', patient.id] })
++    },
++  })
++
++  const addMedication = useMutation({
++    mutationFn: () => api('/patients/' + patient?.id + '/medications', { method: 'POST', body: JSON.stringify({ name: medName.trim(), dose: medDose.trim() }) }),
++    onSuccess: () => {
++      setMedName('')
++      setMedDose('')
++      void cache.invalidateQueries({ queryKey: ['encounter', encounter.id] })
++      if (patient?.id) void cache.invalidateQueries({ queryKey: ['patient', patient.id] })
++    },
++  })
++
+   return <Grid container spacing={2}>
+     <Grid size={{ xs: 12, lg: 5 }}><Card sx={{ height: '100%' }}><CardContent><Typography variant="h6">Tóm tắt người bệnh</Typography><Stack spacing={1} sx={{ mt: 2 }}>
+       <Typography variant="h5">{patient?.full_name}</Typography>
+@@ -24,8 +51,23 @@ export function DoctorPatientContext({ encounter }: { encounter: Encounter }) {
+       <Typography>Lý do khám: {encounter.reason_for_visit}</Typography>
+       <Divider /><Typography sx={{ fontWeight: 700 }}>Tiền sử</Typography>
+       {encounter.medical_history?.length ? encounter.medical_history.map((row, index) => <Typography key={index}>• {row.description || row.condition}{row.notes ? ` — ${row.notes}` : ''}</Typography>) : <Typography color="text.secondary">Chưa ghi nhận tiền sử.</Typography>}
++      {patient?.id && (
++        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ pt: 0.5 }}>
++          <TextField size="small" label="Thêm tiền sử bệnh nền" value={historyText} onChange={e => setHistoryText(e.target.value)} fullWidth />
++          <Button size="small" variant="outlined" disabled={!historyText.trim() || addHistory.isPending} onClick={() => addHistory.mutate()} sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>Thêm tiền sử</Button>
++        </Stack>
++      )}
++      {addHistory.isError && <Alert severity="error">{addHistory.error.message}</Alert>}
+       <Typography sx={{ fontWeight: 700, mt: 1 }}>Thuốc đang dùng</Typography>
+       {encounter.current_medications?.length ? encounter.current_medications.map((row, index) => <Typography key={index}>• {row.name} {row.dose} {row.frequency}</Typography>) : <Typography color="text.secondary">Chưa ghi nhận thuốc đang dùng.</Typography>}
++      {patient?.id && (
++        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ pt: 0.5 }}>
++          <TextField size="small" label="Tên thuốc đang dùng" value={medName} onChange={e => setMedName(e.target.value)} sx={{ flex: 1.2 }} />
++          <TextField size="small" label="Liều dùng" value={medDose} onChange={e => setMedDose(e.target.value)} sx={{ flex: 1 }} />
++          <Button size="small" variant="outlined" disabled={!medName.trim() || !medDose.trim() || addMedication.isPending} onClick={() => addMedication.mutate()} sx={{ whiteSpace: 'nowrap', fontWeight: 700 }}>Thêm thuốc</Button>
++        </Stack>
++      )}
++      {addMedication.isError && <Alert severity="error">{addMedication.error.message}</Alert>}
+     </Stack></CardContent></Card></Grid>
+     <Grid size={{ xs: 12, lg: 7 }}><Card sx={{ height: '100%' }}><CardContent><Typography variant="h6">Dòng thời gian ca khám</Typography><Stack spacing={1.5} sx={{ mt: 2 }}>
+       {encounter.events?.length ? encounter.events.map(event => <Stack key={event.id} direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ alignItems: { md: 'center' } }}><Typography color="text.secondary" sx={{ minWidth: 150 }}>{new Date(event.created_at).toLocaleString('vi-VN')}</Typography><Chip size="small" label={workflowLabel(event.to_state || event.to_status || '', i18n.language)} /><Typography>{event.actor_name || 'Hệ thống'}{(event.reason || event.note) ? ` — ${event.reason || event.note}` : ''}</Typography></Stack>) : <Typography color="text.secondary">Chưa có sự kiện.</Typography>}
+diff --git a/frontend/src/features/hospital/HospitalPages.tsx b/frontend/src/features/hospital/HospitalPages.tsx
+index d184f6f..12b91bc 100644
+--- a/frontend/src/features/hospital/HospitalPages.tsx
++++ b/frontend/src/features/hospital/HospitalPages.tsx
+@@ -182,7 +182,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
+             ))}
+         </TextField>
+ 
+-        {canWriteQueue && (
++        {doctor && canWriteQueue && (
+           <Button
+             variant="contained"
+             disabled={!roomId || action.isPending}
+@@ -291,7 +291,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
+ 
+                       <StateBadge value={ticket.status} />
+ 
+-                      {canWriteQueue && ticket.status === 'CALLED' && (
++                      {doctor && canWriteQueue && ticket.status === 'CALLED' && (
+                         <Button
+                           variant="contained"
+                           color="primary"
+@@ -303,7 +303,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
+                         </Button>
+                       )}
+ 
+-                      {canWriteQueue && ticket.status === 'IN_SERVICE' && (
++                      {doctor && canWriteQueue && ticket.status === 'IN_SERVICE' && (
+                         <Button
+                           variant="contained"
+                           color="success"
+@@ -328,11 +328,14 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
+                         </Button>
+                       )}
+ 
+-                      {canWriteQueue && (
++                      {canWriteQueue && ['WAITING', 'CALLED'].includes(ticket.status) && (
+                         <Button
+                           size="small"
+                           variant="outlined"
+-                          onClick={() => setTransferId(transferId === ticket.id ? '' : ticket.id)}
++                          onClick={() => {
++                            setTransferId(transferId === ticket.id ? '' : ticket.id)
++                            setDestinationRoomId('')
++                          }}
+                         >
+                           Chuyển phòng
+                         </Button>
+@@ -366,7 +369,19 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
+                           size="small"
+                         >
+                           {rooms
+-                            .filter((room) => room.id !== roomId)
++                            .filter((room) => {
++                              if (room.id === roomId) return false
++                              const expectedType: Record<string, string> = {
++                                CONSULTATION: 'CONSULTATION',
++                                RECONSULTATION: 'CONSULTATION',
++                                LAB: 'LAB',
++                                IMAGING: 'IMAGING',
++                                BILLING: 'BILLING',
++                                PHARMACY: 'PHARMACY',
++                              }
++                              const targetType = ticket.queue_kind ? expectedType[ticket.queue_kind] : undefined
++                              return !targetType || room.room_type === targetType
++                            })
+                             .map((room) => (
+                               <MenuItem key={room.id} value={room.id}>
+                                 <b>{room.code}</b> · {room.name}
+diff --git a/frontend/src/features/hospital/LabAttachmentUploader.tsx b/frontend/src/features/hospital/LabAttachmentUploader.tsx
+index 8aa0f00..3b21e8d 100644
+--- a/frontend/src/features/hospital/LabAttachmentUploader.tsx
++++ b/frontend/src/features/hospital/LabAttachmentUploader.tsx
+@@ -19,7 +19,9 @@ export function LabAttachmentUploader({ itemId }: { itemId: string }) {
+   } })
+   const upload = useMutation({ mutationFn: () => {
+     if (!file) throw new Error('Chọn tệp trước khi tải lên')
+-    return api('/diagnostic-items/' + itemId + '/attachments?title=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': file.type }, body: file })
++    const lower = file.name.toLowerCase()
++    const mime = file.type || (lower.endsWith('.pdf') ? 'application/pdf' : lower.endsWith('.png') ? 'image/png' : 'image/jpeg')
++    return api('/diagnostic-items/' + itemId + '/attachments?title=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': mime }, body: file })
+   }, onSuccess: () => { setFile(null); void cache.invalidateQueries({ queryKey: ['lab-attachments', itemId] }) } })
+   return <Stack spacing={1}><Typography sx={{ fontWeight: 700 }}>Tệp kết quả (PDF, JPEG, PNG)</Typography><input aria-label="Chọn tệp kết quả" type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setFile(event.target.files?.[0] || null)} /><Button variant="outlined" disabled={!file || upload.isPending} onClick={() => upload.mutate()}>Tải tệp lên hồ sơ</Button>{upload.error instanceof Error && <Alert severity="error">{upload.error.message}</Alert>}{list.data?.map(row => <Button key={row.id} sx={{ alignSelf: 'flex-start' }} onClick={() => download.mutate(row)}>Tải xuống {row.title} · {Math.ceil(row.size_bytes / 1024)} KB</Button>)}{download.error instanceof Error && <Alert severity="error">{download.error.message}</Alert>}</Stack>
+ }
+diff --git a/frontend/src/features/hospital/PrescriptionEditor.tsx b/frontend/src/features/hospital/PrescriptionEditor.tsx
+index c7ab9da..51432ac 100644
+--- a/frontend/src/features/hospital/PrescriptionEditor.tsx
++++ b/frontend/src/features/hospital/PrescriptionEditor.tsx
+@@ -9,5 +9,10 @@ export function PrescriptionEditor({ encounterId, enabled }: { encounterId: stri
+   const cache = useQueryClient(); const [items, setItems] = useState<Medication[]>([blank()]); const [care, setCare] = useState({ activity_advice: '', diet_advice: '', follow_up: '', warning_signs: '', notes: '' })
+   const save = useMutation({ mutationFn: () => api('/encounters/' + encounterId + '/treatment', { method: 'POST', body: JSON.stringify({ prescriptions: items.filter(item => item.medication.trim()), ...care }) }), onSuccess: () => cache.invalidateQueries({ queryKey: ['encounter', encounterId] }) })
+   const update = (index: number, key: keyof Medication, value: string | number) => setItems(rows => rows.map((row, position) => position === index ? { ...row, [key]: value } : row))
+-  return <Card><CardContent><Stack spacing={2}><Typography variant="h6">Đơn thuốc và hướng dẫn chăm sóc</Typography><Alert severity="info">Mỗi thuốc chỉ được đưa vào đơn khi bác sĩ trực tiếp nhập hoặc xác nhận.</Alert>{items.map((item, index) => <Box key={index} sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}><Stack spacing={2}><Stack direction="row" spacing={1}><Typography variant="subtitle1" sx={{ flex: 1, fontWeight: 700 }}>Thuốc {index + 1}</Typography><Button aria-label="Xóa thuốc" color="error" disabled={items.length === 1} onClick={() => setItems(rows => rows.filter((_, position) => position !== index))}>Xóa</Button></Stack><Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><TextField required label="Tên thuốc" value={item.medication} onChange={e => update(index, 'medication', e.target.value)} /><TextField label="Hàm lượng" value={item.strength} onChange={e => update(index, 'strength', e.target.value)} /><TextField label="Dạng thuốc" value={item.form} onChange={e => update(index, 'form', e.target.value)} /><TextField required label="Liều mỗi lần" value={item.dose} onChange={e => update(index, 'dose', e.target.value)} /></Stack><Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><TextField label="Đường dùng" value={item.route} onChange={e => update(index, 'route', e.target.value)} /><TextField required label="Số lần mỗi ngày" value={item.frequency} onChange={e => update(index, 'frequency', e.target.value)} /><TextField required label="Số ngày" value={item.duration} onChange={e => update(index, 'duration', e.target.value)} /><TextField type="number" label="Số lượng" value={item.quantity} onChange={e => update(index, 'quantity', Number(e.target.value))} /></Stack><TextField label="Thời điểm và cách dùng" value={item.instructions} onChange={e => update(index, 'instructions', e.target.value)} multiline /><TextField label="Ghi chú thuốc" value={item.notes} onChange={e => update(index, 'notes', e.target.value)} /></Stack></Box>)}<Button variant="outlined" onClick={() => setItems(rows => [...rows, blank()])}>Thêm thuốc</Button><TextField label="Sinh hoạt và chăm sóc tại nhà" value={care.activity_advice} onChange={e => setCare({ ...care, activity_advice: e.target.value })} multiline /><TextField label="Dinh dưỡng" value={care.diet_advice} onChange={e => setCare({ ...care, diet_advice: e.target.value })} multiline /><TextField label="Lịch tái khám" value={care.follow_up} onChange={e => setCare({ ...care, follow_up: e.target.value })} /><TextField label="Dấu hiệu cần quay lại viện" value={care.warning_signs} onChange={e => setCare({ ...care, warning_signs: e.target.value })} multiline /><TextField label="Ghi chú" value={care.notes} onChange={e => setCare({ ...care, notes: e.target.value })} multiline />{save.error instanceof Error && <Alert severity="error">{save.error.message}</Alert>}<Button variant="contained" disabled={!enabled || save.isPending} onClick={() => save.mutate()}>Hoàn tất điều trị ngoại trú và chuyển thanh toán</Button></Stack></CardContent></Card>
++  const hasIncompleteRow = items.some(item => {
++    const anyFilled = Boolean(item.medication.trim() || item.strength.trim() || item.form.trim() || item.dose.trim() || item.route.trim() || item.frequency.trim() || item.duration.trim() || item.instructions.trim() || item.notes.trim())
++    const allRequired = Boolean(item.medication.trim() && item.dose.trim() && item.frequency.trim() && item.duration.trim() && item.quantity >= 1)
++    return anyFilled && !allRequired
++  })
++  return <Card><CardContent><Stack spacing={2}><Typography variant="h6">Đơn thuốc và hướng dẫn chăm sóc</Typography><Alert severity="info">Mỗi thuốc chỉ được đưa vào đơn khi bác sĩ trực tiếp nhập hoặc xác nhận.</Alert>{items.map((item, index) => <Box key={index} sx={{ p: 2, border: '1px solid', borderColor: 'divider', borderRadius: 2 }}><Stack spacing={2}><Stack direction="row" spacing={1}><Typography variant="subtitle1" sx={{ flex: 1, fontWeight: 700 }}>Thuốc {index + 1}</Typography><Button aria-label="Xóa thuốc" color="error" disabled={items.length === 1} onClick={() => setItems(rows => rows.filter((_, position) => position !== index))}>Xóa</Button></Stack><Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><TextField required label="Tên thuốc" value={item.medication} onChange={e => update(index, 'medication', e.target.value)} /><TextField label="Hàm lượng" value={item.strength} onChange={e => update(index, 'strength', e.target.value)} /><TextField label="Dạng thuốc" value={item.form} onChange={e => update(index, 'form', e.target.value)} /><TextField required label="Liều mỗi lần" value={item.dose} onChange={e => update(index, 'dose', e.target.value)} /></Stack><Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><TextField label="Đường dùng" value={item.route} onChange={e => update(index, 'route', e.target.value)} /><TextField required label="Số lần mỗi ngày" value={item.frequency} onChange={e => update(index, 'frequency', e.target.value)} /><TextField required label="Số ngày" value={item.duration} onChange={e => update(index, 'duration', e.target.value)} /><TextField type="number" label="Số lượng" value={item.quantity} onChange={e => update(index, 'quantity', Number(e.target.value))} /></Stack><TextField label="Thời điểm và cách dùng" value={item.instructions} onChange={e => update(index, 'instructions', e.target.value)} multiline /><TextField label="Ghi chú thuốc" value={item.notes} onChange={e => update(index, 'notes', e.target.value)} /></Stack></Box>)}<Button variant="outlined" onClick={() => setItems(rows => [...rows, blank()])}>Thêm thuốc</Button>{hasIncompleteRow && <Alert severity="warning">Vui lòng điền đủ Tên thuốc, Liều mỗi lần, Số lần mỗi ngày, Số ngày và Số lượng (&ge; 1) cho thuốc đang nhập (hoặc xóa trống dòng thuốc đó).</Alert>}<TextField label="Sinh hoạt và chăm sóc tại nhà" value={care.activity_advice} onChange={e => setCare({ ...care, activity_advice: e.target.value })} multiline /><TextField label="Dinh dưỡng" value={care.diet_advice} onChange={e => setCare({ ...care, diet_advice: e.target.value })} multiline /><TextField label="Lịch tái khám" value={care.follow_up} onChange={e => setCare({ ...care, follow_up: e.target.value })} /><TextField label="Dấu hiệu cần quay lại viện" value={care.warning_signs} onChange={e => setCare({ ...care, warning_signs: e.target.value })} multiline /><TextField label="Ghi chú" value={care.notes} onChange={e => setCare({ ...care, notes: e.target.value })} multiline />{save.error instanceof Error && <Alert severity="error">{save.error.message}</Alert>}<Button variant="contained" disabled={!enabled || save.isPending || hasIncompleteRow} onClick={() => save.mutate()}>Hoàn tất điều trị ngoại trú và chuyển thanh toán</Button></Stack></CardContent></Card>
+ }
+\ No newline at end of file
+diff --git a/frontend/src/features/hospital/ReceptionPatientLookupPage.tsx b/frontend/src/features/hospital/ReceptionPatientLookupPage.tsx
+index 14f930b..8d4d058 100644
+--- a/frontend/src/features/hospital/ReceptionPatientLookupPage.tsx
++++ b/frontend/src/features/hospital/ReceptionPatientLookupPage.tsx
+@@ -4,7 +4,8 @@ import {
+   Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+ } from '@mui/material'
+ import { useQuery } from '@tanstack/react-query'
+-import { api } from '../../services/api/client'
++import { Link, useOutletContext } from 'react-router-dom'
++import { api, type CurrentUser } from '../../services/api/client'
+ import type { Page, Patient } from '../../services/api/types'
+ import { PageTitle, QueryState } from '../../components/common/QueryState'
+ import { useTranslation } from 'react-i18next'
+@@ -19,6 +20,8 @@ interface ReceptionPatientSummary {
+ 
+ export function ReceptionPatientLookupPage() {
+   const { t } = useTranslation()
++  const me = useOutletContext<CurrentUser>()
++  const canWritePatient = me.permissions.includes('patients.write')
+   const [query, setQuery] = useState('')
+   const [selectedId, setSelectedId] = useState<string | null>(null)
+ 
+@@ -191,9 +194,22 @@ export function ReceptionPatientLookupPage() {
+                     Ngày sinh: {summary.data.date_of_birth}
+                   </Typography>
+                 </Box>
+-                <Button size="small" color="inherit" onClick={() => setSelectedId(null)}>
+-                  Đóng chi tiết
+-                </Button>
++                <Stack direction="row" spacing={1}>
++                  {canWritePatient && (
++                    <Button
++                      size="small"
++                      variant="outlined"
++                      component={Link}
++                      to={'/staff/patients/' + summary.data.id}
++                      sx={{ fontWeight: 700 }}
++                    >
++                      Chỉnh sửa liên hệ & Cổng BN
++                    </Button>
++                  )}
++                  <Button size="small" color="inherit" onClick={() => setSelectedId(null)}>
++                    Đóng chi tiết
++                  </Button>
++                </Stack>
+               </Stack>
+ 
+               <Divider sx={{ my: 2.5 }} />
+diff --git a/frontend/src/features/hospital/ReceptionWizard.tsx b/frontend/src/features/hospital/ReceptionWizard.tsx
+index 3a8d496..a8bc793 100644
+--- a/frontend/src/features/hospital/ReceptionWizard.tsx
++++ b/frontend/src/features/hospital/ReceptionWizard.tsx
+@@ -24,6 +24,7 @@ export function ReceptionWizard() {
+   const [newPatient, setNewPatient] = useState(false)
+   const [confirmed, setConfirmed] = useState(false)
+   const [draft, setDraft] = useState(initial)
++  const [draftEncounter, setDraftEncounter] = useState<Encounter | null>(null)
+   const [credentials, setCredentials] = useState<{ username: string; temporary_password: string } | null>(null)
+   const [result, setResult] = useState<{ encounter: Encounter; ticket: { ticket_number: string } } | null>(null)
+   const [recovery, setRecovery] = useState<{ id: string; patient_name: string; patient_code: string; citizen_id_masked: string; date_of_birth: string } | null>(null)
+@@ -32,8 +33,15 @@ export function ReceptionWizard() {
+   const [recoveryCredentials, setRecoveryCredentials] = useState<{ username: string; temporary_password: string } | null>(null)
+   const patients = useQuery({ queryKey: ['reception-patients', queryText], queryFn: () => api<Page<Patient>>('/patients?q=' + encodeURIComponent(queryText)), enabled: queryText.trim().length >= 2 })
+   const departments = useQuery({ queryKey: ['hospital-departments'], queryFn: () => api<Department[]>('/hospital/departments') })
++  const consultationDepartments = useMemo(
++    () => (departments.data || []).filter(dept => dept.rooms.some(room => room.room_type === 'CONSULTATION')),
++    [departments.data]
++  )
+   const recoveryRequests = useQuery({ queryKey: ['password-recovery-requests'], queryFn: () => api<Array<{ id: string; patient_id: string; patient_code: string; patient_name: string; date_of_birth: string; citizen_id_masked: string; requested_at: string }>>('/reception/password-recovery-requests'), refetchInterval: 30_000 })
+-  const rooms = useMemo(() => departments.data?.find(item => item.id === draft.department_id)?.rooms || [], [departments.data, draft.department_id])
++  const rooms = useMemo(
++    () => (consultationDepartments.find(item => item.id === draft.department_id)?.rooms || []).filter(room => room.room_type === 'CONSULTATION'),
++    [consultationDepartments, draft.department_id]
++  )
+   const set = (name: keyof Draft, value: string) => setDraft(current => ({ ...current, [name]: value }))
+   const complete = useMutation({
+     mutationFn: async () => {
+@@ -49,39 +57,40 @@ export function ReceptionWizard() {
+         }) })
+         patient = registered.patient; insurancePolicyId = registered.insurance_policy?.id
+         setSelected(patient); setCredentials({ username: registered.username, temporary_password: registered.temporary_password })
+-      } else if (draft.insurance_number) {
++      } else if (draft.insurance_number && !draftEncounter) {
+         const policy = await api<{ id: string }>('/patients/' + patient.id + '/insurance', { method: 'POST', body: JSON.stringify({
+           provider: 'BHYT', policy_number: draft.insurance_number, coverage_type: 'MANUAL',
+           valid_from: draft.insurance_valid_from || null, valid_to: draft.insurance_valid_to || null,
+           registered_facility: '', notes: draft.insurance_notes,
+         }) }); insurancePolicyId = policy.id
+       }
+-      const encounter = await api<Encounter>('/encounters', { method: 'POST', body: JSON.stringify({
++      const encounter = draftEncounter || await api<Encounter>('/encounters', { method: 'POST', body: JSON.stringify({
+         patient_id: patient.id, reason_for_visit: draft.reason_for_visit, initial_symptoms: draft.initial_symptoms,
+         symptom_duration: draft.symptom_duration, initial_notes: draft.initial_notes, priority: draft.priority,
+         insurance_policy_id: insurancePolicyId || null,
+       }) })
++      if (!draftEncounter) setDraftEncounter(encounter)
+       const intake = await api<{ encounter: Encounter; ticket: { ticket_number: string } }>('/encounters/' + encounter.id + '/intake', { method: 'POST', body: JSON.stringify({ department_id: draft.department_id, room_id: draft.room_id, priority: draft.priority }) })
+       return intake
+     },
+-    onSuccess: data => { setResult(data); void cache.invalidateQueries({ queryKey: ['encounters'] }) },
++    onSuccess: data => { setResult(data); setDraftEncounter(null); void cache.invalidateQueries({ queryKey: ['encounters'] }) },
+   })
+   const completeRecovery = useMutation({ mutationFn: () => api<{ username: string; temporary_password: string }>('/reception/password-recovery-requests/' + recovery?.id + '/complete', { method: 'POST', body: JSON.stringify({ citizen_id: recoveryCitizenId, date_of_birth: recoveryBirthDate }) }), onSuccess: data => { setRecoveryCredentials(data); setRecovery(null); setRecoveryCitizenId(''); setRecoveryBirthDate(''); void recoveryRequests.refetch() } })
+   const canContinue = [true, !!selected || newPatient, !!selected || !!draft.full_name, !!draft.reason_for_visit, !!draft.initial_symptoms, !!draft.department_id && !!draft.room_id, true][step]
+-  if (result) return <Stack spacing={3}><Alert severity="success"><Typography variant="h6">Đã hoàn tất tiếp nhận</Typography>Ca khám {result.encounter.code} · Số thứ tự {result.ticket.ticket_number}</Alert>{credentials && <Alert severity="warning"><b>Chỉ hiển thị một lần</b><br />Tên đăng nhập: <b>{credentials.username}</b><br />Mật khẩu tạm: <b>{credentials.temporary_password}</b><br />Bệnh nhân phải đổi mật khẩu khi đăng nhập lần đầu.</Alert>}<Button variant="contained" onClick={() => { setResult(null); setCredentials(null); setSelected(null); setNewPatient(false); setConfirmed(false); setDraft(initial); setStep(0) }}>Tiếp nhận bệnh nhân khác</Button></Stack>
++  if (result) return <Stack spacing={3}><Alert severity="success"><Typography variant="h6">Đã hoàn tất tiếp nhận</Typography>Ca khám {result.encounter.code} · Số thứ tự {result.ticket.ticket_number}</Alert>{credentials && <Alert severity="warning"><b>Chỉ hiển thị một lần</b><br />Tên đăng nhập: <b>{credentials.username}</b><br />Mật khẩu tạm: <b>{credentials.temporary_password}</b><br />Bệnh nhân phải đổi mật khẩu khi đăng nhập lần đầu.</Alert>}<Button variant="contained" onClick={() => { setResult(null); setCredentials(null); setSelected(null); setDraftEncounter(null); setNewPatient(false); setConfirmed(false); setDraft(initial); setStep(0) }}>Tiếp nhận bệnh nhân khác</Button></Stack>
+   return <Stack spacing={4}>
+     <Box><Typography variant="h4">Tiếp đón và tạo ca khám</Typography><Typography color="text.secondary" sx={{ mt: .75, maxWidth: 760 }}>Hoàn thành từng bước, đối chiếu thông tin với người bệnh và chỉ điều phối đến phòng khám sau khi xác nhận.</Typography></Box>
+     <Box role="img" aria-label="Khu tiếp đón bệnh viện" sx={{ height: { xs: 150, md: 220 }, borderRadius: 4, backgroundImage: 'linear-gradient(90deg, rgba(12,57,86,.34), transparent 60%), url(/hospital-reception-v1.png)', backgroundSize: 'cover', backgroundPosition: 'center', border: '4px solid white', boxShadow: '0 12px 32px rgba(23,43,77,.10)' }} />
+     <Box sx={{ px: { xs: 0, md: 2 }, py: 2, overflowX: 'auto', bgcolor: 'white', border: '1px solid', borderColor: 'divider', borderRadius: 3 }}><Stepper activeStep={step} alternativeLabel sx={{ minWidth: 760 }}>{steps.map(label => <Step key={label}><StepLabel>{label}</StepLabel></Step>)}</Stepper></Box>
+     {step === 0 && <Stack spacing={2}>{patients.data?.items.length ? <Card variant="outlined"><CardContent><Typography variant="subtitle1" sx={{ fontWeight: 700 }}>Kết quả đối chiếu danh tính</Typography><Typography variant="body2" color="text.secondary">CCCD được che số; yêu cầu người bệnh xuất trình giấy tờ trước khi chọn hồ sơ.</Typography>{patients.data.items.map(patient => <Typography key={patient.id} sx={{ mt: 1 }}>{patient.code} · {patient.full_name} · {patient.date_of_birth} · CCCD {patient.citizen_id_masked || 'Chưa cập nhật'}</Typography>)}</CardContent></Card> : null}<Card variant="outlined"><CardContent><Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}><Typography variant="h6">Yêu cầu cấp lại mật khẩu</Typography><Chip size="small" color="warning" label={`${recoveryRequests.data?.length || 0} đang chờ`} /></Stack><Typography variant="body2" color="text.secondary">Chỉ xử lý sau khi kiểm tra CCCD bản gốc và ngày sinh.</Typography>{recoveryRequests.data?.length === 0 && <Typography color="text.secondary" sx={{ mt: 1 }}>Không có yêu cầu đang chờ.</Typography>}<Stack spacing={1} sx={{ mt: 1 }}>{recoveryRequests.data?.map(item => <Stack key={item.id} direction={{ xs: 'column', md: 'row' }} spacing={1} sx={{ alignItems: { md: 'center' } }}><Typography sx={{ flex: 1 }}>{item.patient_name} · {item.patient_code} · CCCD {item.citizen_id_masked} · {item.date_of_birth}<br /><Typography component="span" variant="caption" color="text.secondary">Gửi lúc {new Date(item.requested_at).toLocaleString('vi-VN')}</Typography></Typography><Button onClick={() => { setRecovery(item); setRecoveryBirthDate(item.date_of_birth); completeRecovery.reset() }}>Đối chiếu và cấp lại</Button></Stack>)}</Stack>{recoveryRequests.error instanceof Error && <Alert severity="error" sx={{ mt: 1 }}>{recoveryRequests.error.message}</Alert>}</CardContent></Card></Stack>}
+     <Card sx={{ borderTop: '4px solid', borderTopColor: 'primary.main' }}><CardContent><Stack spacing={2.5}>
+-      {step === 0 && <><Typography variant="h6">Bệnh nhân đã từng khám chưa?</Typography><TextField label="Mã bệnh nhân, họ tên, điện thoại, CCCD hoặc BHYT" value={queryText} onChange={e => setQueryText(e.target.value)} autoFocus /><Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>{patients.data?.items.map(patient => <Button key={patient.id} variant={selected?.id === patient.id ? 'contained' : 'outlined'} onClick={() => { setSelected(patient); setNewPatient(false) }}>{patient.code} · {patient.full_name} · CCCD {patient.citizen_id_masked || 'Chưa cập nhật'}</Button>)}</Stack><Button variant="outlined" onClick={() => { setSelected(null); setNewPatient(true) }}>Đây là bệnh nhân mới</Button></>}
++      {step === 0 && <><Typography variant="h6">Bệnh nhân đã từng khám chưa?</Typography><TextField label="Mã bệnh nhân, họ tên, điện thoại, CCCD hoặc BHYT" value={queryText} onChange={e => setQueryText(e.target.value)} autoFocus /><Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>{patients.data?.items.map(patient => <Button key={patient.id} variant={selected?.id === patient.id ? 'contained' : 'outlined'} onClick={() => { setSelected(patient); setDraftEncounter(null); setNewPatient(false) }}>{patient.code} · {patient.full_name} · CCCD {patient.citizen_id_masked || 'Chưa cập nhật'}</Button>)}</Stack><Button variant="outlined" onClick={() => { setSelected(null); setDraftEncounter(null); setNewPatient(true) }}>Đây là bệnh nhân mới</Button></>}
+       {step === 1 && <>{selected ? <Alert severity="success">Đã chọn: <b>{selected.full_name}</b> · {selected.code}</Alert> : <><Typography variant="h6">Thông tin bệnh nhân mới</Typography><Stack direction={{ xs: 'column', md: 'row' }} spacing={2} useFlexGap sx={{ flexWrap: 'wrap' }}><TextField required label="Họ và tên" value={draft.full_name} onChange={e => set('full_name', e.target.value)} /><TextField required type="date" label="Ngày sinh" value={draft.date_of_birth} onChange={e => set('date_of_birth', e.target.value)} slotProps={{ inputLabel: { shrink: true } }} /><TextField select label="Giới tính" value={draft.sex} onChange={e => set('sex', e.target.value)}><MenuItem value="UNKNOWN">Chưa xác định</MenuItem><MenuItem value="MALE">Nam</MenuItem><MenuItem value="FEMALE">Nữ</MenuItem><MenuItem value="OTHER">Khác</MenuItem></TextField><TextField label="Điện thoại" value={draft.phone} onChange={e => set('phone', e.target.value)} /><TextField label="CCCD" value={draft.citizen_id} onChange={e => set('citizen_id', e.target.value)} /><TextField label="Địa chỉ" value={draft.address} onChange={e => set('address', e.target.value)} fullWidth /><TextField label="Người liên hệ khẩn cấp" value={draft.emergency_contact_name} onChange={e => set('emergency_contact_name', e.target.value)} /><TextField label="SĐT khẩn cấp" value={draft.emergency_contact_phone} onChange={e => set('emergency_contact_phone', e.target.value)} /><TextField type="email" label="Email (không bắt buộc)" value={draft.portal_email} onChange={e => set('portal_email', e.target.value)} /></Stack></>}</>}
+       {step === 2 && <><Typography variant="h6">Bảo hiểm y tế</Typography><Alert severity="info">Chưa kết nối hệ thống BHYT quốc gia. Nhân viên nhập và đối chiếu thủ công.</Alert><Stack direction={{ xs: 'column', md: 'row' }} spacing={2}><TextField label="Mã BHYT" value={draft.insurance_number} onChange={e => set('insurance_number', e.target.value)} /><TextField type="date" label="Có hiệu lực từ" value={draft.insurance_valid_from} onChange={e => set('insurance_valid_from', e.target.value)} slotProps={{ inputLabel: { shrink: true } }} /><TextField type="date" label="Có hiệu lực đến" value={draft.insurance_valid_to} onChange={e => set('insurance_valid_to', e.target.value)} slotProps={{ inputLabel: { shrink: true } }} /></Stack><TextField multiline label="Ghi chú đối chiếu" value={draft.insurance_notes} onChange={e => set('insurance_notes', e.target.value)} /><Button disabled variant="outlined">Tra cứu BHYT quốc gia</Button></>}
+       {step === 3 && <><Typography variant="h6">Thông tin ca khám mới</Typography><TextField required label="Lý do đến khám" value={draft.reason_for_visit} onChange={e => set('reason_for_visit', e.target.value)} multiline /><TextField select label="Mức ưu tiên" value={draft.priority} onChange={e => set('priority', e.target.value)}><MenuItem value="ROUTINE">Thông thường</MenuItem><MenuItem value="URGENT">Khẩn</MenuItem><MenuItem value="EMERGENCY">Cấp cứu</MenuItem></TextField></>}
+       {step === 4 && <><Typography variant="h6">Triệu chứng do bệnh nhân cung cấp</Typography><TextField required label="Triệu chứng ban đầu" value={draft.initial_symptoms} onChange={e => set('initial_symptoms', e.target.value)} multiline minRows={3} /><TextField label="Thời gian xuất hiện" value={draft.symptom_duration} onChange={e => set('symptom_duration', e.target.value)} /><TextField label="Ghi chú tiếp nhận" value={draft.initial_notes} onChange={e => set('initial_notes', e.target.value)} multiline /></>}
+-      {step === 5 && <><Typography variant="h6">Điều phối đến khoa và phòng</Typography><TextField select label="Khoa" value={draft.department_id} onChange={e => { set('department_id', e.target.value); set('room_id', '') }}>{departments.data?.map(item => <MenuItem key={item.id} value={item.id}>{item.name_vi}</MenuItem>)}</TextField><TextField select label="Phòng" value={draft.room_id} onChange={e => set('room_id', e.target.value)}>{rooms.map(room => <MenuItem key={room.id} value={room.id}>{room.code} · {room.name}</MenuItem>)}</TextField></>}
+-      {step === 6 && <><Typography variant="h6">Kiểm tra trước khi hoàn tất</Typography><Typography><b>Bệnh nhân:</b> {selected?.full_name || draft.full_name}</Typography><Typography><b>Lý do:</b> {draft.reason_for_visit}</Typography><Typography><b>Triệu chứng:</b> {draft.initial_symptoms}</Typography><Typography><b>Nơi đến:</b> {departments.data?.find(d => d.id === draft.department_id)?.name_vi} · {rooms.find(room => room.id === draft.room_id)?.name}</Typography><FormControlLabel control={<Checkbox required checked={confirmed} onChange={(_, checked) => setConfirmed(checked)} />} label="Tôi đã đối chiếu thông tin với bệnh nhân" />{complete.error instanceof Error && <Alert severity="error">{complete.error.message}</Alert>}</>}
++      {step === 5 && <><Typography variant="h6">Điều phối đến khoa và phòng</Typography><TextField select label="Khoa" value={draft.department_id} onChange={e => { set('department_id', e.target.value); set('room_id', '') }}>{consultationDepartments.map(item => <MenuItem key={item.id} value={item.id}>{item.name_vi}</MenuItem>)}</TextField><TextField select label="Phòng" value={draft.room_id} onChange={e => set('room_id', e.target.value)}>{rooms.map(room => <MenuItem key={room.id} value={room.id}>{room.code} · {room.name}</MenuItem>)}</TextField></>}
++      {step === 6 && <><Typography variant="h6">Kiểm tra trước khi hoàn tất</Typography><Typography><b>Bệnh nhân:</b> {selected?.full_name || draft.full_name}</Typography><Typography><b>Lý do:</b> {draft.reason_for_visit}</Typography><Typography><b>Triệu chứng:</b> {draft.initial_symptoms}</Typography><Typography><b>Nơi đến:</b> {consultationDepartments.find(d => d.id === draft.department_id)?.name_vi} · {rooms.find(room => room.id === draft.room_id)?.name}</Typography><FormControlLabel control={<Checkbox required checked={confirmed} onChange={(_, checked) => setConfirmed(checked)} />} label="Tôi đã đối chiếu thông tin với bệnh nhân" />{complete.error instanceof Error && <Alert severity="error">{complete.error.message}</Alert>}</>}
+       <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between', pt: 1, borderTop: '1px solid', borderColor: 'divider' }}><Button disabled={step === 0 || complete.isPending} onClick={() => setStep(value => value - 1)}>Quay lại</Button>{step < steps.length - 1 ? <Button variant="contained" disabled={!canContinue} onClick={() => setStep(value => value + 1)}>Tiếp tục</Button> : <Button variant="contained" disabled={complete.isPending || !confirmed} onClick={() => complete.mutate()}>Xác nhận và hoàn tất đầu vào</Button>}</Stack>
+     </Stack></CardContent></Card>
+     <Dialog open={!!recovery} onClose={() => setRecovery(null)} fullWidth maxWidth="xs"><DialogTitle>Đối chiếu CCCD trước khi cấp lại</DialogTitle><DialogContent><Stack spacing={2} sx={{ pt: 1 }}><Typography>{recovery?.patient_name} · {recovery?.patient_code} · CCCD {recovery?.citizen_id_masked}</Typography><Typography color="text.secondary">Đối chiếu CCCD bản gốc và ngày sinh với người bệnh trước khi cấp mật khẩu tạm. Thao tác sẽ đăng xuất các phiên hiện tại.</Typography><TextField label="Nhập lại số CCCD" value={recoveryCitizenId} onChange={event => setRecoveryCitizenId(event.target.value)} required /><TextField type="date" label="Ngày sinh" value={recoveryBirthDate} onChange={event => setRecoveryBirthDate(event.target.value)} slotProps={{ inputLabel: { shrink: true } }} required />{completeRecovery.error instanceof Error && <Alert severity="error">{completeRecovery.error.message}</Alert>}{recoveryCredentials && <Alert severity="warning"><b>Chỉ hiển thị một lần</b><br />Tên đăng nhập: <b>{recoveryCredentials.username}</b><br />Mật khẩu tạm: <b>{recoveryCredentials.temporary_password}</b></Alert>}</Stack></DialogContent><DialogActions><Button onClick={() => setRecovery(null)}>Hủy</Button><Button variant="contained" disabled={completeRecovery.isPending || !recoveryCitizenId || !recoveryBirthDate} onClick={() => completeRecovery.mutate()}>Cấp mật khẩu tạm</Button></DialogActions></Dialog>
+diff --git a/frontend/src/features/hospital/types.ts b/frontend/src/features/hospital/types.ts
+index 7df536f..03c10ea 100644
+--- a/frontend/src/features/hospital/types.ts
++++ b/frontend/src/features/hospital/types.ts
+@@ -1,4 +1,4 @@
+-export interface Department { id: string; code: string; name_vi: string; name_en: string; rooms: Room[] }
++export interface Department { id: string; code: string; name_vi: string; name_en: string; kind?: string; rooms: Room[] }
+ export interface Room { id: string; department_id: string; floor_id: string; code: string; name: string; room_type: string }
+ export interface PatientRecord { id: string; code: string; full_name: string; date_of_birth: string; phone: string; citizen_id: string; insurance_number: string }
+ export interface EncounterStudy {
+@@ -8,6 +8,7 @@ export interface EncounterStudy {
+   modality?: string
+   description?: string
+   priority?: string
++  diagnostic_order_item_id?: string | null
+   report_version?: { id: string; number: number; status: string; content: string } | null
+ }
+ export interface Encounter {
+diff --git a/frontend/src/features/patients/PatientDetailPage.tsx b/frontend/src/features/patients/PatientDetailPage.tsx
+index a43f16d..fa8f398 100644
+--- a/frontend/src/features/patients/PatientDetailPage.tsx
++++ b/frontend/src/features/patients/PatientDetailPage.tsx
+@@ -3,8 +3,8 @@ import { StudyListPage } from '../studies/StudyListPage'
+ import { useState } from 'react'
+ import { Alert, Button, Paper, Stack, TextField, Typography } from '@mui/material'
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+-import { Link, useParams } from 'react-router-dom'
+-import { api } from '../../services/api/client'
++import { Link, useOutletContext, useParams } from 'react-router-dom'
++import { api, type CurrentUser } from '../../services/api/client'
+ import type { Patient } from '../../services/api/types'
+ import { PageTitle, QueryState } from '../../components/common/QueryState'
+ import { useTranslation } from 'react-i18next'
+@@ -12,33 +12,47 @@ import { useTranslation } from 'react-i18next'
+ export function PatientDetailPage() {
+   const { t } = useTranslation(['patient', 'common'])
+   const { id } = useParams()
++  const me = useOutletContext<CurrentUser>()
++  const canWritePatient = me.permissions.includes('patients.write')
++  const canWriteClinicalHistory = me.permissions.includes('consultations.write')
++  const canCreateStudy = me.permissions.includes('studies.write')
+   const queryClient = useQueryClient()
+   const patient = useQuery({ queryKey: ['patient', id], queryFn: () => api<Patient>('/patients/' + id) })
+   const [portalEmail, setPortalEmail] = useState('')
+-  const linkPortal = useMutation({ mutationFn: () => api('/patients/' + id + '/portal-account', { method: 'POST', body: JSON.stringify({ email: portalEmail }) }), onSuccess: () => { setPortalEmail(''); void queryClient.invalidateQueries({ queryKey: ['patient', id] }) } })
++  const linkPortal = useMutation({
++    mutationFn: () => api('/patients/' + id + '/portal-account', { method: 'POST', body: JSON.stringify({ email: portalEmail }) }),
++    onSuccess: () => { setPortalEmail(''); void queryClient.invalidateQueries({ queryKey: ['patient', id] }) },
++  })
+   const [history, setHistory] = useState('')
+   const [medication, setMedication] = useState('')
+   const [dose, setDose] = useState('')
+-  const [edit, setEdit] = useState<{full_name: string; phone: string; address: string; is_active: boolean} | null>(null)
+-  const save = useMutation({ mutationFn: () => api('/patients/' + id, { method: 'PATCH', body: JSON.stringify(edit) }),
+-    onSuccess: () => { setEdit(null); queryClient.invalidateQueries({ queryKey: ['patient', id] }) } })
+-  const add = useMutation({ mutationFn: (kind: 'history' | 'medications') => api('/patients/' + id + '/' + kind, {
+-    method: 'POST', body: JSON.stringify(kind === 'history' ? { description: history } : { name: medication, dose }) }),
+-    onSuccess: () => { setHistory(''); setMedication(''); setDose(''); queryClient.invalidateQueries({ queryKey: ['patient', id] }) } })
++  const [edit, setEdit] = useState<{ full_name: string; phone: string; address: string; is_active: boolean } | null>(null)
++  const save = useMutation({
++    mutationFn: () => api('/patients/' + id, { method: 'PATCH', body: JSON.stringify(edit) }),
++    onSuccess: () => { setEdit(null); void queryClient.invalidateQueries({ queryKey: ['patient', id] }) },
++  })
++  const add = useMutation({
++    mutationFn: (kind: 'history' | 'medications') => api('/patients/' + id + '/' + kind, {
++      method: 'POST', body: JSON.stringify(kind === 'history' ? { description: history } : { name: medication, dose }),
++    }),
++    onSuccess: () => { setHistory(''); setMedication(''); setDose(''); void queryClient.invalidateQueries({ queryKey: ['patient', id] }) },
++  })
+   return <>
+     <QueryState pending={patient.isPending} error={patient.error} retry={patient.refetch} />
+     {patient.data && <>
+       <PageTitle title={patient.data.full_name} subtitle={patient.data.code + ' · ' + patient.data.date_of_birth} />
+       <PatientSummary id={id!} />
+       <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
+-        <Button component={Link} to={'/staff/studies/new?patient_id=' + id} variant="contained">{t('detail.createStudy')}</Button>
+-        <Button onClick={() => setEdit({ full_name: patient.data.full_name, phone: patient.data.phone, address: patient.data.address, is_active: patient.data.is_active })}>{t('detail.editPatient')}</Button>
++        {canCreateStudy && <Button component={Link} to={'/staff/studies/new?patient_id=' + id} variant="contained">{t('detail.createStudy')}</Button>}
++        {canWritePatient && <Button onClick={() => setEdit({ full_name: patient.data.full_name, phone: patient.data.phone, address: patient.data.address, is_active: patient.data.is_active })}>{t('detail.editPatient')}</Button>}
+       </Stack>
+-      <Paper sx={{ p: 2, mb: 3 }}><Typography variant="h6">{t('detail.portal')}</Typography>
+-        {patient.data.user_id ? <Typography>{t('detail.portalLinked')}</Typography> : <Stack direction="row" spacing={2}><TextField label={t('form.portalEmail')} type="email" value={portalEmail} onChange={e => setPortalEmail(e.target.value)} /><Button disabled={!portalEmail || linkPortal.isPending} onClick={() => linkPortal.mutate()}>{t('form.linkPortal')}</Button></Stack>}
+-        {linkPortal.error && <Alert severity="error">{linkPortal.error.message}</Alert>}
+-      </Paper>
+-      {edit && <Paper sx={{ p: 3, mb: 3 }}><Stack spacing={2}>
++      {canWritePatient && (
++        <Paper sx={{ p: 2, mb: 3 }}><Typography variant="h6">{t('detail.portal')}</Typography>
++          {patient.data.user_id ? <Typography>{t('detail.portalLinked')}</Typography> : <Stack direction="row" spacing={2}><TextField label={t('form.portalEmail')} type="email" value={portalEmail} onChange={e => setPortalEmail(e.target.value)} /><Button disabled={!portalEmail || linkPortal.isPending} onClick={() => linkPortal.mutate()}>{t('form.linkPortal')}</Button></Stack>}
++          {linkPortal.error && <Alert severity="error">{linkPortal.error.message}</Alert>}
++        </Paper>
++      )}
++      {canWritePatient && edit && <Paper sx={{ p: 3, mb: 3 }}><Stack spacing={2}>
+         <TextField label={t('form.fullName')} value={edit.full_name} onChange={e => setEdit({ ...edit, full_name: e.target.value })} />
+         <TextField label={t('form.phone')} value={edit.phone} onChange={e => setEdit({ ...edit, phone: e.target.value })} />
+         <TextField label={t('form.address')} value={edit.address} onChange={e => setEdit({ ...edit, address: e.target.value })} />
+@@ -50,17 +64,21 @@ export function PatientDetailPage() {
+       <Paper sx={{ p: 3, mb: 3 }}><Typography variant="h6">{t('detail.history')}</Typography>
+         {!patient.data.medical_history?.length && <Typography color="text.secondary">{t('detail.noHistory')}</Typography>}
+         {patient.data.medical_history?.map(item => <Typography key={item.id} sx={{ my: 1 }}>{item.description}</Typography>)}
+-        <Stack direction="row" spacing={2} sx={{ mt: 2 }}><TextField label={t('detail.historyEntry')} value={history} onChange={e => setHistory(e.target.value)} fullWidth />
+-          <Button disabled={!history || add.isPending} onClick={() => add.mutate('history')}>{t('detail.add')}</Button></Stack>
++        {canWriteClinicalHistory && (
++          <Stack direction="row" spacing={2} sx={{ mt: 2 }}><TextField label={t('detail.historyEntry')} value={history} onChange={e => setHistory(e.target.value)} fullWidth />
++            <Button disabled={!history || add.isPending} onClick={() => add.mutate('history')}>{t('detail.add')}</Button></Stack>
++        )}
+       </Paper>
+       <Paper sx={{ p: 3 }}><Typography variant="h6">{t('detail.medications')}</Typography>
+         {!patient.data.medications?.length && <Typography color="text.secondary">{t('detail.noMedications')}</Typography>}
+         {patient.data.medications?.map(item => <Typography key={item.id} sx={{ my: 1 }}>{item.name} — {item.dose}</Typography>)}
+-        <Stack spacing={2} direction="row" sx={{ mt: 2 }}>
+-          <TextField label={t('detail.medication')} value={medication} onChange={e => setMedication(e.target.value)} />
+-          <TextField label={t('detail.dose')} value={dose} onChange={e => setDose(e.target.value)} />
+-          <Button disabled={!medication || !dose || add.isPending} onClick={() => add.mutate('medications')}>{t('detail.add')}</Button>
+-        </Stack>
++        {canWriteClinicalHistory && (
++          <Stack spacing={2} direction="row" sx={{ mt: 2 }}>
++            <TextField label={t('detail.medication')} value={medication} onChange={e => setMedication(e.target.value)} />
++            <TextField label={t('detail.dose')} value={dose} onChange={e => setDose(e.target.value)} />
++            <Button disabled={!medication || !dose || add.isPending} onClick={() => add.mutate('medications')}>{t('detail.add')}</Button>
++          </Stack>
++        )}
+         {add.isError && <Alert severity="error">{add.error.message}</Alert>}
+       </Paper>
+       <Stack sx={{ mt: 4 }}><StudyListPage patientId={id} /></Stack>
+diff --git a/frontend/src/features/patients/PatientsPage.tsx b/frontend/src/features/patients/PatientsPage.tsx
+index abf7c3f..037ce2c 100644
+--- a/frontend/src/features/patients/PatientsPage.tsx
++++ b/frontend/src/features/patients/PatientsPage.tsx
+@@ -1,8 +1,8 @@
+ import { useState } from 'react'
+ import { Alert, Button, Dialog, DialogContent, DialogTitle, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField } from '@mui/material'
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+-import { Link } from 'react-router-dom'
+-import { api } from '../../services/api/client'
++import { Link, useOutletContext } from 'react-router-dom'
++import { api, type CurrentUser } from '../../services/api/client'
+ import type { Page, Patient } from '../../services/api/types'
+ import { PageTitle, QueryState } from '../../components/common/QueryState'
+ import { useTranslation } from 'react-i18next'
+@@ -11,6 +11,8 @@ const empty = { full_name: '', date_of_birth: '', sex: 'UNKNOWN', phone: '', add
+ 
+ export function PatientsPage() {
+   const { t } = useTranslation(['patient', 'common'])
++  const me = useOutletContext<CurrentUser>()
++  const canWritePatient = me.permissions.includes('patients.write')
+   const [search, setSearch] = useState('')
+   const [page, setPage] = useState(1)
+   const [open, setOpen] = useState(false)
+@@ -23,7 +25,7 @@ export function PatientsPage() {
+     <PageTitle title={t('title')} subtitle={t('subtitle')} />
+     <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
+       <TextField label={t('searchLabel')} size="small" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} sx={{ flex: 1 }} />
+-      <Button variant="contained" onClick={() => { create.reset(); setOpen(true) }}>{t('newPatient')}</Button>
++      {canWritePatient && <Button variant="contained" onClick={() => { create.reset(); setOpen(true) }}>{t('newPatient')}</Button>}
+     </Stack>
+     {create.isSuccess && <Alert severity="success" sx={{ mb: 2 }}>{t('createdSuccess')}</Alert>}
+     <QueryState pending={patients.isPending} error={patients.error} retry={patients.refetch} />
+diff --git a/frontend/src/features/public/PublicHomePage.tsx b/frontend/src/features/public/PublicHomePage.tsx
+index 1a09ee5..a0012e2 100644
+--- a/frontend/src/features/public/PublicHomePage.tsx
++++ b/frontend/src/features/public/PublicHomePage.tsx
+@@ -11,6 +11,7 @@ import {
+ import { alpha } from '@mui/material/styles'
+ import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
+ import { api, currentUser } from '../../services/api/client'
++import { roleHome } from '../auth/LoginPage'
+ import type { PublicContent, PublicPost } from './types'
+ import {
+   AmbientOrbs, FloatingBadge, PulseDot,
+@@ -157,14 +158,16 @@ const REALISTIC_DEPARTMENTS = [
+   },
+ ]
+ 
+-// Realistic medical news articles
+-const REALISTIC_NEWS = [
++// Realistic medical news articles (also used as built-in fallback articles on PublicPostPage)
++export const REALISTIC_NEWS = [
+   {
+     id: 1,
+     title_vi: 'Ứng dụng mô hình AI DenseNet121 & Grad-CAM trong sàng lọc sớm 14 chỉ dấu bệnh lý lồng ngực qua X-quang',
+     title_en: 'Deploying DenseNet121 & Grad-CAM AI Model for Early Detection of 14 Chest X-Ray Finding Indications',
+     summary_vi: 'MedVision tích hợp giải thuật học sâu DenseNet121 kết hợp bản đồ nhiệt Grad-CAM, hỗ trợ bác sĩ chẩn đoán hình ảnh rà soát xẹp phổi, tràn dịch màng phổi, viêm phổi và nốt mờ nhanh chóng và trực quan.',
+     summary_en: 'MedVision integrates DenseNet121 deep neural networks with Grad-CAM heatmaps, assisting radiologists in screening atelectasis, effusion, pneumonia, and nodules with intuitive visual overlays.',
++    body_vi: 'Hệ thống MedVision ứng dụng kiến trúc học sâu DenseNet121 được huấn luyện trên dữ liệu X-quang lồng ngực chuẩn hóa nhằm hỗ trợ sàng lọc 14 chỉ dấu bất thường phổ biến như xẹp phổi, tràn dịch màng phổi, tim to, đông đặc phổi và nốt mờ.\n\nSong song với xác suất gợi ý, bản đồ nhiệt Grad-CAM làm nổi bật vùng giải phẫu đáng chú ý ngay trên trình xem DICOM. Kết quả AI luôn được lưu bất biến và hoàn toàn độc lập với bước Thẩm định chuyên môn (Doctor Review) trước khi bác sĩ ký số phát hành báo cáo.',
++    body_en: 'MedVision deploys a DenseNet121 deep learning architecture trained on standardized chest radiographs to assist clinicians in screening 14 thoracic findings including atelectasis, pleural effusion, cardiomegaly, consolidation, and pulmonary nodules.\n\nAlongside probability indicators, Grad-CAM visual saliency maps highlight regions of interest directly in the DICOM viewer. AI outputs remain strictly immutable and separated from independent Doctor Review prior to report sign-off.',
+     category_vi: 'Công nghệ AI',
+     category_en: 'AI Technology',
+     image: '/news-ai-xray.png',
+@@ -177,6 +180,8 @@ const REALISTIC_NEWS = [
+     title_en: 'Patient Guide: Accessing Electronic Health Records & DICOM Imaging via Smart QR Code',
+     summary_vi: 'Không còn sổ khám giấy hay bảo quản phim X-quang dễ hỏng. Người bệnh tại MedVision chỉ cần quét mã QR cấp tại quầy tiếp đón là có thể xem trực tiếp kết quả cận lâm sàng, ảnh chụp DICOM và đơn thuốc điện tử an toàn trên di động.',
+     summary_en: 'Eliminating paper records and fragile film: MedVision patients scan their personalized QR code to review lab diagnostics, DICOM chest images, and verified e-prescriptions safely on mobile.',
++    body_vi: 'Khi đăng ký tại quầy tiếp đón, người bệnh được cấp tài khoản cổng thông tin cá nhân kèm mật khẩu tạm dùng một lần.\n\nSau khi đổi mật khẩu bảo mật ở lần đăng nhập đầu tiên, người bệnh có thể theo dõi số thứ tự phòng khám theo thời gian thực tại mục Hôm nay, tra cứu đơn thuốc, kết quả xét nghiệm và toàn bộ các báo cáo chẩn đoán hình ảnh đã được bác sĩ ký phát hành.',
++    body_en: 'Upon registration at reception, patients receive a personal portal account with a one-time temporary password.\n\nAfter setting a personal password on first sign-in, patients can track live queue tickets in Today, review prescriptions and laboratory results, and access doctor-signed released radiology reports.',
+     category_vi: 'Hướng dẫn',
+     category_en: 'Patient Guide',
+     image: '/news-qr-portal.png',
+@@ -189,6 +194,8 @@ const REALISTIC_NEWS = [
+     title_en: 'MedVision Deploys Smart Queue Orchestration Reducing Patient Waiting Time by 40%',
+     summary_vi: 'Thuật toán điều phối luồng thông minh tự động chỉ dẫn người bệnh đến phòng khám có tải thấp nhất, giảm thời gian chờ đợi trung bình dưới 15 phút tại sảnh trung tâm và đồng bộ trạng thái số thứ tự trực tiếp.',
+     summary_en: 'Dynamic workload-balancing algorithms automatically direct patients to available consultation rooms, reducing average waiting times to under 15 minutes with live queue synchronization.',
++    body_vi: 'Hệ thống điều phối hàng đợi thông minh của MedVision tự động phân mức ưu tiên Cấp cứu (Emergency), Khẩn (Urgent) và Thông thường (Routine) tại từng phòng khám, phòng xét nghiệm, phòng chụp X-quang, quầy thu ngân và nhà thuốc.\n\nNgay khi hoàn tất các chỉ định cận lâm sàng, hệ thống tự động sinh phiếu tái khám để đưa người bệnh quay lại đúng phòng khám ban đầu hoặc phòng đã điều chuyển.',
++    body_en: 'MedVision smart queue orchestration automatically prioritizes Emergency, Urgent, and Routine tickets across consultation rooms, laboratories, imaging suites, cashier counters, and pharmacy dispensing.\n\nOnce all diagnostic items are verified, a reconsultation ticket automatically routes the patient back to their active consultation room.',
+     category_vi: 'Hoạt động bệnh viện',
+     category_en: 'Hospital Updates',
+     image: '/news-smart-queue.jpg',
+@@ -381,14 +388,7 @@ export function PublicHomePage() {
+     return () => window.removeEventListener('scroll', handleScroll)
+   }, [])
+ 
+-  const getDashboardUrl = () => {
+-    if (!user) return '/login'
+-    if (user.roles.includes('ADMIN')) return '/admin/dashboard'
+-    if (user.roles.includes('DOCTOR')) return '/doctor/dashboard'
+-    if (user.roles.includes('PATIENT')) return '/patient/today'
+-    if (user.roles.includes('RECEPTIONIST')) return '/reception/dashboard'
+-    return '/staff/dashboard'
+-  }
++  const getDashboardUrl = () => (user ? roleHome(user.roles) : '/login')
+ 
+   const content = useQuery({
+     queryKey: ['public-content'],
+@@ -412,6 +412,23 @@ export function PublicHomePage() {
+   ]
+ 
+   const activeAnnouncement = content.data?.posts.find(item => item.kind === 'ANNOUNCEMENT' && item.priority !== 'NORMAL')
++  const mergedNewsCards = [
++    ...(content.data?.posts || [])
++      .filter(p => p.kind === 'NEWS')
++      .map((p, idx) => ({
++        id: `db-${p.id}`,
++        title_vi: p.title_vi,
++        title_en: p.title_en || p.title_vi,
++        summary_vi: p.summary_vi || p.body_vi.slice(0, 180),
++        summary_en: p.summary_en || p.body_en?.slice(0, 180) || p.summary_vi || p.body_vi.slice(0, 180),
++        category_vi: 'Bản tin Bệnh viện',
++        category_en: 'Hospital News',
++        image: REALISTIC_NEWS[idx % REALISTIC_NEWS.length].image,
++        published_at: p.published_at || p.updated_at,
++        slug: p.slug,
++      })),
++    ...REALISTIC_NEWS.filter(item => !(content.data?.posts || []).some(p => p.slug === item.slug)),
++  ]
+ 
+   // Interactive Carousel Slides (with 4s auto timer)
+   const heroSlides = [
+@@ -2009,7 +2026,7 @@ export function PublicHomePage() {
+           </Box>
+ 
+           <Grid container spacing={3}>
+-            {REALISTIC_NEWS.map(post => (
++            {mergedNewsCards.map(post => (
+               <Grid key={post.id} size={{ xs: 12, md: 4 }}>
+                 <motion.div
+                   variants={staggerItemVariants}
+diff --git a/frontend/src/features/public/PublicPostPage.tsx b/frontend/src/features/public/PublicPostPage.tsx
+index 369e9a4..252a892 100644
+--- a/frontend/src/features/public/PublicPostPage.tsx
++++ b/frontend/src/features/public/PublicPostPage.tsx
+@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
+ import { useTranslation } from 'react-i18next'
+ import { api } from '../../services/api/client'
+ import type { PublicPost } from './types'
++import { REALISTIC_NEWS } from './PublicHomePage'
+ import { AmbientOrbs } from '../../components/common/LivingMotion'
+ import { IconArrowRight, IconHospital } from '../../components/common/MedicalIcons'
+ import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
+@@ -19,7 +20,9 @@ export function PublicPostPage() {
+     retry: false,
+   })
+ 
+-  if (post.isPending) {
++  const builtinFallback = REALISTIC_NEWS.find(item => item.slug === slug)
++
++  if (post.isPending && !builtinFallback) {
+     return (
+       <Container maxWidth="md" sx={{ py: 8 }}>
+         <Skeleton height={60} width="60%" sx={{ mb: 2 }} />
+@@ -30,7 +33,7 @@ export function PublicPostPage() {
+     )
+   }
+ 
+-  if (post.isError) {
++  if (post.isError && !builtinFallback) {
+     return (
+       <Container maxWidth="md" sx={{ py: 10 }}>
+         <Alert severity="error" sx={{ borderRadius: 3, mb: 3 }}>
+@@ -43,8 +46,27 @@ export function PublicPostPage() {
+     )
+   }
+ 
+-  const title = english && post.data.title_en ? post.data.title_en : post.data.title_vi
+-  const body = english && post.data.body_en ? post.data.body_en : post.data.body_vi
++  const resolved = post.data ?? (builtinFallback ? {
++    id: String(builtinFallback.id),
++    slug: builtinFallback.slug,
++    kind: 'NEWS' as const,
++    title_vi: builtinFallback.title_vi,
++    title_en: builtinFallback.title_en,
++    summary_vi: builtinFallback.summary_vi,
++    summary_en: builtinFallback.summary_en,
++    body_vi: builtinFallback.body_vi,
++    body_en: builtinFallback.body_en,
++    status: 'PUBLISHED' as const,
++    priority: 'NORMAL' as const,
++    published_at: builtinFallback.published_at,
++    expires_at: null,
++    updated_at: builtinFallback.published_at,
++  } : null)
++
++  if (!resolved) return null
++
++  const title = english && resolved.title_en ? resolved.title_en : resolved.title_vi
++  const body = english && resolved.body_en ? resolved.body_en : resolved.body_vi
+ 
+   return (
+     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', position: 'relative', overflow: 'hidden' }}>
+@@ -110,14 +132,14 @@ export function PublicPostPage() {
+           <Stack spacing={3}>
+             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
+               <Chip
+-                label={post.data.kind === 'NEWS' ? (english ? 'Hospital News' : 'Bản tin Bệnh viện') : (english ? 'Notice' : 'Thông báo')}
++                label={resolved.kind === 'NEWS' ? (english ? 'Hospital News' : 'Bản tin Bệnh viện') : (english ? 'Notice' : 'Thông báo')}
+                 color="primary"
+                 size="small"
+                 sx={{ fontWeight: 800, borderRadius: 1.5 }}
+               />
+-              {post.data.published_at && (
++              {resolved.published_at && (
+                 <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
+-                  {new Date(post.data.published_at).toLocaleString(english ? 'en-US' : 'vi-VN')}
++                  {new Date(resolved.published_at).toLocaleString(english ? 'en-US' : 'vi-VN')}
+                 </Typography>
+               )}
+             </Box>

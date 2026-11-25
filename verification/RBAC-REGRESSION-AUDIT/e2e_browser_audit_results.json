@@ -1,0 +1,231 @@
+{
+  "roles": {
+    "ADMIN": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/admin/dashboard",
+        "/admin/hospital",
+        "/admin/public-content",
+        "/admin/users",
+        "/admin/roles",
+        "/admin/permissions",
+        "/admin/ai-jobs",
+        "/admin/audit"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/reception/dashboard",
+        "/doctor/queue",
+        "/cashier/queue",
+        "/pharmacy/queue",
+        "/staff/studies",
+        "/patient/today"
+      ]
+    },
+    "STAFF": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/staff/dashboard",
+        "/reception/patients",
+        "/reception/queue"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/reception/dashboard",
+        "/staff/studies",
+        "/staff/patients",
+        "/doctor/queue",
+        "/cashier/queue",
+        "/admin/users"
+      ]
+    },
+    "RECEPTIONIST": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/reception/dashboard",
+        "/reception/patients",
+        "/reception/queue"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/doctor/queue",
+        "/cashier/queue",
+        "/pharmacy/queue",
+        "/staff/studies",
+        "/admin/users"
+      ]
+    },
+    "DOCTOR": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/doctor/dashboard",
+        "/doctor/queue",
+        "/doctor/worklist"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/reception/dashboard",
+        "/cashier/queue",
+        "/pharmacy/queue",
+        "/inpatient/admissions",
+        "/admin/users"
+      ]
+    },
+    "CASHIER": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/cashier/queue"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/reception/queue",
+        "/reception/patients",
+        "/doctor/queue",
+        "/pharmacy/queue",
+        "/admin/users"
+      ]
+    },
+    "PHARMACIST": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/pharmacy/queue"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/cashier/queue",
+        "/doctor/queue",
+        "/reception/patients",
+        "/inpatient/admissions",
+        "/admin/users"
+      ]
+    },
+    "LAB_STAFF": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/lab/queue"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/imaging/queue",
+        "/staff/studies",
+        "/doctor/queue",
+        "/cashier/queue",
+        "/admin/users"
+      ]
+    },
+    "IMAGING_STAFF": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/imaging/queue",
+        "/staff/studies"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/lab/queue",
+        "/doctor/queue",
+        "/doctor/worklist",
+        "/cashier/queue",
+        "/admin/users"
+      ]
+    },
+    "INPATIENT_STAFF": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/inpatient/admissions"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/doctor/queue",
+        "/cashier/queue",
+        "/pharmacy/queue",
+        "/staff/studies",
+        "/admin/users"
+      ]
+    },
+    "PATIENT": {
+      "status": "PASS",
+      "sidebarVerified": [
+        "/patient/today",
+        "/patient/visits",
+        "/patient/dashboard",
+        "/patient/studies",
+        "/patient/reports"
+      ],
+      "forbiddenRoutesBlocked": [
+        "/doctor/queue",
+        "/reception/patients",
+        "/cashier/queue",
+        "/staff/studies",
+        "/admin/users"
+      ]
+    }
+  },
+  "flows": {
+    "FlowA_Outpatient": {
+      "status": "PASS",
+      "encounterCode": "E-CE4A0D1F1476",
+      "cashierResult": {
+        "paidStatus": "PAID",
+        "doublePayStatus": 422,
+        "readRoomQueueStatus": 403
+      },
+      "pharmResult": {
+        "doubleDispenseStatus": 409
+      }
+    },
+    "FlowB_Imaging_AI_Report": {
+      "status": "PASS",
+      "studyId": "60ac6ae3-e1be-44db-8dc3-7d5745824fa6",
+      "reportId": "1df1d583-8852-4756-9454-208cec7e967c",
+      "p2IdorCode": 404
+    },
+    "FlowC_Inpatient": {
+      "status": "PASS",
+      "admissionId": "edd9d169-fae3-4ded-9293-07f7b7cb1864"
+    },
+    "FlowD_Admin_Security": {
+      "status": "PASS",
+      "revokeCheck": {
+        "oldTokenAfterRoleChange": 401,
+        "patientsAfterRoleSwap": 403,
+        "billingAfterRoleSwap": 200,
+        "statusAfterDeactivate": 401,
+        "auditCount": 50,
+        "leakedSensitive": false
+      }
+    }
+  },
+  "screenshots": [
+    "00-public-home-1440.png",
+    "00-public-home-mobile-390.png",
+    "role-admin-home.png",
+    "role-admin-blocked-guard.png",
+    "role-staff-home.png",
+    "role-staff-readonly-queue.png",
+    "role-staff-blocked-guard.png",
+    "role-receptionist-home.png",
+    "role-receptionist-blocked-guard.png",
+    "role-doctor-home.png",
+    "role-doctor-blocked-guard.png",
+    "role-cashier-home.png",
+    "role-cashier-blocked-guard.png",
+    "role-pharmacist-home.png",
+    "role-pharmacist-blocked-guard.png",
+    "role-lab_staff-home.png",
+    "role-lab_staff-blocked-guard.png",
+    "role-imaging_staff-home.png",
+    "role-imaging_staff-blocked-guard.png",
+    "role-inpatient_staff-home.png",
+    "role-inpatient_staff-blocked-guard.png",
+    "role-patient-home.png",
+    "role-patient-blocked-guard.png",
+    "flowA-01-reception-patients.png",
+    "flowA-02-doctor-encounter.png",
+    "flowA-03-lab-queue.png",
+    "flowA-04-cashier-billing-before-pay.png",
+    "flowA-05-pharmacy-queue.png",
+    "flowB-01-imaging-patient-detail-readonly.png",
+    "flowB-02-dicom-viewer-imaging-staff.png",
+    "flowB-03-doctor-study-review-draft.png",
+    "flowB-04-patient1-released-report.png",
+    "flowB-05-patient2-anti-idor-404.png",
+    "flowC-01-inpatient-admissions.png",
+    "flowD-01-must-change-password.png",
+    "flowD-02-new-patient-visits-after-pw-change.png",
+    "flowD-03-admin-audit.png"
+  ],
+  "runtimeExceptions": [],
+  "server500Errors": [],
+  "overall": "PASS"
+}

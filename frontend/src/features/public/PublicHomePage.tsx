@@ -11,6 +11,7 @@ import {
 import { alpha } from '@mui/material/styles'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
 import { api, currentUser } from '../../services/api/client'
+import { roleHome } from '../auth/LoginPage'
 import type { PublicContent, PublicPost } from './types'
 import {
   AmbientOrbs, FloatingBadge, PulseDot,
@@ -157,14 +158,16 @@ const REALISTIC_DEPARTMENTS = [
   },
 ]
 
-// Realistic medical news articles
-const REALISTIC_NEWS = [
+// Realistic medical news articles (also used as built-in fallback articles on PublicPostPage)
+export const REALISTIC_NEWS = [
   {
     id: 1,
     title_vi: 'Ứng dụng mô hình AI DenseNet121 & Grad-CAM trong sàng lọc sớm 14 chỉ dấu bệnh lý lồng ngực qua X-quang',
     title_en: 'Deploying DenseNet121 & Grad-CAM AI Model for Early Detection of 14 Chest X-Ray Finding Indications',
     summary_vi: 'MedVision tích hợp giải thuật học sâu DenseNet121 kết hợp bản đồ nhiệt Grad-CAM, hỗ trợ bác sĩ chẩn đoán hình ảnh rà soát xẹp phổi, tràn dịch màng phổi, viêm phổi và nốt mờ nhanh chóng và trực quan.',
     summary_en: 'MedVision integrates DenseNet121 deep neural networks with Grad-CAM heatmaps, assisting radiologists in screening atelectasis, effusion, pneumonia, and nodules with intuitive visual overlays.',
+    body_vi: 'Hệ thống MedVision ứng dụng kiến trúc học sâu DenseNet121 được huấn luyện trên dữ liệu X-quang lồng ngực chuẩn hóa nhằm hỗ trợ sàng lọc 14 chỉ dấu bất thường phổ biến như xẹp phổi, tràn dịch màng phổi, tim to, đông đặc phổi và nốt mờ.\n\nSong song với xác suất gợi ý, bản đồ nhiệt Grad-CAM làm nổi bật vùng giải phẫu đáng chú ý ngay trên trình xem DICOM. Kết quả AI luôn được lưu bất biến và hoàn toàn độc lập với bước Thẩm định chuyên môn (Doctor Review) trước khi bác sĩ ký số phát hành báo cáo.',
+    body_en: 'MedVision deploys a DenseNet121 deep learning architecture trained on standardized chest radiographs to assist clinicians in screening 14 thoracic findings including atelectasis, pleural effusion, cardiomegaly, consolidation, and pulmonary nodules.\n\nAlongside probability indicators, Grad-CAM visual saliency maps highlight regions of interest directly in the DICOM viewer. AI outputs remain strictly immutable and separated from independent Doctor Review prior to report sign-off.',
     category_vi: 'Công nghệ AI',
     category_en: 'AI Technology',
     image: '/news-ai-xray.png',
@@ -177,6 +180,8 @@ const REALISTIC_NEWS = [
     title_en: 'Patient Guide: Accessing Electronic Health Records & DICOM Imaging via Smart QR Code',
     summary_vi: 'Không còn sổ khám giấy hay bảo quản phim X-quang dễ hỏng. Người bệnh tại MedVision chỉ cần quét mã QR cấp tại quầy tiếp đón là có thể xem trực tiếp kết quả cận lâm sàng, ảnh chụp DICOM và đơn thuốc điện tử an toàn trên di động.',
     summary_en: 'Eliminating paper records and fragile film: MedVision patients scan their personalized QR code to review lab diagnostics, DICOM chest images, and verified e-prescriptions safely on mobile.',
+    body_vi: 'Khi đăng ký tại quầy tiếp đón, người bệnh được cấp tài khoản cổng thông tin cá nhân kèm mật khẩu tạm dùng một lần.\n\nSau khi đổi mật khẩu bảo mật ở lần đăng nhập đầu tiên, người bệnh có thể theo dõi số thứ tự phòng khám theo thời gian thực tại mục Hôm nay, tra cứu đơn thuốc, kết quả xét nghiệm và toàn bộ các báo cáo chẩn đoán hình ảnh đã được bác sĩ ký phát hành.',
+    body_en: 'Upon registration at reception, patients receive a personal portal account with a one-time temporary password.\n\nAfter setting a personal password on first sign-in, patients can track live queue tickets in Today, review prescriptions and laboratory results, and access doctor-signed released radiology reports.',
     category_vi: 'Hướng dẫn',
     category_en: 'Patient Guide',
     image: '/news-qr-portal.png',
@@ -189,6 +194,8 @@ const REALISTIC_NEWS = [
     title_en: 'MedVision Deploys Smart Queue Orchestration Reducing Patient Waiting Time by 40%',
     summary_vi: 'Thuật toán điều phối luồng thông minh tự động chỉ dẫn người bệnh đến phòng khám có tải thấp nhất, giảm thời gian chờ đợi trung bình dưới 15 phút tại sảnh trung tâm và đồng bộ trạng thái số thứ tự trực tiếp.',
     summary_en: 'Dynamic workload-balancing algorithms automatically direct patients to available consultation rooms, reducing average waiting times to under 15 minutes with live queue synchronization.',
+    body_vi: 'Hệ thống điều phối hàng đợi thông minh của MedVision tự động phân mức ưu tiên Cấp cứu (Emergency), Khẩn (Urgent) và Thông thường (Routine) tại từng phòng khám, phòng xét nghiệm, phòng chụp X-quang, quầy thu ngân và nhà thuốc.\n\nNgay khi hoàn tất các chỉ định cận lâm sàng, hệ thống tự động sinh phiếu tái khám để đưa người bệnh quay lại đúng phòng khám ban đầu hoặc phòng đã điều chuyển.',
+    body_en: 'MedVision smart queue orchestration automatically prioritizes Emergency, Urgent, and Routine tickets across consultation rooms, laboratories, imaging suites, cashier counters, and pharmacy dispensing.\n\nOnce all diagnostic items are verified, a reconsultation ticket automatically routes the patient back to their active consultation room.',
     category_vi: 'Hoạt động bệnh viện',
     category_en: 'Hospital Updates',
     image: '/news-smart-queue.jpg',
@@ -381,14 +388,7 @@ export function PublicHomePage() {
     return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
-  const getDashboardUrl = () => {
-    if (!user) return '/login'
-    if (user.roles.includes('ADMIN')) return '/admin/dashboard'
-    if (user.roles.includes('DOCTOR')) return '/doctor/dashboard'
-    if (user.roles.includes('PATIENT')) return '/patient/today'
-    if (user.roles.includes('RECEPTIONIST')) return '/reception/dashboard'
-    return '/staff/dashboard'
-  }
+  const getDashboardUrl = () => (user ? roleHome(user.roles) : '/login')
 
   const content = useQuery({
     queryKey: ['public-content'],
@@ -412,6 +412,23 @@ export function PublicHomePage() {
   ]
 
   const activeAnnouncement = content.data?.posts.find(item => item.kind === 'ANNOUNCEMENT' && item.priority !== 'NORMAL')
+  const mergedNewsCards = [
+    ...(content.data?.posts || [])
+      .filter(p => p.kind === 'NEWS')
+      .map((p, idx) => ({
+        id: `db-${p.id}`,
+        title_vi: p.title_vi,
+        title_en: p.title_en || p.title_vi,
+        summary_vi: p.summary_vi || p.body_vi.slice(0, 180),
+        summary_en: p.summary_en || p.body_en?.slice(0, 180) || p.summary_vi || p.body_vi.slice(0, 180),
+        category_vi: 'Bản tin Bệnh viện',
+        category_en: 'Hospital News',
+        image: REALISTIC_NEWS[idx % REALISTIC_NEWS.length].image,
+        published_at: p.published_at || p.updated_at,
+        slug: p.slug,
+      })),
+    ...REALISTIC_NEWS.filter(item => !(content.data?.posts || []).some(p => p.slug === item.slug)),
+  ]
 
   // Interactive Carousel Slides (with 4s auto timer)
   const heroSlides = [
@@ -2009,7 +2026,7 @@ export function PublicHomePage() {
           </Box>
 
           <Grid container spacing={3}>
-            {REALISTIC_NEWS.map(post => (
+            {mergedNewsCards.map(post => (
               <Grid key={post.id} size={{ xs: 12, md: 4 }}>
                 <motion.div
                   variants={staggerItemVariants}

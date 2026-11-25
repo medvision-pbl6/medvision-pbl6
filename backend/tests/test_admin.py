@@ -44,21 +44,28 @@ def test_admin_lifecycle_revokes_sessions_and_audit_is_restricted(client: TestCl
     assert audit["total"] >= 2
     assert password not in str(audit)
 
-    patient = client.post("/api/v1/patients", headers=staff, json={
+    receptionist = login(client, "receptionist")
+    imaging_staff = login(client, "imaging_staff")
+    assert client.post("/api/v1/patients", headers=admin, json={
+        "full_name": "Admin clinical write blocked", "date_of_birth": "1990-01-01", "sex": "UNKNOWN",
+    }).status_code == 403
+    assert client.get("/api/v1/patients", headers=admin).status_code == 403
+
+    patient = client.post("/api/v1/patients", headers=receptionist, json={
         "full_name": "Synthetic linked patient", "date_of_birth": "1990-01-01", "sex": "UNKNOWN",
     }).json()
-    linked = client.post(f"/api/v1/patients/{patient['id']}/portal-account", headers=staff, json={"email": email})
+    linked = client.post(f"/api/v1/patients/{patient['id']}/portal-account", headers=receptionist, json={"email": email})
     assert linked.status_code == 200 and linked.json()["user_id"] == user["id"]
-    assert client.post(f"/api/v1/patients/{patient['id']}/portal-account", headers=staff,
+    assert client.post(f"/api/v1/patients/{patient['id']}/portal-account", headers=receptionist,
                        json={"email": email}).status_code == 409
     assert client.patch("/api/v1/admin/users/" + user["id"], headers=admin, json={
-        "display_name": "Synthetic multi-role account", "is_active": True, "roles": ["PATIENT", "STAFF"],
+        "display_name": "Synthetic multi-role account", "is_active": True, "roles": ["PATIENT", "IMAGING_STAFF"],
     }).status_code == 200
     auth = client.post("/api/v1/auth/login", json={"email": email, "password": password}).json()
     combined = {"Authorization": "Bearer " + auth["access_token"]}
-    other_patient = next(p for p in client.get("/api/v1/patients", headers=staff).json()["items"]
+    other_patient = next(p for p in client.get("/api/v1/patients", headers=imaging_staff).json()["items"]
                          if p["code"] == "DEMO-P001")
-    other_study = client.post("/api/v1/studies", headers=staff, json={
+    other_study = client.post("/api/v1/studies", headers=imaging_staff, json={
         "patient_id": other_patient["id"], "description": "Synthetic ownership test",
     }).json()
     assert client.get(f"/api/v1/studies/{other_study['id']}", headers=combined).status_code == 200

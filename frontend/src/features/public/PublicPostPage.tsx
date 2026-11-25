@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../services/api/client'
 import type { PublicPost } from './types'
+import { REALISTIC_NEWS } from './PublicHomePage'
 import { AmbientOrbs } from '../../components/common/LivingMotion'
 import { IconArrowRight, IconHospital } from '../../components/common/MedicalIcons'
 import { LanguageSwitcher } from '../../components/common/LanguageSwitcher'
@@ -19,7 +20,9 @@ export function PublicPostPage() {
     retry: false,
   })
 
-  if (post.isPending) {
+  const builtinFallback = REALISTIC_NEWS.find(item => item.slug === slug)
+
+  if (post.isPending && !builtinFallback) {
     return (
       <Container maxWidth="md" sx={{ py: 8 }}>
         <Skeleton height={60} width="60%" sx={{ mb: 2 }} />
@@ -30,7 +33,7 @@ export function PublicPostPage() {
     )
   }
 
-  if (post.isError) {
+  if (post.isError && !builtinFallback) {
     return (
       <Container maxWidth="md" sx={{ py: 10 }}>
         <Alert severity="error" sx={{ borderRadius: 3, mb: 3 }}>
@@ -43,8 +46,27 @@ export function PublicPostPage() {
     )
   }
 
-  const title = english && post.data.title_en ? post.data.title_en : post.data.title_vi
-  const body = english && post.data.body_en ? post.data.body_en : post.data.body_vi
+  const resolved = post.data ?? (builtinFallback ? {
+    id: String(builtinFallback.id),
+    slug: builtinFallback.slug,
+    kind: 'NEWS' as const,
+    title_vi: builtinFallback.title_vi,
+    title_en: builtinFallback.title_en,
+    summary_vi: builtinFallback.summary_vi,
+    summary_en: builtinFallback.summary_en,
+    body_vi: builtinFallback.body_vi,
+    body_en: builtinFallback.body_en,
+    status: 'PUBLISHED' as const,
+    priority: 'NORMAL' as const,
+    published_at: builtinFallback.published_at,
+    expires_at: null,
+    updated_at: builtinFallback.published_at,
+  } : null)
+
+  if (!resolved) return null
+
+  const title = english && resolved.title_en ? resolved.title_en : resolved.title_vi
+  const body = english && resolved.body_en ? resolved.body_en : resolved.body_vi
 
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', position: 'relative', overflow: 'hidden' }}>
@@ -110,14 +132,14 @@ export function PublicPostPage() {
           <Stack spacing={3}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
               <Chip
-                label={post.data.kind === 'NEWS' ? (english ? 'Hospital News' : 'Bản tin Bệnh viện') : (english ? 'Notice' : 'Thông báo')}
+                label={resolved.kind === 'NEWS' ? (english ? 'Hospital News' : 'Bản tin Bệnh viện') : (english ? 'Notice' : 'Thông báo')}
                 color="primary"
                 size="small"
                 sx={{ fontWeight: 800, borderRadius: 1.5 }}
               />
-              {post.data.published_at && (
+              {resolved.published_at && (
                 <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                  {new Date(post.data.published_at).toLocaleString(english ? 'en-US' : 'vi-VN')}
+                  {new Date(resolved.published_at).toLocaleString(english ? 'en-US' : 'vi-VN')}
                 </Typography>
               )}
             </Box>

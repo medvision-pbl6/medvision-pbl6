@@ -762,7 +762,10 @@ export function DoctorEncounterPage() {
         <Stack spacing={1.5}>
           {diagnosticItems.length ? (
             diagnosticItems.map((item) => {
-              const linkedStudy = studiesList.find((s) => s.description === item.service.name_vi) || null
+              const linkedStudy =
+                studiesList.find((s) => s.diagnostic_order_item_id === item.id) ||
+                studiesList.find((s) => s.description === item.service.name_vi) ||
+                null
               return (
                 <Card key={item.id} variant="outlined" sx={{ borderRadius: 2.5 }}>
                   <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
@@ -1092,7 +1095,7 @@ export function DoctorEncounterPage() {
               fullWidth
             >
               {departments.data
-                ?.filter((d) => d.code === 'INPATIENT' || d.code === 'GENERAL')
+                ?.filter((d) => d.kind === 'INPATIENT' || d.code === 'INPATIENT' || d.rooms.some((r) => r.room_type === 'WARD'))
                 .map((d) => (
                   <MenuItem key={d.id} value={d.id}>
                     {d.name_vi}

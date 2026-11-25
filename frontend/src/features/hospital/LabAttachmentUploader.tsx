@@ -1,4 +1,4 @@
-﻿import { useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, Button, Stack, Typography } from '@mui/material'
 import { api } from '../../services/api/client'
@@ -19,7 +19,9 @@ export function LabAttachmentUploader({ itemId }: { itemId: string }) {
   } })
   const upload = useMutation({ mutationFn: () => {
     if (!file) throw new Error('Chọn tệp trước khi tải lên')
-    return api('/diagnostic-items/' + itemId + '/attachments?title=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': file.type }, body: file })
+    const lower = file.name.toLowerCase()
+    const mime = file.type || (lower.endsWith('.pdf') ? 'application/pdf' : lower.endsWith('.png') ? 'image/png' : 'image/jpeg')
+    return api('/diagnostic-items/' + itemId + '/attachments?title=' + encodeURIComponent(file.name), { method: 'POST', headers: { 'Content-Type': mime }, body: file })
   }, onSuccess: () => { setFile(null); void cache.invalidateQueries({ queryKey: ['lab-attachments', itemId] }) } })
   return <Stack spacing={1}><Typography sx={{ fontWeight: 700 }}>Tệp kết quả (PDF, JPEG, PNG)</Typography><input aria-label="Chọn tệp kết quả" type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setFile(event.target.files?.[0] || null)} /><Button variant="outlined" disabled={!file || upload.isPending} onClick={() => upload.mutate()}>Tải tệp lên hồ sơ</Button>{upload.error instanceof Error && <Alert severity="error">{upload.error.message}</Alert>}{list.data?.map(row => <Button key={row.id} sx={{ alignSelf: 'flex-start' }} onClick={() => download.mutate(row)}>Tải xuống {row.title} · {Math.ceil(row.size_bytes / 1024)} KB</Button>)}{download.error instanceof Error && <Alert severity="error">{download.error.message}</Alert>}</Stack>
 }

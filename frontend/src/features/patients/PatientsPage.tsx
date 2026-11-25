@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Alert, Button, Dialog, DialogContent, DialogTitle, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField } from '@mui/material'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
-import { api } from '../../services/api/client'
+import { Link, useOutletContext } from 'react-router-dom'
+import { api, type CurrentUser } from '../../services/api/client'
 import type { Page, Patient } from '../../services/api/types'
 import { PageTitle, QueryState } from '../../components/common/QueryState'
 import { useTranslation } from 'react-i18next'
@@ -11,6 +11,8 @@ const empty = { full_name: '', date_of_birth: '', sex: 'UNKNOWN', phone: '', add
 
 export function PatientsPage() {
   const { t } = useTranslation(['patient', 'common'])
+  const me = useOutletContext<CurrentUser>()
+  const canWritePatient = me.permissions.includes('patients.write')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [open, setOpen] = useState(false)
@@ -23,7 +25,7 @@ export function PatientsPage() {
     <PageTitle title={t('title')} subtitle={t('subtitle')} />
     <Stack direction="row" spacing={2} sx={{ mb: 3 }}>
       <TextField label={t('searchLabel')} size="small" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} sx={{ flex: 1 }} />
-      <Button variant="contained" onClick={() => { create.reset(); setOpen(true) }}>{t('newPatient')}</Button>
+      {canWritePatient && <Button variant="contained" onClick={() => { create.reset(); setOpen(true) }}>{t('newPatient')}</Button>}
     </Stack>
     {create.isSuccess && <Alert severity="success" sx={{ mb: 2 }}>{t('createdSuccess')}</Alert>}
     <QueryState pending={patients.isPending} error={patients.error} retry={patients.refetch} />

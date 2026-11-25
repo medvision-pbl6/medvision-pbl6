@@ -4,7 +4,8 @@ import {
   Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { api } from '../../services/api/client'
+import { Link, useOutletContext } from 'react-router-dom'
+import { api, type CurrentUser } from '../../services/api/client'
 import type { Page, Patient } from '../../services/api/types'
 import { PageTitle, QueryState } from '../../components/common/QueryState'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +20,8 @@ interface ReceptionPatientSummary {
 
 export function ReceptionPatientLookupPage() {
   const { t } = useTranslation()
+  const me = useOutletContext<CurrentUser>()
+  const canWritePatient = me.permissions.includes('patients.write')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
@@ -191,9 +194,22 @@ export function ReceptionPatientLookupPage() {
                     Ngày sinh: {summary.data.date_of_birth}
                   </Typography>
                 </Box>
-                <Button size="small" color="inherit" onClick={() => setSelectedId(null)}>
-                  Đóng chi tiết
-                </Button>
+                <Stack direction="row" spacing={1}>
+                  {canWritePatient && (
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      component={Link}
+                      to={'/staff/patients/' + summary.data.id}
+                      sx={{ fontWeight: 700 }}
+                    >
+                      Chỉnh sửa liên hệ & Cổng BN
+                    </Button>
+                  )}
+                  <Button size="small" color="inherit" onClick={() => setSelectedId(null)}>
+                    Đóng chi tiết
+                  </Button>
+                </Stack>
               </Stack>
 
               <Divider sx={{ my: 2.5 }} />

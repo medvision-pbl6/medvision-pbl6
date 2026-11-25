@@ -23,6 +23,9 @@ router = APIRouter(prefix="/patients", tags=["patients"])
 Reader = Annotated[Actor, Depends(require("patients.read"))]
 Writer = Annotated[Actor, Depends(require("patients.write"))]
 
+CLINICAL_PATIENT_PERMS = {"consultations.write", "clinical.read", "orders.read", "admissions.read"}
+ClinicalWriter = Annotated[Actor, Depends(require("consultations.write"))]
+
 
 def mask_citizen_id(value: str) -> str:
     value = value.strip()
@@ -35,7 +38,9 @@ def mask_citizen_id(value: str) -> str:
 def patient_list_projection(patient: Patient) -> dict[str, Any]:
     data = serialize(patient)
     data.pop("citizen_id", None)
+    data.pop("insurance_number", None)
     data["citizen_id_masked"] = mask_citizen_id(patient.citizen_id)
+    data["insurance_number_masked"] = mask_citizen_id(patient.insurance_number)
     return data
 
 
@@ -83,7 +88,11 @@ async def create_patient(payload: PatientInput, request: Request, db: Db, actor:
 
 @router.get("/{patient_id}")
 async def patient_detail(patient_id: UUID, db: Db, actor: Reader) -> dict[str, Any]:
+    if not (CLINICAL_PATIENT_PERMS & actor.permissions) and "patients.write" not in actor.permissions:
+        raise DomainError("FORBIDDEN", "Guidance staff must use the masked reception summary endpoint", 403)
     patient = await get_row(db, Patient, patient_id)
+    if not (CLINICAL_PATIENT_PERMS & actor.permissions):
+        return {**patient_list_projection(patient), "medical_history": [], "medications": []}
     result = serialize(patient)
     result["medical_history"] = [serialize(r) for r in await db.scalars(select(MedicalHistory).where(
         MedicalHistory.patient_id == patient_id, MedicalHistory.is_active))]
@@ -118,7 +127,7 @@ async def update_patient(patient_id: UUID, payload: PatientUpdate, request: Requ
 
 
 @router.post("/{patient_id}/history", status_code=201)
-async def add_history(patient_id: UUID, payload: HistoryInput, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
+async def add_history(patient_id: UUID, payload: HistoryInput, request: Request, db: Db, actor: ClinicalWriter) -> dict[str, Any]:
     await get_row(db, Patient, patient_id)
     row = MedicalHistory(patient_id=patient_id, description=payload.description)
     db.add(row)
@@ -129,7 +138,7 @@ async def add_history(patient_id: UUID, payload: HistoryInput, request: Request,
 
 
 @router.post("/{patient_id}/medications", status_code=201)
-async def add_medication(patient_id: UUID, payload: MedicationInput, request: Request, db: Db, actor: Writer) -> dict[str, Any]:
+async def add_medication(patient_id: UUID, payload: MedicationInput, request: Request, db: Db, actor: ClinicalWriter) -> dict[str, Any]:
     await get_row(db, Patient, patient_id)
     row = Medication(patient_id=patient_id, **payload.model_dump())
     db.add(row)

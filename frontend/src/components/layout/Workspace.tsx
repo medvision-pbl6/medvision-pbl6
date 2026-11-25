@@ -71,9 +71,6 @@ const navigation: Record<string, [string, string][]> = {
     ['nav.dashboard', '/admin/dashboard'],
     ['hospital.admin', '/admin/hospital'],
     ['nav.publicContent', '/admin/public-content'],
-    ['hospital.reception', '/reception/dashboard'],
-    ['hospital.patientLookup', '/reception/patients'],
-    ['hospital.queue', '/reception/queue'],
     ['nav.users', '/admin/users'],
     ['nav.roles', '/admin/roles'],
     ['nav.permissions', '/admin/permissions'],
@@ -83,15 +80,15 @@ const navigation: Record<string, [string, string][]> = {
 }
 
 const pathRoles: Record<string, string[]> = {
-  reception: ['RECEPTIONIST', 'STAFF', 'ADMIN'],
-  doctor: ['DOCTOR', 'ADMIN'],
-  lab: ['LAB_STAFF', 'ADMIN'],
-  imaging: ['IMAGING_STAFF', 'ADMIN'],
-  cashier: ['CASHIER', 'ADMIN'],
-  pharmacy: ['PHARMACIST', 'ADMIN'],
-  inpatient: ['INPATIENT_STAFF', 'ADMIN'],
-  patient: ['PATIENT', 'ADMIN'],
-  staff: ['STAFF', 'IMAGING_STAFF', 'ADMIN'],
+  reception: ['RECEPTIONIST', 'STAFF'],
+  doctor: ['DOCTOR'],
+  lab: ['LAB_STAFF'],
+  imaging: ['IMAGING_STAFF'],
+  cashier: ['CASHIER'],
+  pharmacy: ['PHARMACIST'],
+  inpatient: ['INPATIENT_STAFF'],
+  patient: ['PATIENT'],
+  staff: ['STAFF', 'IMAGING_STAFF', 'DOCTOR', 'RECEPTIONIST'],
   admin: ['ADMIN'],
 }
 
@@ -167,10 +164,15 @@ export function Workspace() {
   const baseAllowed = !pathRoles[section] || pathRoles[section].some((role) => me.data.roles.includes(role))
   const receptionWriteBlocked =
     location.pathname === '/reception/dashboard' && !me.data.permissions.includes('encounters.write')
+  const isStaffPatientRoute = location.pathname.startsWith('/staff/patients')
   const staffClinicalBlocked =
     section === 'staff' &&
     location.pathname !== '/staff/dashboard' &&
-    !me.data.permissions.includes('studies.read')
+    !(isStaffPatientRoute
+      ? me.data.permissions.includes('studies.read') ||
+        me.data.permissions.includes('patients.write') ||
+        me.data.permissions.includes('consultations.write')
+      : me.data.permissions.includes('studies.read'))
   const allowed = baseAllowed && !receptionWriteBlocked && !staffClinicalBlocked
 
   // Render sidebar menu groups

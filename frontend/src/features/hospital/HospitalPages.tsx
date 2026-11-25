@@ -182,7 +182,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
             ))}
         </TextField>
 
-        {canWriteQueue && (
+        {doctor && canWriteQueue && (
           <Button
             variant="contained"
             disabled={!roomId || action.isPending}
@@ -291,7 +291,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
 
                       <StateBadge value={ticket.status} />
 
-                      {canWriteQueue && ticket.status === 'CALLED' && (
+                      {doctor && canWriteQueue && ticket.status === 'CALLED' && (
                         <Button
                           variant="contained"
                           color="primary"
@@ -303,7 +303,7 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                         </Button>
                       )}
 
-                      {canWriteQueue && ticket.status === 'IN_SERVICE' && (
+                      {doctor && canWriteQueue && ticket.status === 'IN_SERVICE' && (
                         <Button
                           variant="contained"
                           color="success"
@@ -328,11 +328,14 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                         </Button>
                       )}
 
-                      {canWriteQueue && (
+                      {canWriteQueue && ['WAITING', 'CALLED'].includes(ticket.status) && (
                         <Button
                           size="small"
                           variant="outlined"
-                          onClick={() => setTransferId(transferId === ticket.id ? '' : ticket.id)}
+                          onClick={() => {
+                            setTransferId(transferId === ticket.id ? '' : ticket.id)
+                            setDestinationRoomId('')
+                          }}
                         >
                           Chuyển phòng
                         </Button>
@@ -366,7 +369,19 @@ export function QueuePage({ doctor = false }: { doctor?: boolean }) {
                           size="small"
                         >
                           {rooms
-                            .filter((room) => room.id !== roomId)
+                            .filter((room) => {
+                              if (room.id === roomId) return false
+                              const expectedType: Record<string, string> = {
+                                CONSULTATION: 'CONSULTATION',
+                                RECONSULTATION: 'CONSULTATION',
+                                LAB: 'LAB',
+                                IMAGING: 'IMAGING',
+                                BILLING: 'BILLING',
+                                PHARMACY: 'PHARMACY',
+                              }
+                              const targetType = ticket.queue_kind ? expectedType[ticket.queue_kind] : undefined
+                              return !targetType || room.room_type === targetType
+                            })
                             .map((room) => (
                               <MenuItem key={room.id} value={room.id}>
                                 <b>{room.code}</b> · {room.name}

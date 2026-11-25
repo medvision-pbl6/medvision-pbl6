@@ -59,15 +59,15 @@ Hệ thống được thiết kế theo mô hình mô-đun tách lớp giữa h�
 | Vai trò (Role) | Số quyền | Workspace / Tuyến đường chính | Nhiệm vụ cốt lõi trong luồng bệnh viện |
 |---|---:|---|---|
 | `PATIENT` | 4 | `/patient/today`, `/patient/visits`, `/patient/studies`, `/patient/reports` | Đăng nhập username/email/SĐT, đổi MK lần đầu, xem STT, lịch sử khám, đơn thuốc, ảnh DICOM và báo cáo đã phát hành (Anti-IDOR 404). |
-| `RECEPTIONIST` | 6 | `/reception`, `/reception/patients`, `/reception/queue` | Tiếp đón 7 bước, kiểm tra trùng CCCD/SĐT, tra cứu che CCCD, tạo Encounter và phát hành STT. |
+| `RECEPTIONIST` | 6 | `/reception/dashboard`, `/reception/patients`, `/reception/queue` | Tiếp đón 7 bước, kiểm tra trùng CCCD/SĐT, tra cứu che CCCD, tạo Encounter và phát hành STT. |
 | `STAFF` | 3 | `/staff/dashboard`, `/reception/patients`, `/reception/queue` | Nhân viên Hướng dẫn / Điều phối sảnh (Chỉ đọc): xem sơ đồ Khoa/Phòng/Tầng, tra cứu tóm tắt BN che CCCD và xem bảng hàng đợi chỉ dẫn người bệnh; chặn mọi thao tác ghi/CĐHA/quản trị. |
-| `DOCTOR` | 16 | `/doctor/queue`, `/doctor/encounters/:id`, `/staff/studies/:id` | Gọi khám, nhập sinh hiệu & tự tính BMI, chạy CDS gợi ý, chỉ định XN/CĐHA, thẩm định `DoctorReview` độc lập `AIResult`, ký phát hành báo cáo, kê đơn thuốc, chỉ định nhập viện. |
+| `DOCTOR` | 16 | `/doctor/queue`, `/doctor/encounters/:id`, `/doctor/studies/:id` | Gọi khám, nhập sinh hiệu & tự tính BMI, chạy CDS gợi ý, chỉ định XN/CĐHA, thẩm định `DoctorReview` độc lập `AIResult`, ký phát hành báo cáo, kê đơn thuốc, chỉ định nhập viện. |
 | `LAB_STAFF` | 6 | `/lab/queue` | Tiếp nhận chỉ định XN theo quy trình 2 bước (Lọc hàng đợi → Nhập bảng chỉ số 5 cột có Auto-Flag), đính kèm PDF/ảnh. |
 | `IMAGING_STAFF` | 13 | `/imaging/queue`, `/staff/studies/:id/setup` | Nhận y lệnh CĐHA, tạo Study, ghi nhận thông tin lâm sàng trước chụp, tải tệp DICOM `.dcm`, ingest metadata bất biến, kích hoạt AI Vision & Hermes Mock. |
-| `CASHIER` | 5 | `/cashier/queue` | Kiểm tra hóa đơn chi tiết (khám + CLS + thuốc), thu tiền mặt / VietQR, mở khóa điều kiện cấp phát thuốc. |
+| `CASHIER` | 4 | `/cashier/queue` | Kiểm tra hóa đơn chi tiết (khám + CLS + thuốc), gọi số riêng quầy thu ngân (`BILLING`), thu tiền mặt / VietQR, mở khóa điều kiện cấp phát thuốc. |
 | `PHARMACIST` | 3 | `/pharmacy/queue` | Tiếp nhận đơn thuốc đã thanh toán (`PAID`), đối chiếu từng thuốc, chặn xuất nếu chưa `PAID`, xác nhận xuất kho (`DISPENSED`). |
 | `INPATIENT_STAFF` | 6 | `/inpatient/admissions` | Tiếp nhận yêu cầu nhập viện, xếp giường trống (`OCCUPIED`), điều chuyển giường, xuất viện và giải phóng giường (`AVAILABLE`). |
-| `ADMIN` | 24 | `/admin`, `/admin/users`, `/roles`, `/permissions`, `/hospital`, `/audit`, `/ai-jobs` | Quản trị tài khoản 10 Role, danh mục 35 quyền, cấu hình Tầng/Khoa/Phòng/Giường/Dịch vụ, giám sát AI Jobs & Audit Log bất biến. |
+| `ADMIN` | 3 | `/admin`, `/admin/users`, `/roles`, `/permissions`, `/hospital`, `/audit`, `/ai-jobs` | Quản trị tài khoản 10 Role, danh mục 35 quyền, cấu hình Tầng/Khoa/Phòng/Giường/Dịch vụ, giám sát AI Jobs & Audit Log bất biến (tách biệt hoàn toàn khỏi thao tác lâm sàng/tài chính). |
 
 ## 1.4. Các chức năng trọng tâm đã hoàn thiện trên hệ thống
 

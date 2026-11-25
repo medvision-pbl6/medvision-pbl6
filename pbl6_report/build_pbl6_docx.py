@@ -695,10 +695,10 @@ class ReportBuilder:
             ["DOCTOR", "16", "/doctor/queue, /encounters/:id, /studies/:id", "Gọi khám, nhập sinh hiệu & tự tính BMI, chạy CDS gợi ý, chỉ định CLS, ký DoctorReview độc lập AIResult, kê đơn, chỉ định nhập viện."],
             ["LAB_STAFF", "6", "/lab/queue", "Thực hiện xét nghiệm 2 bước: Lọc danh mục/trạng thái -> Nhập bảng chỉ số 5 cột có Auto-Flag, đính kèm PDF/ảnh."],
             ["IMAGING_STAFF", "13", "/imaging/queue, /staff/studies/:id/setup", "Nhận y lệnh CĐHA, tạo Study, nhập lâm sàng trước chụp, tải tệp DICOM (.dcm), ingest metadata bất biến, kích hoạt AI Vision & Hermes Mock."],
-            ["CASHIER", "5", "/cashier/queue", "Kiểm tra hóa đơn chi tiết (khám + CLS + thuốc), thu tiền mặt / VietQR, mở khóa điều kiện cấp phát thuốc."],
+            ["CASHIER", "4", "/cashier/queue", "Kiểm tra hóa đơn chi tiết (khám + CLS + thuốc), gọi số riêng quầy thu ngân (BILLING), thu tiền mặt / VietQR, mở khóa cấp phát thuốc."],
             ["PHARMACIST", "3", "/pharmacy/queue", "Tiếp nhận đơn thuốc đã thanh toán PAID, đối chiếu từng thuốc, chặn xuất nếu chưa PAID, xác nhận xuất kho DISPENSED."],
             ["INPATIENT_STAFF", "6", "/inpatient/admissions", "Tiếp nhận yêu cầu nhập viện, xếp giường trống (OCCUPIED), điều chuyển giường, hoàn tất xuất viện và giải phóng giường (AVAILABLE)."],
-            ["ADMIN", "24", "/admin, /users, /roles, /hospital, /audit, /ai-jobs", "Quản trị tài khoản 10 Role, danh mục 35 quyền, cấu hình Tầng/Khoa/Phòng/Giường/Dịch vụ, giám sát AI Jobs & Audit Log bất biến."],
+            ["ADMIN", "3", "/admin, /users, /roles, /hospital, /audit, /ai-jobs", "Quản trị tài khoản 10 Role, danh mục 35 quyền, cấu hình Tầng/Khoa/Phòng/Giường/Dịch vụ, giám sát AI Jobs & Audit Log bất biến (cô lập lâm sàng)."],
         ]
         self.add_table("Danh mục 10 Vai trò, số quyền thực tế và không gian làm việc", ["Role", "Quyền", "Workspace / Route", "Nhiệm vụ cốt lõi trong luồng bệnh viện"], roles_tbl, [1.1, 0.55, 1.85, 2.8], font_pt=9.5)
 

@@ -55,7 +55,6 @@ router = APIRouter(tags=["hospital-care"])
 Doctor = Annotated[Actor, Depends(require("consultations.write"))]
 OrderWriter = Annotated[Actor, Depends(require("orders.write"))]
 ResultWriter = Annotated[Actor, Depends(require("results.write"))]
-ResultReader = Annotated[Actor, Depends(require("results.read"))]
 Cashier = Annotated[Actor, Depends(require("billing.write"))]
 Pharmacist = Annotated[Actor, Depends(require("pharmacy.write"))]
 AdmissionWriter = Annotated[Actor, Depends(require("admissions.write"))]
@@ -65,6 +64,33 @@ async def encounter_orders(db: Db, encounter_id: UUID) -> list[DiagnosticOrderIt
     return list(await db.scalars(select(DiagnosticOrderItem).join(
         DiagnosticOrder, DiagnosticOrder.id == DiagnosticOrderItem.order_id)
         .where(DiagnosticOrder.encounter_id == encounter_id)))
+
+
+async def close_consultation_tickets(
+    db: Db,
+    encounter_id: UUID,
+    actor_id: UUID,
+    request: Request | None = None,
+) -> None:
+    open_tickets = list(
+        await db.scalars(
+            select(QueueTicket)
+            .where(
+                QueueTicket.encounter_id == encounter_id,
+                QueueTicket.queue_kind.in_(["CONSULTATION", "RECONSULTATION"]),
+                QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"]),
+            )
+            .with_for_update()
+        )
+    )
+    for ticket in open_tickets:
+        if ticket.status == "WAITING":
+            transition_ticket(db, ticket, "CALLED", actor_id, request)
+            transition_ticket(db, ticket, "IN_SERVICE", actor_id, request)
+        elif ticket.status == "CALLED":
+            transition_ticket(db, ticket, "IN_SERVICE", actor_id, request)
+        transition_ticket(db, ticket, "COMPLETED", actor_id, request)
+        ticket.service_ended_at = utcnow()
 
 
 async def ensure_diagnostic_item_access(db: Db, item: DiagnosticOrderItem, actor: Actor) -> ServiceCatalog:
@@ -145,7 +171,7 @@ async def run_decision_support(encounter_id: UUID, request: Request, db: Db, act
 
 
 @router.get("/encounters/{encounter_id}/decision-support")
-async def decision_support_history(encounter_id: UUID, db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
+async def decision_support_history(encounter_id: UUID, db: Db, actor: Doctor) -> list[dict[str, Any]]:
     await accessible_encounter(db, encounter_id, actor)
     runs = list((await db.scalars(select(ClinicalDecisionRun).where(
         ClinicalDecisionRun.encounter_id == encounter_id).order_by(ClinicalDecisionRun.created_at.desc()))).all())
@@ -185,6 +211,7 @@ async def create_order(encounter_id: UUID, payload: OrderInput, request: Request
         db.add(item); await db.flush()
         await room_ticket(db, encounter, room, actor.id, kind=service.category, order_item_id=item.id)
         items.append(item)
+    await close_consultation_tickets(db, encounter.id, actor.id, request=request)
     transition_encounter(db, encounter, "ORDERS_PENDING", actor.id, request=request)
     transition_encounter(db, encounter, "WAITING_DIAGNOSTIC", actor.id, request=request)
     order.status = "WAITING"
@@ -212,7 +239,7 @@ async def diagnostic_queue(db: Db, actor: Annotated[Actor, Depends(require("orde
         .join(ServiceCatalog, ServiceCatalog.id == DiagnosticOrderItem.service_id)
         .outerjoin(Study, Study.diagnostic_order_item_id == DiagnosticOrderItem.id)
         .outerjoin(DiagnosticResult, DiagnosticResult.order_item_id == DiagnosticOrderItem.id)
-        .where(DiagnosticOrderItem.status.in_(["WAITING", "IN_PROGRESS", "COMPLETED"])))
+        .where(DiagnosticOrderItem.status.in_(["WAITING", "IN_PROGRESS", "COMPLETED", "VERIFIED"])))
     if category:
         statement = statement.where(ServiceCatalog.category == category.upper())
     elif allowed_categories is not None:
@@ -272,8 +299,12 @@ async def complete_result(item_id: UUID, payload: ResultInput, request: Request,
 
 
 @router.get("/diagnostic-items/{item_id}/attachments")
-async def diagnostic_attachments(item_id: UUID, db: Db, actor: ResultReader) -> list[dict[str, Any]]:
-    await get_row(db, DiagnosticOrderItem, item_id)
+async def diagnostic_attachments(item_id: UUID, db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
+    item = await get_row(db, DiagnosticOrderItem, item_id)
+    if "results.read" not in actor.permissions:
+        if "results.write" not in actor.permissions:
+            raise DomainError("FORBIDDEN", "Missing permission: results.read", 403)
+        await ensure_diagnostic_item_access(db, item, actor)
     rows = await db.scalars(select(ClinicalDocument).where(
         ClinicalDocument.diagnostic_order_item_id == item_id).order_by(ClinicalDocument.created_at))
     return [serialize(row) for row in rows]
@@ -311,10 +342,15 @@ async def upload_diagnostic_attachment(item_id: UUID, request: Request, db: Db, 
 
 
 @router.get("/diagnostic-attachments/{document_id}/file")
-async def download_diagnostic_attachment(document_id: UUID, db: Db, actor: ResultReader) -> FileResponse:
+async def download_diagnostic_attachment(document_id: UUID, db: Db, actor: CurrentActor) -> FileResponse:
     row = await get_row(db, ClinicalDocument, document_id)
     if row.diagnostic_order_item_id is None:
         raise DomainError("NOT_FOUND", "Attachment not found", 404)
+    if "results.read" not in actor.permissions:
+        if "results.write" not in actor.permissions:
+            raise DomainError("FORBIDDEN", "Missing permission: results.read", 403)
+        item = await get_row(db, DiagnosticOrderItem, row.diagnostic_order_item_id)
+        await ensure_diagnostic_item_access(db, item, actor)
     return FileResponse(storage.path(row.storage_key), media_type=row.mime_type,
                         filename=row.title, headers={"X-Content-Type-Options": "nosniff"})
 
@@ -379,6 +415,7 @@ async def treatment_plan(encounter_id: UUID, payload: TreatmentInput, request: R
     instruction = CareInstruction(encounter_id=encounter.id, approved_by=actor.id,
                                   **payload.model_dump(exclude={"prescriptions"}))
     db.add(instruction)
+    await close_consultation_tickets(db, encounter.id, actor.id, request=request)
     transition_encounter(db, encounter, "TREATMENT_PLANNED", actor.id, request=request)
     transition_encounter(db, encounter, "WAITING_PAYMENT", actor.id, request=request)
     services = (await db.execute(select(ServiceCatalog.name_vi, ServiceCatalog.price)
@@ -579,6 +616,7 @@ async def request_admission(encounter_id: UUID, payload: AdmissionInput, request
     row = Admission(encounter_id=encounter.id, department_id=payload.department_id,
                     requested_by=actor.id, reason=payload.reason)
     db.add(row); await db.flush()
+    await close_consultation_tickets(db, encounter.id, actor.id, request=request)
     transition_encounter(db, encounter, "ADMISSION_REQUESTED", actor.id, request=request)
     transition_encounter(db, encounter, "BED_ASSIGNMENT", actor.id, request=request)
     record(db, actor.id, "admission.request", "admission", row.id, request=request)

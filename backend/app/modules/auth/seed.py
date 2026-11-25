@@ -2,7 +2,7 @@
 import asyncio
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -38,19 +38,14 @@ ROLE_GRANTS = {
         "queues.read", "queues.write", "studies.read", "studies.write",
         "clinical.read", "clinical.write", "images.read", "images.write", "jobs.write",
     },
-    "CASHIER": {"encounters.read", "billing.read", "billing.write", "queues.read", "queues.write"},
+    "CASHIER": {"encounters.read", "billing.read", "billing.write", "queues.write"},
     "PHARMACIST": {"encounters.read", "pharmacy.read", "pharmacy.write"},
     "INPATIENT_STAFF": {
         "patients.read", "encounters.read", "queues.read", "queues.write",
         "admissions.read", "admissions.write",
     },
     "ADMIN": {
-        "admin.manage", "audit.read", "hospital.admin", "patients.read",
-        "patients.write", "encounters.read", "encounters.write", "queues.read",
-        "queues.write", "consultations.write", "orders.read", "orders.write",
-        "results.read", "results.write", "billing.read", "billing.write",
-        "pharmacy.read", "pharmacy.write", "admissions.read", "admissions.write",
-        "studies.read", "studies.write", "images.read", "images.write",
+        "admin.manage", "audit.read", "hospital.admin",
     },
 }
 
@@ -71,6 +66,13 @@ async def seed(db: AsyncSession, password: str) -> None:
             role = Role(name=name)
             db.add(role)
             await db.flush()
+        allowed_perm_ids = {permissions[code].id for code in codes}
+        await db.execute(
+            delete(RolePermission).where(
+                RolePermission.role_id == role.id,
+                RolePermission.permission_id.not_in(allowed_perm_ids),
+            )
+        )
         for code in codes:
             existing = await db.scalar(select(RolePermission).where(
                 RolePermission.role_id == role.id, RolePermission.permission_id == permissions[code].id))

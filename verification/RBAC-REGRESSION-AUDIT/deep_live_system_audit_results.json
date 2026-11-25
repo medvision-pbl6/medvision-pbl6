@@ -1,0 +1,76 @@
+{
+  "checks": {
+    "health_and_ready": {
+      "health": {
+        "service": "medvision-backend",
+        "status": "ok",
+        "version": "0.1.0"
+      },
+      "ready": {
+        "status": "ready"
+      },
+      "status": "PASS"
+    },
+    "real_dicom_and_celery_beat": {
+      "dicom_file": "004_ALL_ZERO_87a615f85d01f3cef76633daa665ac69.dcm",
+      "dimensions": "384x384",
+      "study_id": "3e054d82-e015-42e8-8fee-57d4b74d1af3",
+      "report_versions_verified": [
+        1,
+        2
+      ],
+      "status": "PASS"
+    },
+    "db_immutability_triggers": {
+      "verified_tables": [
+        "ai_results",
+        "ai_findings",
+        "hermes_assessments",
+        "audit_logs",
+        "doctor_review_items",
+        "report_versions_signed"
+      ],
+      "status": "PASS"
+    },
+    "public_content_xss_and_publish": {
+      "xss_status": 422,
+      "announcement_missing_expiry_status": 422,
+      "draft_hidden_status": 404,
+      "published_slug": "thong-bao-kiem-thu-9dbc2e",
+      "status": "PASS"
+    },
+    "phone_login_and_password_recovery": {
+      "phone_09_and_plus84": "PASS",
+      "wrong_cccd_blocked": 422,
+      "recovery_flow": "PASS"
+    },
+    "concurrency_and_file_spoofing": {
+      "staff_assignment_room_lock": "403 ROOM_NOT_ASSIGNED (PASS)",
+      "spoofed_pdf_magic_bytes": "422 INVALID_DOCUMENT (PASS)",
+      "payment_not_started_guard": "409 PAYMENT_NOT_STARTED (PASS)",
+      "concurrent_5x_invoice_pay_codes": [
+        200,
+        422,
+        422,
+        422,
+        422
+      ],
+      "concurrent_5x_bed_assign_codes": [
+        200,
+        409,
+        409,
+        409,
+        409
+      ],
+      "status": "PASS"
+    }
+  },
+  "all_routes_summary": {
+    "unique_openapi_operations": 122,
+    "total_live_http_probes": 1332,
+    "server_500_errors": 0,
+    "unauthenticated_bypasses": 0,
+    "status": "PASS"
+  },
+  "overall": "PASS"
+}

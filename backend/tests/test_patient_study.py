@@ -30,13 +30,25 @@ def test_imaging_staff_patient_study_clinical_and_patient_isolation(client: Test
 
 def test_staff_guidance_role_is_read_only(client: TestClient) -> None:
     staff = login(client, "staff")
+    receptionist = login(client, "receptionist")
+    doctor = login(client, "doctor")
     assert client.get("/api/v1/hospital/departments", headers=staff).status_code == 200
     patients = client.get("/api/v1/patients?q=DEMO", headers=staff)
     assert patients.status_code == 200
     patient1 = next(p for p in patients.json()["items"] if p["code"] == "DEMO-P001")
+    assert "citizen_id" not in patient1 and "insurance_number" not in patient1
+    assert "citizen_id_masked" in patient1 and "insurance_number_masked" in patient1
+
     summary = client.get(f"/api/v1/reception/patients/{patient1['id']}/summary", headers=staff)
     assert summary.status_code == 200
     assert "citizen_id_masked" in summary.json()
+
+    # Guidance STAFF cannot fetch raw clinical patient detail, while DOCTOR can record medical history
+    assert client.get(f"/api/v1/patients/{patient1['id']}", headers=staff).status_code == 403
+    assert client.post(f"/api/v1/patients/{patient1['id']}/history", headers=receptionist,
+                       json={"description": "Receptionist blocked from clinical history"}).status_code == 403
+    assert client.post(f"/api/v1/patients/{patient1['id']}/history", headers=doctor,
+                       json={"description": "Doctor recorded clinical history"}).status_code == 201
 
     # Write & clinical/DICOM operations are strictly blocked for guidance STAFF
     assert client.post("/api/v1/patients", headers=staff, json={
