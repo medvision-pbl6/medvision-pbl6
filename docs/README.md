@@ -26,6 +26,7 @@
 - [REAL-HERMES-INTEGRATION.md](REAL-HERMES-INTEGRATION.md): real persisted AI input to explicitly mock Hermes.
 - [HERMES-E2-SYNTHETIC-WEB-DEMO.md](HERMES-E2-SYNTHETIC-WEB-DEMO.md): opt-in two-turn Hermes workup for one synthetic E2 study in the doctor page.
 - [HERMES-CLINICAL-WORKUP-HANDOFF.md](HERMES-CLINICAL-WORKUP-HANDOFF.md): gated doctor-approved orders, LAB/IMAGING routing and application-confirmed result readiness.
+- [hermes/](hermes/README.md): tập hợp toàn bộ 10 báo cáo theo trình tự thời gian về quá trình phát triển và kết quả của phân hệ Hermes (từ Phase 01 đến Phase 07).
 - [ADR-0008](adr/ADR-0008-REAL-AI-PROVENANCE-AND-HEATMAPS.md): integration decisions.
 - verification/real-ai/: machine-readable engineering evidence, synthetic test identifiers only.
 

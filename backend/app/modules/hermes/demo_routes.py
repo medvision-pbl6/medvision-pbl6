@@ -106,15 +106,18 @@ def _proposal(value: object, payload: dict[str, Any]) -> dict[str, Any]:
     return value
 
 
-def _configured_study(study_id: UUID, actor: Actor) -> None:
+def _configured_study(study_id: UUID, actor: Actor) -> bool:
+    configured = (settings.HERMES_DEMO_STUDY_ID or "").strip()
+    wildcard = configured == "*"
     try:
-        expected = UUID(settings.HERMES_DEMO_STUDY_ID)
+        expected = None if wildcard else UUID(configured)
     except (ValueError, AttributeError):
         expected = None
-    if (settings.APP_ENV != "development" or expected != study_id
+    if (settings.APP_ENV != "development" or (not wildcard and expected != study_id)
             or "DOCTOR" not in actor.roles or not settings.HERMES_DEMO_BASE_URL
             or not settings.HERMES_DEMO_TOKEN_FILE):
         raise DomainError("HERMES_SYNTHETIC_DEMO_UNAVAILABLE", "Synthetic Hermes demo is unavailable", 404)
+    return wildcard
 
 
 def _channel_token() -> str:
@@ -146,12 +149,13 @@ def _base_url() -> str:
 
 
 async def _demo_payload(study_id: UUID, db: Db, actor: Doctor) -> dict[str, Any]:
-    _configured_study(study_id, actor)
+    wildcard = _configured_study(study_id, actor)
     study = await accessible_study(db, study_id, actor)
     patient = await db.get(Patient, study.patient_id)
-    if (not study.description.startswith("SYNTHETIC E2 WEB TEST ")
-            or patient is None or patient.code != "DEMO-P001"
-            or patient.full_name != "Demo Patient 1"):
+    if patient is None or (not wildcard and (
+            not study.description.startswith("SYNTHETIC E2 WEB TEST ")
+            or patient.code != "DEMO-P001"
+            or patient.full_name != "Demo Patient 1")):
         raise DomainError("HERMES_DEMO_STUDY_NOT_SYNTHETIC", "Study is not the generated demo", 409)
     result = await db.scalar(select(AIResult).where(AIResult.study_id == study_id)
                              .order_by(AIResult.created_at.desc()))

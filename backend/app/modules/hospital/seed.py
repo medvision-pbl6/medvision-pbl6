@@ -17,7 +17,9 @@ from app.modules.hospital.models import (
 )
 
 DEPARTMENTS = (
-    ("GENERAL", "Khoa Khám bệnh", "Outpatient", "CLINICAL"),
+    ("GENERAL", "Khoa Khám bệnh Đa khoa", "Outpatient", "CLINICAL"),
+    ("RESPIRATORY", "Khoa Nội Hô hấp", "Respiratory Medicine", "CLINICAL"),
+    ("CARDIOLOGY", "Khoa Nội Tim mạch", "Cardiology", "CLINICAL"),
     ("LAB", "Khoa Xét nghiệm", "Laboratory", "DIAGNOSTIC"),
     ("IMAGING", "Khoa Chẩn đoán hình ảnh", "Imaging", "DIAGNOSTIC"),
     ("PHARMACY", "Nhà thuốc", "Pharmacy", "SUPPORT"),
@@ -44,12 +46,20 @@ async def seed(db: AsyncSession) -> None:
     for code, vi, en, kind in DEPARTMENTS:
         departments[code] = await one(db, Department, "code", code, name_vi=vi, name_en=en, kind=kind)
     room_specs = (
-        ("K01", "Phòng khám 01", "GENERAL", floor_1, "CONSULTATION"),
-        ("XN01", "Phòng lấy mẫu", "LAB", floor_1, "LAB"),
-        ("CĐHA01", "Phòng X-quang", "IMAGING", floor_1, "IMAGING"),
+        ("K01", "Phòng khám Đa khoa 01", "GENERAL", floor_1, "CONSULTATION"),
+        ("K02", "Phòng khám Đa khoa 02", "GENERAL", floor_1, "CONSULTATION"),
+        ("K03", "Phòng khám Cấp cứu - Sàng lọc", "GENERAL", floor_1, "CONSULTATION"),
+        ("HH01", "Phòng khám Hô hấp 01", "RESPIRATORY", floor_1, "CONSULTATION"),
+        ("HH02", "Phòng khám Hô hấp 02", "RESPIRATORY", floor_1, "CONSULTATION"),
+        ("TM01", "Phòng khám Tim mạch 01", "CARDIOLOGY", floor_1, "CONSULTATION"),
+        ("XN01", "Phòng lấy mẫu & Huyết học", "LAB", floor_1, "LAB"),
+        ("XN02", "Phòng Sinh hóa - Vi sinh", "LAB", floor_1, "LAB"),
+        ("CĐHA01", "Phòng X-quang kỹ thuật số", "IMAGING", floor_1, "IMAGING"),
+        ("CĐHA02", "Phòng Chụp CT Scanner", "IMAGING", floor_1, "IMAGING"),
         ("TN01", "Quầy thu ngân", "BILLING", floor_1, "BILLING"),
         ("NT01", "Quầy cấp thuốc", "PHARMACY", floor_1, "PHARMACY"),
         ("NT-A", "Phòng nội trú A", "INPATIENT", floor_2, "WARD"),
+        ("NT-B", "Phòng nội trú Hô hấp B", "INPATIENT", floor_2, "WARD"),
     )
     rooms = {}
     for code, name, department_code, floor, room_type in room_specs:
@@ -65,9 +75,13 @@ async def seed(db: AsyncSession) -> None:
         if not await db.scalar(select(Bed).where(Bed.room_id == rooms["NT-A"].id, Bed.code == code)):
             db.add(Bed(room_id=rooms["NT-A"].id, code=code))
     services = (
-        ("CBC", "Tổng phân tích tế bào máu", "Complete blood count", "LAB", "XN01", "", 90000),
+        ("CBC", "Tổng phân tích tế bào máu", "Complete blood count", "LAB", "XN01", "G/L", 90000),
+        ("CRP", "Định lượng CRP (Protein phản ứng C)", "C-reactive protein", "LAB", "XN02", "mg/L", 110000),
+        ("SPUTUM_CULTURE", "Nhuộm soi và cấy đờm vi sinh", "Sputum culture", "LAB", "XN02", "", 220000),
+        ("ABG", "Khí máu động mạch", "Arterial blood gas", "LAB", "XN01", "mmHg", 180000),
         ("GLU", "Đường huyết", "Blood glucose", "LAB", "XN01", "mmol/L", 50000),
         ("CXR", "X-quang ngực thẳng", "Chest X-ray", "IMAGING", "CĐHA01", "", 180000),
+        ("CHEST_CT", "Chụp CT lồng ngực độ phân giải cao", "Chest CT", "IMAGING", "CĐHA02", "", 950000),
     )
     for code, vi, en, category, room_code, unit, price in services:
         await one(db, ServiceCatalog, "code", code, name_vi=vi, name_en=en,

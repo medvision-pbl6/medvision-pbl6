@@ -15,7 +15,7 @@ export function StudyListPage({ worklist = false, patientId }: { worklist?: bool
   const statusI18n = useStatusI18n()
   const me = useOutletContext<CurrentUser>(), location = useLocation()
   const [urlParams] = useSearchParams()
-  const [search, setSearch] = useState(''), [status, setStatus] = useState(urlParams.get('status') ?? (worklist ? 'READY_FOR_REVIEW' : ''))
+  const [search, setSearch] = useState(''), [status, setStatus] = useState(urlParams.get('status') ?? '')
   const [priority, setPriority] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState(''), [page, setPage] = useState(1)
   const prefix = '/' + location.pathname.split('/')[1]
   const params = new URLSearchParams({ q: search, page: String(page) })

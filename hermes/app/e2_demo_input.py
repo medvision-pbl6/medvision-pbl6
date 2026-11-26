@@ -104,6 +104,9 @@ class E2DemoInput(BaseModel):
             "references/NO_FINDING_POLICY.md thuộc skill medvision-evidence-fusion "
             "(KHÔNG tồn tại medvision-safety-check, medvision-disease-analysis, "
             "NO_FINDING_EVIDENCE.md hay NO_FINDING_REFERENCES.md). "
+            "Ảnh X-quang DICOM gốc đã được tải lên hệ thống, đã được mô hình AI Vision E2 phân tích cục bộ "
+            "thành 14 điểm số dưới đây và đang hiển thị cùng bản đồ nhiệt Grad-CAM trên Viewer của bác sĩ "
+            "(vì vậy KHÔNG viết 'thiếu ảnh gốc' hay 'chưa có ảnh gốc', mà nhắc bác sĩ đối chiếu vùng tổn thương trên Viewer/Grad-CAM). "
             "Chỉ gọi ĐÚNG 1 LẦN skill_view với tham số chính xác "
             '{"name":"medvision-evidence-fusion","file_path":"references/NO_FINDING_POLICY.md"}. '
             + stage + " "

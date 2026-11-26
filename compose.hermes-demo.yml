@@ -3,7 +3,7 @@ services:
   backend:
     environment:
       HERMES_DEMO_BASE_URL: http://host.docker.internal:18762
-      HERMES_DEMO_STUDY_ID: ${HERMES_DEMO_STUDY_ID:?Run scripts/hermes-web-demo.sh start}
+      HERMES_DEMO_STUDY_ID: ${HERMES_DEMO_STUDY_ID:-*}
       HERMES_DEMO_TOKEN_FILE: /run/medvision-hermes-demo-token
     volumes:
       - ./.runtime/hermes-demo-channel-token:/run/medvision-hermes-demo-token:ro

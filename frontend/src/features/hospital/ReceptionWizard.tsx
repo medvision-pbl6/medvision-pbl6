@@ -209,7 +209,6 @@ export function ReceptionWizard() {
       void cache.invalidateQueries({ queryKey: ['encounters'] })
     },
   })
-
   const completeRecovery = useMutation({
     mutationFn: () =>
       api<{ username: string; temporary_password: string }>(
@@ -674,9 +673,16 @@ export function ReceptionWizard() {
                   select
                   label="Khoa"
                   value={draft.department_id}
+                  onFocus={() => {
+                    if (!departments.data?.length) void departments.refetch()
+                  }}
                   onChange={(e) => {
-                    set('department_id', e.target.value)
-                    set('room_id', '')
+                    const deptId = e.target.value
+                    const nextRooms = (
+                      consultationDepartments.find((item) => item.id === deptId)?.rooms || []
+                    ).filter((room) => room.room_type === 'CONSULTATION')
+                    set('department_id', deptId)
+                    set('room_id', nextRooms[0]?.id || '')
                   }}
                 >
                   <MenuItem value="" disabled>

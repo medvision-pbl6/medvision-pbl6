@@ -41,7 +41,7 @@ PY
     fi
     service_running=0
     if ./scripts/hermes-web-demo.sh status >/dev/null 2>&1; then service_running=1; fi
-    HERMES_DEMO_STUDY_ID="$study_id" docker compose -f compose.yml -f compose.hermes-demo.yml up -d backend
+    HERMES_DEMO_STUDY_ID="*" docker compose -f compose.yml -f compose.hermes-demo.yml up -d backend
     printf 'Hermes synthetic E2 demo configured for study %s\n' "$study_id"
     printf 'Doctor URL: http://localhost:5173/doctor/studies/%s\n' "$study_id"
     if [ "$service_running" -eq 1 ]; then
