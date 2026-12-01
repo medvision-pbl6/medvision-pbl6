@@ -17,11 +17,12 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { Link, useParams } from 'react-router-dom'
-import { ApiError, api } from '../../services/api/client'
+import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
+import { ApiError, api, type CurrentUser } from '../../services/api/client'
 import { Department, DiagnosticAttachment, Encounter, Service } from './types'
 import { DoctorDecisionSupportPanel } from './DoctorDecisionSupportPanel'
 import { DoctorPatientContext } from './DoctorPatientContext'
+import { DoctorEncounterStudyWorkspace } from './DoctorEncounterStudyWorkspace'
 import { DiagnosticOrderBuilder } from './DiagnosticOrderBuilder'
 import { PrescriptionEditor } from './PrescriptionEditor'
 import { workflowLabel } from './labels'
@@ -41,6 +42,8 @@ import {
 
 export function DoctorEncounterPage() {
   const { id = '' } = useParams()
+  const me = useOutletContext<CurrentUser>()
+  const location = useLocation()
   const cache = useQueryClient()
   const { i18n } = useTranslation()
 
@@ -126,7 +129,7 @@ export function DoctorEncounterPage() {
     },
   })
 
-  // Initialize clinical draft from loaded encounter once
+  // Initialize clinical & diagnosis drafts from loaded encounter once
   useEffect(() => {
     if (encounter.data && !clinicalInitialized) {
       setClinicalDraft({
@@ -137,9 +140,28 @@ export function DoctorEncounterPage() {
         initial_notes: encounter.data.initial_notes || '',
         organ_system: encounter.data.organ_system || 'OTHER',
       })
+      const existingDiag = encounter.data.diagnoses?.[0]
+      if (existingDiag) {
+        setDiagnosisDraft({
+          code: existingDiag.code || '',
+          name: existingDiag.name || '',
+          notes: existingDiag.notes || '',
+        })
+      }
       setClinicalInitialized(true)
     }
   }, [encounter.data, clinicalInitialized])
+
+  // Auto-focus Section 3 (4. Kết quả CLS) when navigated with #section-results
+  useEffect(() => {
+    if (encounter.data && location.hash === '#section-results') {
+      setCurrentTab(3)
+      const timer = window.setTimeout(() => {
+        document.getElementById('section-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 120)
+      return () => window.clearTimeout(timer)
+    }
+  }, [encounter.data, location.hash])
 
   if (encounter.isPending) {
     return (
@@ -304,20 +326,46 @@ export function DoctorEncounterPage() {
           </Alert>
         )}
 
-        {!activeConsultation && ['WAITING_CONSULTATION', 'WAITING_RECONSULTATION'].includes(row.status) && (
-          <Alert
-            severity="warning"
-            sx={{ mt: 2, borderRadius: 2 }}
-            action={
-              <Button component={Link} to="/doctor/queue" color="inherit" size="small" sx={{ fontWeight: 700 }}>
-                Về hàng đợi khám
-              </Button>
-            }
-          >
-            Ca này đang chờ {row.status === 'WAITING_RECONSULTATION' ? 'tái khám' : 'khám'}. Hãy chọn đúng phòng trong
-            Hàng đợi khám, bấm <b>Gọi bệnh nhân tiếp theo</b> rồi bấm <b>Bắt đầu</b> để có thể cập nhật thông tin lâm sàng.
-          </Alert>
-        )}
+        {!activeConsultation && ['WAITING_CONSULTATION', 'WAITING_RECONSULTATION'].includes(row.status) && (() => {
+          const openTicket = (row.tickets || []).find(
+            (t) =>
+              ['CONSULTATION', 'RECONSULTATION'].includes(t.queue_kind || 'CONSULTATION') &&
+              ['WAITING', 'CALLED'].includes(t.status)
+          )
+          return (
+            <Alert
+              severity="warning"
+              sx={{ mt: 2, borderRadius: 2 }}
+              action={
+                <Stack direction="row" spacing={1}>
+                  {openTicket && (
+                    <Button
+                      variant="contained"
+                      color="warning"
+                      size="small"
+                      disabled={mutation.isPending}
+                      onClick={() =>
+                        mutation.mutate({
+                          path: '/queue/tickets/' + openTicket.id + '/start',
+                          method: 'POST',
+                          body: {},
+                        })
+                      }
+                      sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}
+                    >
+                      Nhận ca & Bắt đầu khám ngay
+                    </Button>
+                  )}
+                  <Button component={Link} to="/doctor/queue" color="inherit" size="small" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+                    Về hàng đợi khám
+                  </Button>
+                </Stack>
+              }
+            >
+              Ca này đang chờ {row.status === 'WAITING_RECONSULTATION' ? 'tái khám' : 'khám'} (chưa nhận ca nên nút <b>Lưu thông tin khám</b> tạm khóa). Bấm <b>Nhận ca & Bắt đầu khám ngay</b> để ký tên nhận ca và mở khóa lưu thông tin mà không mất dữ liệu đã nhập.
+            </Alert>
+          )
+        })()}
       </Paper>
 
       {/* Sticky Clinical Sections Navigation Ribbon */}
@@ -457,7 +505,35 @@ export function DoctorEncounterPage() {
         <Typography variant="h6" sx={{ fontWeight: 800, mb: 2, color: 'primary.dark' }}>
           Bối cảnh bệnh nhân & Lịch sử tiếp nhận
         </Typography>
-        <DoctorPatientContext encounter={row} />
+        <DoctorPatientContext
+          encounter={row}
+          onReusePrevious={(prior) => {
+            setClinicalDraft((current) => ({
+              ...current,
+              initial_symptoms: current.initial_symptoms || prior.initial_symptoms || '',
+              initial_notes: [
+                current.initial_notes,
+                `[Tham khảo lần khám trước ${prior.code}]: ${
+                  typeof prior.final_diagnosis === 'object' && prior.final_diagnosis
+                    ? prior.final_diagnosis.name || ''
+                    : ''
+                }`,
+              ]
+                .filter(Boolean)
+                .join('\n'),
+            }))
+            if (prior.final_diagnosis && typeof prior.final_diagnosis === 'object') {
+              const fd = prior.final_diagnosis
+              setDiagnosisDraft((current) => ({
+                code: current.code || fd.code || '',
+                name: current.name || fd.name || '',
+                notes: current.notes || fd.notes || '',
+              }))
+            }
+            setCurrentTab(1)
+            document.getElementById('section-clinical')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }}
+        />
         <Box sx={{ mt: 3, display: 'flex', justifyContent: 'flex-end' }}>
           <Button
             variant="contained"
@@ -774,7 +850,7 @@ export function DoctorEncounterPage() {
         </Stack>
       </Paper>
 
-      {/* Section 3: Diagnostic Results */}
+      {/* Section 3: Diagnostic Results & Unified AI/Hermes/Radiology Workspace */}
       <Paper
         id="section-results"
         elevation={0}
@@ -788,26 +864,19 @@ export function DoctorEncounterPage() {
         }}
       >
         <Typography variant="h6" sx={{ fontWeight: 800, mb: 1, color: 'primary.dark' }}>
-          Kết quả cận lâm sàng
+          Kết quả cận lâm sàng · Bàn đọc phim X-quang, AI Vision E2 & Hermes
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-          Theo dõi kết quả từ phòng xét nghiệm và chẩn đoán hình ảnh DICOM.
+          Hợp nhất toàn bộ kết quả xét nghiệm (LAB) và bàn đọc phim DICOM, phân tích AI Vision E2, tư vấn Hermes 2 lượt, duyệt 14 nhãn AI và ký phát hành báo cáo X-quang ngay trong cùng một hồ sơ ca khám.
         </Typography>
 
-        <Stack spacing={1.5}>
+        <Stack spacing={2}>
           {diagnosticItems.length ? (
             diagnosticItems.map((item) => {
               const linkedStudy =
                 studiesList.find((s) => s.diagnostic_order_item_id === item.id) ||
                 studiesList.find((s) => s.description === item.service.name_vi) ||
                 null
-              const reportStatus = linkedStudy?.report_version
-                ? linkedStudy.report_version.released_at
-                  ? 'RELEASED'
-                  : linkedStudy.report_version.signed_at
-                    ? 'SIGNED'
-                    : linkedStudy.report_version.status || 'DRAFT'
-                : ''
               return (
                 <Card key={item.id} variant="outlined" sx={{ borderRadius: 2.5 }}>
                   <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
@@ -824,8 +893,10 @@ export function DoctorEncounterPage() {
                               sx={{ height: 20, fontSize: '0.7rem', fontWeight: 700 }}
                             />
                           </Stack>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
                             Trạng thái: <b>{workflowLabel(item.status, i18n.language)}</b>
+                            {item.received_by_name ? ` · Nhận ca: ${item.received_by_name}` : ''}
+                            {item.verified_by_name ? ` · Ký trả KQ: ${item.verified_by_name}` : ''}
                           </Typography>
                         </Box>
                         {item.result ? (
@@ -845,7 +916,7 @@ export function DoctorEncounterPage() {
                             {item.result.notes ? ` — ${item.result.notes}` : ''}
                           </Alert>
                         ) : (
-                          <Chip size="small" label="Đang chờ kết quả" color="info" variant="outlined" />
+                          <Chip size="small" label="Đang chờ KTV thực hiện" color="info" variant="outlined" />
                         )}
                       </Stack>
 
@@ -866,45 +937,12 @@ export function DoctorEncounterPage() {
                       )}
 
                       {linkedStudy && (
-                        <Stack
-                          direction={{ xs: 'column', sm: 'row' }}
-                          spacing={1.5}
-                          sx={{
-                            pt: 1,
-                            borderTop: '1px dashed',
-                            borderColor: 'divider',
-                            alignItems: { sm: 'center' },
-                            justifyContent: 'space-between',
-                          }}
-                        >
-                          <Typography variant="body2" color="text.secondary">
-                            Ca ảnh DICOM: <b>{linkedStudy.code}</b> · Trạng thái AI/Duyệt:{' '}
-                            <b>{workflowLabel(linkedStudy.status, i18n.language)}</b>
-                            {linkedStudy.report_version
-                              ? ` · Báo cáo v${linkedStudy.report_version.number} (${workflowLabel(reportStatus, i18n.language)})`
-                              : ''}
-                          </Typography>
-                          <Stack direction="row" spacing={1}>
-                            <Button
-                              component={Link}
-                              to={`/doctor/studies/${linkedStudy.id}`}
-                              size="small"
-                              variant="contained"
-                              sx={{ fontWeight: 700 }}
-                            >
-                              Mở Hồ sơ AI & Ký duyệt
-                            </Button>
-                            <Button
-                              component={Link}
-                              to={`/doctor/studies/${linkedStudy.id}/viewer`}
-                              size="small"
-                              variant="outlined"
-                              sx={{ fontWeight: 700 }}
-                            >
-                              Xem DICOM & Grad-CAM
-                            </Button>
-                          </Stack>
-                        </Stack>
+                        <DoctorEncounterStudyWorkspace
+                          key={linkedStudy.id}
+                          studyId={linkedStudy.id}
+                          encounterId={id}
+                          doctorId={me.id}
+                        />
                       )}
                     </Stack>
                   </CardContent>
@@ -917,36 +955,21 @@ export function DoctorEncounterPage() {
             </Alert>
           )}
 
-          {studiesList.length > 0 && (
-            <Paper elevation={0} sx={{ p: 2, borderRadius: 2.5, bgcolor: 'background.default', border: '1px solid', borderColor: 'divider' }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 800, color: 'primary.dark', mb: 1 }}>
-                Danh sách ca Chẩn đoán hình ảnh DICOM & AI liên kết ({studiesList.length})
-              </Typography>
-              <Stack spacing={1}>
-                {studiesList.map((study) => (
-                  <Stack
-                    key={study.id}
-                    direction={{ xs: 'column', sm: 'row' }}
-                    spacing={1.5}
-                    sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
-                  >
-                    <Typography variant="body2" component="div">
-                      <b>{study.code}</b> — {study.description || 'Chẩn đoán hình ảnh'} ·{' '}
-                      <Chip size="small" label={workflowLabel(study.status, i18n.language)} sx={{ fontWeight: 700 }} />
-                    </Typography>
-                    <Stack direction="row" spacing={1}>
-                      <Button component={Link} to={`/doctor/studies/${study.id}`} size="small" variant="outlined">
-                        Chi tiết AI / Hermes / Báo cáo
-                      </Button>
-                      <Button component={Link} to={`/doctor/studies/${study.id}/viewer`} size="small" variant="outlined">
-                        Trình xem DICOM
-                      </Button>
-                    </Stack>
-                  </Stack>
-                ))}
-              </Stack>
-            </Paper>
-          )}
+          {studiesList
+            .filter(
+              (s) =>
+                !diagnosticItems.some(
+                  (i) => i.id === s.diagnostic_order_item_id || i.service.name_vi === s.description
+                )
+            )
+            .map((study) => (
+              <DoctorEncounterStudyWorkspace
+                key={study.id}
+                studyId={study.id}
+                encounterId={id}
+                doctorId={me.id}
+              />
+            ))}
         </Stack>
 
         <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 3 }}>

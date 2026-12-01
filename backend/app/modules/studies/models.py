@@ -1,6 +1,7 @@
+from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKey, Integer, String
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -16,6 +17,9 @@ class Study(Base):
     diagnostic_order_item_id: Mapped[UUID | None] = mapped_column(ForeignKey("diagnostic_order_items.id", ondelete="RESTRICT"), index=True, nullable=True)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     assigned_doctor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
+    performed_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
+    performed_by_name: Mapped[str] = mapped_column(String(150), default="")
+    performed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     description: Mapped[str] = mapped_column(String(500))
     modality: Mapped[str] = mapped_column(String(20), default="DX")
     priority: Mapped[str] = mapped_column(String(20), default="ROUTINE")

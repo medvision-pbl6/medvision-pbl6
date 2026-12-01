@@ -9,7 +9,7 @@ import { StatusChip } from '../../components/common/StatusChip'
 import { useTranslation } from 'react-i18next'
 
 export interface ReportVersion { id: string; number: number; revision: number; content: string; signed_at: string | null; signed_by: string | null; signed_by_name?: string | null; released_at: string | null; amendment_reason: string }
-export function ReportsPanel({ id, status, canWrite }: { id: string; status: string; canWrite: boolean }) {
+export function ReportsPanel({ id, status, canWrite, onChanged }: { id: string; status: string; canWrite: boolean; onChanged?: () => void }) {
   const { t } = useTranslation('study')
   const cache = useQueryClient()
   const reports = useQuery({ queryKey: ['reports', id, canWrite], queryFn: () => api<{ versions: ReportVersion[] }>('/studies/' + id + '/reports' + (canWrite ? '' : '?own=true')), refetchInterval: 10000 })
@@ -18,7 +18,7 @@ export function ReportsPanel({ id, status, canWrite }: { id: string; status: str
   const [confirm, setConfirm] = useState<{ kind: 'sign' | 'release'; version: ReportVersion } | null>(null)
   const latest = reports.data?.versions[0]
   const content = draft?.content ?? (amending ? '' : latest?.content ?? '')
-  const refresh = () => { for (const key of ['reports','study','timeline']) void cache.invalidateQueries({ queryKey: [key, id] }) }
+  const refresh = () => { for (const key of ['reports','study','timeline']) void cache.invalidateQueries({ queryKey: [key, id] }); onChanged?.() }
   const save = useMutation({ mutationFn: () => api<ReportVersion>('/studies/' + id + '/reports', {
     method: 'POST', body: JSON.stringify({ content, revision: draft ? draft.revision : latest?.signed_at ? null : latest?.revision, amendment_reason: reason }),
   }), onSuccess: version => {

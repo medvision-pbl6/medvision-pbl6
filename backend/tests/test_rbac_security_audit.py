@@ -26,7 +26,7 @@ EXPECTED_COUNTS = {
     "CASHIER": 4,
     "PHARMACIST": 3,
     "LAB_STAFF": 6,
-    "IMAGING_STAFF": 13,
+    "IMAGING_STAFF": 12,
     "INPATIENT_STAFF": 6,
     "PATIENT": 4,
 }
@@ -557,17 +557,26 @@ def test_ten_roles_api_security_redaction_and_queue_isolation(
     assert k02_active == []
     assert client.get(f"/api/v1/queue-display/{room_k02['id']}").json()["currently_serving"] is None
 
-    # 3) Patient owner viewing GET /encounters/{id} with a Study + ReportVersion must NOT crash 500 (AttributeError on .status)
+    # 3) V3 RBAC: IMAGING_STAFF cannot queue AI jobs (403); DOCTOR queues AI jobs (202), and Patient owner viewing GET /encounters/{id} with a Study + ReportVersion must NOT crash 500
     assert (
         client.post(
             f"/api/v1/studies/{study_id}/ai-jobs",
             headers=imaging_staff,
+            json={"idempotency_key": "audit-bug-live-001-denied"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/v1/studies/{study_id}/ai-jobs",
+            headers=doctor,
             json={"idempotency_key": "audit-bug-live-001"},
         ).status_code
         == 202
     )
     consume(test_database_url)
-    assert client.post(f"/api/v1/studies/{study_id}/hermes-runs", headers=imaging_staff).status_code == 202
+    assert client.post(f"/api/v1/studies/{study_id}/hermes-runs", headers=imaging_staff).status_code == 403
+    assert client.post(f"/api/v1/studies/{study_id}/hermes-runs", headers=doctor).status_code == 202
     consume(test_database_url, hermes=True)
     assert client.post(f"/api/v1/studies/{study_id}/review/start", headers=doctor).status_code == 200
     ai_findings = client.get(f"/api/v1/studies/{study_id}/ai", headers=doctor).json()["results"][0]["findings"]

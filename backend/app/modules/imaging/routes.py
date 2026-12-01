@@ -49,12 +49,35 @@ async def upload(study_id: UUID, request: Request, db: Db, actor: Writer) -> dic
         study = await accessible_study(db, study_id, actor, lock=True)
         if study.status not in {"DRAFT", "UPLOADING"}:
             raise DomainError("STUDY_LOCKED", "Images are locked after ingestion")
+        study_uid = str(ds.StudyInstanceUID)
+        sop_uid = str(ds.SOPInstanceUID)
+        duplicate_study = await db.scalar(
+            select(ImagingStudy).where(
+                ImagingStudy.study_instance_uid == study_uid,
+                ImagingStudy.study_id != study_id,
+            )
+        )
+        if duplicate_study is not None:
+            raise DomainError(
+                "DUPLICATE_DICOM_IMAGE",
+                "Tệp DICOM này đã được tải lên ở một ca khám khác (trùng StudyInstanceUID). Vui lòng chọn tệp DICOM khác.",
+                409,
+            )
+        duplicate_instance = await db.scalar(
+            select(ImagingInstance.id).where(ImagingInstance.sop_instance_uid == sop_uid)
+        )
+        if duplicate_instance is not None:
+            raise DomainError(
+                "DUPLICATE_DICOM_IMAGE",
+                "Tệp ảnh DICOM này đã tồn tại trên hệ thống (trùng SOPInstanceUID). Vui lòng chọn tệp DICOM khác.",
+                409,
+            )
         imaging = await db.scalar(select(ImagingStudy).where(ImagingStudy.study_id == study_id))
         if imaging is None:
-            imaging = ImagingStudy(study_id=study_id, study_instance_uid=str(ds.StudyInstanceUID))
+            imaging = ImagingStudy(study_id=study_id, study_instance_uid=study_uid)
             db.add(imaging)
             await db.flush()
-        if imaging.study_instance_uid != str(ds.StudyInstanceUID):
+        if imaging.study_instance_uid != study_uid:
             raise DomainError("DICOM_STUDY_MISMATCH", "DICOM belongs to a different imaging study", 422)
         series = await db.scalar(select(ImagingSeries).where(ImagingSeries.series_instance_uid == str(ds.SeriesInstanceUID)))
         if series is None:

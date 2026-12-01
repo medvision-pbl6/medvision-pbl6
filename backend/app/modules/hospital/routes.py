@@ -1,12 +1,13 @@
 import re
 import secrets
 import unicodedata
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
-from sqlalchemy import case, func, select, update
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import DomainError
@@ -140,6 +141,9 @@ def ensure_queue_coordination_permission(actor: Actor, ticket: QueueTicket) -> N
     ensure_ticket_service_permission(actor, ticket)
 
 
+VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+
+
 def username_base(full_name: str) -> str:
     normalized = unicodedata.normalize("NFKD", full_name.replace("đ", "d").replace("Đ", "D"))
     ascii_name = "".join(char for char in normalized if not unicodedata.combining(char))
@@ -150,9 +154,31 @@ async def unique_patient_username(db: Db, full_name: str) -> str:
     base = username_base(full_name)
     for _ in range(50):
         candidate = f"{base}.{secrets.randbelow(10000):04d}"
-        if not await db.scalar(select(User.id).where(User.username == candidate)):
+        if not await db.scalar(select(User.id).where(func.lower(User.username) == candidate.lower())):
             return candidate
     raise DomainError("USERNAME_GENERATION_FAILED", "Could not create a unique patient username", 503)
+
+
+async def default_patient_credentials(
+    db: Db, full_name: str, citizen_id: str | None, phone: str
+) -> tuple[str, str]:
+    """Default patient username to citizen_id (CCCD) and password to phone number when provided."""
+    if citizen_id:
+        taken = await db.scalar(select(User.id).where(func.lower(User.username) == citizen_id.lower()))
+        username = citizen_id if taken is None else await unique_patient_username(db, full_name)
+    else:
+        username = await unique_patient_username(db, full_name)
+    cleaned_phone = phone.strip()
+    initial_password = cleaned_phone if cleaned_phone else (secrets.token_urlsafe(12) + "aA1!")
+    return username, initial_password
+
+
+async def fallback_patient_email(db: Db, username: str) -> str:
+    local = re.sub(r"[^a-z0-9._-]", "", username.lower())[:50] or "patient"
+    candidate = f"{local}@patients.medvision.invalid"
+    if not await db.scalar(select(User.id).where(User.email == candidate)):
+        return candidate
+    return f"{local}.{secrets.randbelow(10000):04d}@patients.medvision.invalid"
 
 async def accessible_encounter(db: Db, encounter_id: UUID, actor: Actor, *, lock: bool = False) -> Encounter:
     statement = select(Encounter).where(Encounter.id == encounter_id)
@@ -336,11 +362,13 @@ async def register_patient(payload: PatientRegistrationInput, request: Request,
             func.upper(Patient.insurance_number) == normalized_insurance, Patient.is_active))
         if existing_insurance is not None:
             raise DomainError("DUPLICATE_INSURANCE_NUMBER", "A patient with this insurance number already exists", 409)
-    username = await unique_patient_username(db, payload.full_name)
+    username, temporary_password = await default_patient_credentials(
+        db, payload.full_name, normalized_citizen_id, payload.phone
+    )
     supplied_email = payload.portal_email.strip().lower() if payload.portal_email else None
     if supplied_email and ("@" not in supplied_email or await db.scalar(select(User).where(User.email == supplied_email))):
         raise DomainError("INVALID_PORTAL_EMAIL", "Portal email is invalid or already registered", 422)
-    email = supplied_email or f"{username}@patients.medvision.invalid"
+    email = supplied_email or await fallback_patient_email(db, username)
     patient_data = payload.model_dump(exclude={"portal_email", "insurance_valid_from", "insurance_valid_to", "insurance_notes"})
     patient_data["citizen_id"] = normalized_citizen_id
     patient_data["insurance_number"] = normalized_insurance
@@ -348,7 +376,6 @@ async def register_patient(payload: PatientRegistrationInput, request: Request,
     role = await db.scalar(select(Role).where(Role.name == "PATIENT"))
     if role is None:
         raise DomainError("PATIENT_ROLE_MISSING", "PATIENT role has not been seeded", 503)
-    temporary_password = secrets.token_urlsafe(12) + "aA1!"
     user = User(email=email, username=username, display_name=payload.full_name,
                 password_hash=await hash_password(temporary_password), must_change_password=True)
     db.add(user)
@@ -420,11 +447,13 @@ async def reception_check_in(
                 )
                 if existing_insurance is not None:
                     raise DomainError("DUPLICATE_INSURANCE_NUMBER", "A patient with this insurance number already exists", 409)
-            username = await unique_patient_username(db, reg.full_name)
+            username, temporary_password = await default_patient_credentials(
+                db, reg.full_name, normalized_citizen_id, reg.phone
+            )
             supplied_email = reg.portal_email.strip().lower() if reg.portal_email else None
             if supplied_email and ("@" not in supplied_email or await db.scalar(select(User).where(User.email == supplied_email))):
                 raise DomainError("INVALID_PORTAL_EMAIL", "Portal email is invalid or already registered", 422)
-            email = supplied_email or f"{username}@patients.medvision.invalid"
+            email = supplied_email or await fallback_patient_email(db, username)
             patient_data = reg.model_dump(exclude={"portal_email", "insurance_valid_from", "insurance_valid_to", "insurance_notes"})
             patient_data["citizen_id"] = normalized_citizen_id
             patient_data["insurance_number"] = normalized_insurance
@@ -432,7 +461,6 @@ async def reception_check_in(
             role = await db.scalar(select(Role).where(Role.name == "PATIENT"))
             if role is None:
                 raise DomainError("PATIENT_ROLE_MISSING", "PATIENT role has not been seeded", 503)
-            temporary_password = secrets.token_urlsafe(12) + "aA1!"
             user = User(
                 email=email,
                 username=username,
@@ -467,18 +495,46 @@ async def reception_check_in(
                 raise DomainError("INACTIVE_PATIENT", "Patient is inactive", 422)
             extra_insurance = payload.insurance_number.strip().upper() or None
             if extra_insurance:
-                policy = InsurancePolicy(
-                    patient_id=patient.id,
-                    provider="BHYT",
-                    policy_number=extra_insurance,
-                    coverage_type="MANUAL",
-                    valid_from=payload.insurance_valid_from,
-                    valid_to=payload.insurance_valid_to,
-                    notes=payload.insurance_notes,
+                existing_policy = await db.scalar(
+                    select(InsurancePolicy)
+                    .where(
+                        InsurancePolicy.patient_id == patient.id,
+                        func.upper(InsurancePolicy.policy_number) == extra_insurance,
+                        InsurancePolicy.is_active,
+                    )
+                    .order_by(InsurancePolicy.created_at.desc())
+                    .limit(1)
                 )
-                db.add(policy)
-                await db.flush()
-                record(db, actor.id, "insurance.create", "insurance_policy", policy.id, request=request)
+                if existing_policy is not None:
+                    policy = existing_policy
+                    if payload.insurance_valid_from is not None:
+                        policy.valid_from = payload.insurance_valid_from
+                    if payload.insurance_valid_to is not None:
+                        policy.valid_to = payload.insurance_valid_to
+                    if payload.insurance_notes:
+                        policy.notes = payload.insurance_notes
+                else:
+                    policy = InsurancePolicy(
+                        patient_id=patient.id,
+                        provider="BHYT",
+                        policy_number=extra_insurance,
+                        coverage_type="MANUAL",
+                        valid_from=payload.insurance_valid_from,
+                        valid_to=payload.insurance_valid_to,
+                        notes=payload.insurance_notes,
+                    )
+                    db.add(policy)
+                    await db.flush()
+                    record(db, actor.id, "insurance.create", "insurance_policy", policy.id, request=request)
+                if patient.insurance_number != extra_insurance:
+                    patient.insurance_number = extra_insurance
+            else:
+                policy = await db.scalar(
+                    select(InsurancePolicy)
+                    .where(InsurancePolicy.patient_id == patient.id, InsurancePolicy.is_active)
+                    .order_by(InsurancePolicy.created_at.desc())
+                    .limit(1)
+                )
 
         # Block duplicate active encounters in the target department on check-in; resume an unrouted REGISTERED draft if present
         existing_active = await db.scalar(
@@ -504,6 +560,7 @@ async def reception_check_in(
                 code="E-" + uuid4().hex[:12].upper(),
                 patient_id=patient.id,
                 created_by=actor.id,
+                registered_by_name=actor.display_name,
                 reason_for_visit=payload.reason_for_visit,
                 initial_symptoms=payload.initial_symptoms,
                 symptom_duration=payload.symptom_duration,
@@ -578,6 +635,12 @@ async def reception_patient_summary(patient_id: UUID, request: Request, db: Db,
     patient = await get_row(db, Patient, patient_id)
     encounters = list(await db.scalars(select(Encounter).where(
         Encounter.patient_id == patient.id).order_by(Encounter.created_at.desc()).limit(10)))
+    active_policy = await db.scalar(
+        select(InsurancePolicy)
+        .where(InsurancePolicy.patient_id == patient.id, InsurancePolicy.is_active)
+        .order_by(InsurancePolicy.created_at.desc())
+        .limit(1)
+    )
     record(db, actor.id, "reception.patient_summary.view", "patient", patient.id, request=request)
     await db.commit()
     return {
@@ -590,6 +653,14 @@ async def reception_patient_summary(patient_id: UUID, request: Request, db: Db,
         "address": patient.address,
         "citizen_id_masked": mask_identifier(patient.citizen_id),
         "insurance_number_masked": mask_identifier(patient.insurance_number),
+        "active_insurance": {
+            "id": active_policy.id,
+            "provider": active_policy.provider,
+            "policy_number_masked": mask_identifier(active_policy.policy_number),
+            "valid_from": active_policy.valid_from,
+            "valid_to": active_policy.valid_to,
+            "notes": active_policy.notes,
+        } if active_policy else None,
         "emergency_contact_name": patient.emergency_contact_name,
         "emergency_contact_phone": patient.emergency_contact_phone,
         "is_active": patient.is_active,
@@ -622,7 +693,11 @@ async def password_recovery_requests(db: Db, actor: EncounterWriter) -> list[dic
         "patient_name": patient.full_name,
         "date_of_birth": patient.date_of_birth,
         "citizen_id_masked": mask_citizen_id(patient.citizen_id),
-        "username": user.username,
+        "username": (
+            mask_citizen_id(user.username)
+            if (patient.citizen_id and user.username and user.username.lower() == patient.citizen_id.lower())
+            else user.username
+        ),
         "requested_at": recovery.created_at,
         "expires_at": recovery.expires_at,
     } for recovery, patient, user in rows]
@@ -700,22 +775,99 @@ async def verify_insurance(policy_id: UUID, request: Request, db: Db,
     return {"verified": result.verified, "source": result.source, "message": result.message}
 
 @router.get("/encounters")
-async def list_encounters(db: Db, actor: EncounterReader, q: str = Query("", max_length=100),
-                          status: str | None = None, room_id: UUID | None = None,
-                          page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
-    statement = select(Encounter, Patient.full_name).join(Patient, Patient.id == Encounter.patient_id)
-    statement = statement.where((Encounter.code.ilike(f"%{q}%")) | (Patient.full_name.ilike(f"%{q}%")))
+async def list_encounters(
+    db: Db,
+    actor: EncounterReader,
+    q: str = Query("", max_length=100),
+    status: str | None = None,
+    department_id: UUID | None = None,
+    room_id: UUID | None = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+) -> dict[str, Any]:
+    if from_date is not None and to_date is not None and to_date < from_date:
+        raise DomainError("INVALID_DATE_RANGE", "to_date cannot be earlier than from_date", 422)
+
+    statement = (
+        select(
+            Encounter,
+            Patient.full_name,
+            Patient.code,
+            Patient.phone,
+            Department.name_vi,
+            Room.code,
+            Room.name,
+        )
+        .join(Patient, Patient.id == Encounter.patient_id)
+        .outerjoin(Department, Department.id == Encounter.department_id)
+        .outerjoin(Room, Room.id == Encounter.room_id)
+    )
+    term = q.strip()
+    if term:
+        statement = statement.where(
+            or_(
+                Encounter.code.ilike(f"%{term}%"),
+                Patient.full_name.ilike(f"%{term}%"),
+                Patient.code.ilike(f"%{term}%"),
+                Patient.phone.ilike(f"%{term}%"),
+            )
+        )
     if status:
         statement = statement.where(Encounter.status == status)
+    if department_id:
+        statement = statement.where(Encounter.department_id == department_id)
     if room_id:
         statement = statement.where(Encounter.room_id == room_id)
+    if from_date is not None:
+        start_utc = datetime.combine(from_date, time.min, tzinfo=VN_TZ).astimezone(UTC)
+        statement = statement.where(Encounter.created_at >= start_utc)
+    if to_date is not None:
+        end_utc = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=VN_TZ).astimezone(UTC)
+        statement = statement.where(Encounter.created_at < end_utc)
+
     total = int(await db.scalar(select(func.count()).select_from(statement.subquery())) or 0)
-    rows = (await db.execute(statement.order_by(Encounter.created_at.desc())
-                             .offset((page - 1) * page_size).limit(page_size))).all()
-    is_clinical = bool({"consultations.write", "clinical.read", "results.read", "orders.read", "admissions.read"} & actor.permissions)
+    rows = (
+        await db.execute(
+            statement.order_by(Encounter.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
+        )
+    ).all()
+
+    enc_ids = [row.id for row, *_ in rows]
+    ticket_map: dict[UUID, tuple[str, str]] = {}
+    if enc_ids:
+        ticket_rows = (
+            await db.execute(
+                select(QueueTicket.encounter_id, QueueTicket.ticket_number, QueueTicket.status)
+                .where(
+                    QueueTicket.encounter_id.in_(enc_ids),
+                    QueueTicket.queue_kind.in_(("CONSULTATION", "RECONSULTATION")),
+                )
+                .order_by(QueueTicket.created_at.asc())
+            )
+        ).all()
+        for enc_id, t_num, t_status in ticket_rows:
+            if enc_id not in ticket_map:
+                ticket_map[enc_id] = (t_num, t_status)
+
+    is_clinical = bool(
+        {"consultations.write", "clinical.read", "results.read", "orders.read", "admissions.read"} & actor.permissions
+    )
     items = []
-    for row, name in rows:
-        item = {**serialize(row), "patient_name": name}
+    for row, name, patient_code, patient_phone, dept_name, room_code, room_name in rows:
+        t_info = ticket_map.get(row.id)
+        item = {
+            **serialize(row),
+            "patient_name": name,
+            "patient_code": patient_code,
+            "patient_phone": patient_phone,
+            "department_name": dept_name,
+            "room_code": room_code,
+            "room_name": room_name,
+            "ticket_number": t_info[0] if t_info else None,
+            "ticket_status": t_info[1] if t_info else None,
+        }
         if not is_clinical:
             for clinical_field in ("physical_examination", "vital_signs", "organ_system", "initial_notes"):
                 item.pop(clinical_field, None)
@@ -741,7 +893,8 @@ async def create_encounter(payload: EncounterInput, request: Request, db: Db, ac
         policy = await get_row(db, InsurancePolicy, payload.insurance_policy_id)
         if policy.patient_id != patient.id or not policy.is_active:
             raise DomainError("INVALID_INSURANCE", "Insurance policy does not belong to this patient", 422)
-    row = Encounter(code="E-" + uuid4().hex[:12].upper(), created_by=actor.id, **payload.model_dump())
+    row = Encounter(code="E-" + uuid4().hex[:12].upper(), created_by=actor.id,
+                    registered_by_name=actor.display_name, **payload.model_dump())
     db.add(row); await db.flush()
     db.add(EncounterEvent(encounter_id=row.id, actor_id=actor.id, from_state="", to_state="REGISTERED", reason="Created"))
     record(db, actor.id, "encounter.create", "encounter", row.id, request=request)
@@ -845,7 +998,12 @@ async def encounter_detail(encounter_id: UUID, request: Request, db: Db, actor: 
         prior_ids = [p.id for p in previous_rows]
         prior_diag_map: dict[UUID, Diagnosis] = {}
         prior_meds_map: dict[UUID, list[str]] = {}
+        prior_lab_map: dict[UUID, list[dict[str, Any]]] = {}
+        prior_studies_map: dict[UUID, list[dict[str, Any]]] = {}
         if prior_ids:
+            from app.modules.ai_results.models import AIFinding, AIResult
+            from app.modules.hermes.models import HermesDemoWorkup
+
             for diag in await db.scalars(
                 select(Diagnosis)
                 .where(Diagnosis.encounter_id.in_(prior_ids), Diagnosis.is_final)
@@ -861,14 +1019,78 @@ async def encounter_detail(encounter_id: UUID, request: Request, db: Db, actor: 
                 )
             ).all():
                 prior_meds_map.setdefault(enc_id_val, []).append(med_name)
+            for enc_id_val, item_row, res_row, svc_row in (
+                await db.execute(
+                    select(DiagnosticOrder.encounter_id, DiagnosticOrderItem, DiagnosticResult, ServiceCatalog)
+                    .join(DiagnosticOrderItem, DiagnosticOrderItem.order_id == DiagnosticOrder.id)
+                    .join(ServiceCatalog, ServiceCatalog.id == DiagnosticOrderItem.service_id)
+                    .outerjoin(DiagnosticResult, DiagnosticResult.order_item_id == DiagnosticOrderItem.id)
+                    .where(DiagnosticOrder.encounter_id.in_(prior_ids))
+                    .order_by(DiagnosticOrderItem.created_at)
+                )
+            ).all():
+                prior_lab_map.setdefault(enc_id_val, []).append({
+                    "id": str(item_row.id),
+                    "service_code": svc_row.code,
+                    "service_name": svc_row.name_vi,
+                    "category": svc_row.category,
+                    "status": item_row.status,
+                    "received_by_name": item_row.received_by_name,
+                    "verified_by_name": item_row.verified_by_name,
+                    "value": res_row.value if res_row else "",
+                    "unit": res_row.unit if res_row else svc_row.unit,
+                    "reference_range": res_row.reference_range if res_row else svc_row.reference_range,
+                    "flag": res_row.flag if res_row else "",
+                    "notes": res_row.notes if res_row else "",
+                })
+            prior_study_rows = (
+                await db.execute(
+                    select(Study, Report, ReportVersion, HermesDemoWorkup)
+                    .outerjoin(Report, Report.study_id == Study.id)
+                    .outerjoin(ReportVersion, (ReportVersion.report_id == Report.id) & (ReportVersion.number == Report.latest_version))
+                    .outerjoin(HermesDemoWorkup, HermesDemoWorkup.study_id == Study.id)
+                    .where(Study.encounter_id.in_(prior_ids))
+                    .order_by(Study.created_at.desc())
+                )
+            ).all()
+            prior_study_ids = [s.id for s, _, _, _ in prior_study_rows]
+            ai_pos_by_study: dict[UUID, list[str]] = {}
+            if prior_study_ids:
+                for st_id, lbl, prob in (
+                    await db.execute(
+                        select(AIResult.study_id, AIFinding.label, AIFinding.probability)
+                        .join(AIFinding, AIFinding.result_id == AIResult.id)
+                        .where(AIResult.study_id.in_(prior_study_ids), AIFinding.positive.is_(True))
+                        .order_by(AIFinding.probability.desc())
+                    )
+                ).all():
+                    ai_pos_by_study.setdefault(st_id, []).append(f"{lbl} ({prob * 100:.1f}%)")
+            for st_row, _, rv_row, hw_row in prior_study_rows:
+                if st_row.encounter_id is None:
+                    continue
+                prior_studies_map.setdefault(st_row.encounter_id, []).append({
+                    "id": str(st_row.id),
+                    "code": st_row.code,
+                    "status": st_row.status,
+                    "description": st_row.description,
+                    "performed_by_name": st_row.performed_by_name,
+                    "ai_positive_findings": ai_pos_by_study.get(st_row.id, []),
+                    "report_content": rv_row.content if rv_row else "",
+                    "report_signed_at": rv_row.signed_at.isoformat() if (rv_row and rv_row.signed_at) else None,
+                    "hermes_round1": hw_row.round1_message if hw_row else "",
+                    "hermes_round2": hw_row.round2_message if hw_row else "",
+                })
         previous = [
             {
                 **serialize(prior),
                 "final_diagnosis": serialize(prior_diag_map[prior.id]) if prior.id in prior_diag_map else None,
                 "medications": prior_meds_map.get(prior.id, []),
+                "diagnostic_items": prior_lab_map.get(prior.id, []),
+                "studies": prior_studies_map.get(prior.id, []),
             }
             for prior in previous_rows
         ]
+        admission_row = await db.scalar(select(Admission).where(Admission.encounter_id == encounter.id))
         base_enc = serialize(encounter)
         result = {
             **base_enc,
@@ -889,6 +1111,7 @@ async def encounter_detail(encounter_id: UUID, request: Request, db: Db, actor: 
             "prescription_items": prescription_items,
             "care_instruction": serialize(instruction) if instruction else None,
             "invoice": serialize(invoice) if invoice else None,
+            "admission": serialize(admission_row) if admission_row else None,
             "medical_history": [serialize(row) for row in histories],
             "current_medications": [serialize(row) for row in medications],
             "previous_encounters": previous,
@@ -1007,6 +1230,10 @@ async def save_consultation(encounter_id: UUID, payload: ConsultationInput, requ
     for key, value in payload.model_dump().items():
         setattr(encounter, key, value)
     encounter.primary_doctor_id = actor.id
+    if not encounter.attending_doctor_name:
+        encounter.attending_doctor_name = actor.display_name
+    if encounter.claimed_at is None:
+        encounter.claimed_at = utcnow()
     record(db, actor.id, "consultation.update", "encounter", encounter.id, request=request)
     await db.commit()
     return serialize(encounter)
@@ -1052,6 +1279,9 @@ async def start_service(ticket_id: UUID, request: Request, db: Db, actor: QueueW
     ticket = await get_row(db, QueueTicket, ticket_id, lock=True)
     ensure_ticket_service_permission(actor, ticket)
     await ensure_room_access(db, actor, ticket.room_id)
+    if ticket.status == "WAITING":
+        transition_ticket(db, ticket, "CALLED", actor.id, request)
+        ticket.called_at = utcnow()
     transition_ticket(db, ticket, "IN_SERVICE", actor.id, request)
     ticket.service_started_at = utcnow()
     encounter = await get_row(db, Encounter, ticket.encounter_id, lock=True)
@@ -1069,6 +1299,9 @@ async def start_service(ticket_id: UUID, request: Request, db: Db, actor: QueueW
     if ticket.queue_kind in {"CONSULTATION", "RECONSULTATION"}:
         transition_encounter(db, encounter, target, actor.id, request=request)
         encounter.primary_doctor_id = actor.id
+        encounter.attending_doctor_name = actor.display_name
+        if encounter.claimed_at is None:
+            encounter.claimed_at = utcnow()
     await db.commit()
     return serialize(ticket)
 

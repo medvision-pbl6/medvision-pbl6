@@ -54,18 +54,13 @@ const navigation: Record<string, [string, string][]> = {
     ['nav.doctorWorklist', '/doctor/worklist'],
   ],
   LAB_STAFF: [['hospital.labQueue', '/lab/queue']],
-  IMAGING_STAFF: [
-    ['hospital.imagingQueue', '/imaging/queue'],
-    ['nav.studies', '/staff/studies'],
-  ],
+  IMAGING_STAFF: [['hospital.imagingQueue', '/imaging/queue']],
   CASHIER: [['hospital.billing', '/cashier/queue']],
   PHARMACIST: [['hospital.pharmacy', '/pharmacy/queue']],
   INPATIENT_STAFF: [['hospital.admission', '/inpatient/admissions']],
   PATIENT: [
     ['hospital.today', '/patient/today'],
     ['hospital.visits', '/patient/visits'],
-    ['nav.dashboard', '/patient/dashboard'],
-    ['nav.patientStudies', '/patient/studies'],
     ['nav.releasedReports', '/patient/reports'],
   ],
   ADMIN: [

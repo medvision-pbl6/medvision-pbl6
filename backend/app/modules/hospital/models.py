@@ -92,7 +92,10 @@ class Encounter(Base):
     code: Mapped[str] = mapped_column(String(30), unique=True, index=True)
     patient_id: Mapped[UUID] = mapped_column(ForeignKey("patients.id", ondelete="RESTRICT"), index=True)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    registered_by_name: Mapped[str] = mapped_column(String(150), default="")
     primary_doctor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
+    attending_doctor_name: Mapped[str] = mapped_column(String(150), default="")
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     department_id: Mapped[UUID | None] = mapped_column(ForeignKey("departments.id", ondelete="RESTRICT"), index=True, nullable=True)
     room_id: Mapped[UUID | None] = mapped_column(ForeignKey("rooms.id", ondelete="RESTRICT"), index=True, nullable=True)
     insurance_policy_id: Mapped[UUID | None] = mapped_column(ForeignKey("insurance_policies.id", ondelete="RESTRICT"), index=True, nullable=True)
@@ -158,6 +161,7 @@ class DiagnosticOrder(Base):
 
     encounter_id: Mapped[UUID] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), index=True)
     ordered_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    ordered_by_name: Mapped[str] = mapped_column(String(150), default="")
     reason: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(30), default="ORDERED", index=True)
 
@@ -171,7 +175,11 @@ class DiagnosticOrderItem(Base):
     priority: Mapped[str] = mapped_column(String(20), default="ROUTINE")
     notes: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(20), default="ORDERED", index=True)
+    received_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
+    received_by_name: Mapped[str] = mapped_column(String(150), default="")
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     verified_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
+    verified_by_name: Mapped[str] = mapped_column(String(150), default="")
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -186,6 +194,7 @@ class DiagnosticResult(Base):
     flag: Mapped[str] = mapped_column(String(30), default="")
     notes: Mapped[str] = mapped_column(Text, default="")
     entered_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    entered_by_name: Mapped[str] = mapped_column(String(150), default="")
 
 
 class Diagnosis(Base):
@@ -246,6 +255,7 @@ class Invoice(Base):
     paid_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cashier_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
+    cashier_name: Mapped[str] = mapped_column(String(150), default="")
     payment_method: Mapped[str] = mapped_column(String(40), default="CASH")
     payment_reference: Mapped[str] = mapped_column(String(120), default="")
     payment_note: Mapped[str] = mapped_column(Text, default="")
@@ -266,6 +276,7 @@ class PharmacyDispense(Base):
     prescription_id: Mapped[UUID] = mapped_column(ForeignKey("prescriptions.id", ondelete="RESTRICT"), unique=True, index=True)
     status: Mapped[str] = mapped_column(String(20), default="WAITING", index=True)
     pharmacist_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
+    pharmacist_name: Mapped[str] = mapped_column(String(150), default="")
     ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     dispensed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -276,7 +287,16 @@ class Admission(Base):
     encounter_id: Mapped[UUID] = mapped_column(ForeignKey("encounters.id", ondelete="RESTRICT"), unique=True, index=True)
     department_id: Mapped[UUID] = mapped_column(ForeignKey("departments.id", ondelete="RESTRICT"), index=True)
     requested_by: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    requested_by_name: Mapped[str] = mapped_column(String(150), default="")
     bed_id: Mapped[UUID | None] = mapped_column(ForeignKey("beds.id", ondelete="RESTRICT"), index=True, nullable=True)
+    admitted_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=True)
+    admitted_by_name: Mapped[str] = mapped_column(String(150), default="")
+    admitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    guardian_name: Mapped[str] = mapped_column(String(150), default="")
+    guardian_phone: Mapped[str] = mapped_column(String(40), default="")
+    care_level: Mapped[str] = mapped_column(String(40), default="STANDARD")
+    expected_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    admission_notes: Mapped[str] = mapped_column(Text, default="")
     reason: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default="REQUESTED", index=True)
     discharged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

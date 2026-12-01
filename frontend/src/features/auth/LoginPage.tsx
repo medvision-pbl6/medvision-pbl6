@@ -174,7 +174,7 @@ export function LoginPage() {
               <TextField
                 name="identity"
                 label={t('identity')}
-                placeholder="Email, SĐT (09xx) hoặc tên đăng nhập"
+                placeholder="Số CCCD (bệnh nhân), SĐT (09xx) hoặc Email nhân viên"
                 type="text"
                 autoComplete="username"
                 spellCheck={false}
@@ -189,7 +189,7 @@ export function LoginPage() {
                 name="password"
                 label={t('password')}
                 type="password"
-                placeholder="Nhập mật khẩu bảo mật…"
+                placeholder="Nhập mật khẩu (mặc định ban đầu của BN là SĐT)…"
                 autoComplete="current-password"
                 required
                 fullWidth

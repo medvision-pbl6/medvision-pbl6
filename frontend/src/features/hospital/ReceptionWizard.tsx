@@ -33,6 +33,7 @@ import {
   vnTodayIso,
 } from '../../utils/vnMedicalValidation'
 import { Department, Encounter } from './types'
+import { ReceptionEncountersPanel } from './ReceptionEncountersPanel'
 
 const steps = [
   'Tìm bệnh nhân',
@@ -124,6 +125,23 @@ export function ReceptionWizard() {
       }),
     enabled: debouncedQuery.length >= 2,
   })
+  const selectedSummary = useQuery({
+    queryKey: ['reception-patient-summary', selected?.id],
+    queryFn: () =>
+      api<{
+        id: string
+        insurance_number_masked?: string
+        active_insurance?: {
+          id: string
+          provider: string
+          policy_number_masked: string
+          valid_from?: string | null
+          valid_to?: string | null
+          notes?: string
+        } | null
+      }>('/reception/patients/' + selected!.id + '/summary'),
+    enabled: !!selected?.id,
+  })
   const departments = useQuery({
     queryKey: ['hospital-departments'],
     queryFn: () => api<Department[]>('/hospital/departments'),
@@ -207,6 +225,7 @@ export function ReceptionWizard() {
     onSuccess: (data) => {
       setResult(data)
       void cache.invalidateQueries({ queryKey: ['encounters'] })
+      void cache.invalidateQueries({ queryKey: ['reception-encounters'] })
     },
   })
   const completeRecovery = useMutation({
@@ -237,6 +256,8 @@ export function ReceptionWizard() {
     !!selected ||
     (!!draft.full_name.trim() &&
       !!draft.date_of_birth &&
+      !!draft.phone.trim() &&
+      !!draft.citizen_id.trim() &&
       !dobError &&
       !phoneError &&
       !cccdError &&
@@ -264,13 +285,13 @@ export function ReceptionWizard() {
         </Alert>
         {credentials && (
           <Alert severity="warning">
-            <b>Chỉ hiển thị một lần</b>
+            <b>Thông tin tài khoản Cổng Bệnh nhân vừa tạo</b>
             <br />
-            Tên đăng nhập: <b>{credentials.username}</b>
+            Tên đăng nhập mặc định (Số CCCD): <b>{credentials.username}</b>
             <br />
-            Mật khẩu tạm: <b>{credentials.temporary_password}</b>
+            Mật khẩu mặc định (Số điện thoại): <b>{credentials.temporary_password}</b>
             <br />
-            Bệnh nhân phải đổi mật khẩu khi đăng nhập lần đầu.
+            Bệnh nhân đăng nhập bằng Số CCCD và Số điện thoại, sau đó đổi sang mật khẩu cá nhân ở lần đăng nhập đầu tiên.
           </Alert>
         )}
         <Button
@@ -288,6 +309,8 @@ export function ReceptionWizard() {
         >
           Tiếp nhận bệnh nhân khác
         </Button>
+
+        <ReceptionEncountersPanel departments={consultationDepartments} />
       </Stack>
     )
   }
@@ -510,7 +533,8 @@ export function ReceptionWizard() {
                         <MenuItem value="OTHER">Khác</MenuItem>
                       </TextField>
                       <TextField
-                        label="Điện thoại"
+                        required
+                        label="Điện thoại (Mật khẩu mặc định)"
                         type="tel"
                         autoComplete="tel"
                         placeholder="09xx xxx xxx…"
@@ -518,10 +542,11 @@ export function ReceptionWizard() {
                         value={draft.phone}
                         onChange={(e) => set('phone', e.target.value)}
                         error={Boolean(phoneError)}
-                        helperText={phoneError || undefined}
+                        helperText={phoneError || 'Dùng làm mật khẩu mặc định ban đầu cho tài khoản bệnh nhân'}
                       />
                       <TextField
-                        label="CCCD"
+                        required
+                        label="Số CCCD (Tên đăng nhập mặc định)"
                         placeholder="Nhập hoặc dán 12 chữ số…"
                         autoComplete="off"
                         spellCheck={false}
@@ -529,7 +554,7 @@ export function ReceptionWizard() {
                         value={draft.citizen_id}
                         onChange={(e) => set('citizen_id', e.target.value)}
                         error={Boolean(cccdError)}
-                        helperText={cccdError || undefined}
+                        helperText={cccdError || 'Dùng làm tên đăng nhập mặc định cho tài khoản bệnh nhân'}
                       />
                       <TextField
                         type="email"
@@ -571,12 +596,29 @@ export function ReceptionWizard() {
             {step === 2 && (
               <>
                 <Typography variant="h6">Bảo hiểm y tế</Typography>
-                <Alert severity="info">
-                  Chưa kết nối hệ thống BHYT quốc gia. Nhân viên nhập hoặc dán mã thẻ BHYT và đối chiếu thủ công.
-                </Alert>
+                {selected && (selectedSummary.data?.active_insurance || selectedSummary.data?.insurance_number_masked || selected.insurance_number_masked) ? (
+                  <Alert severity="success">
+                    <b>Đã có thẻ BHYT từ lần khám trước:</b>{' '}
+                    {selectedSummary.data?.active_insurance?.policy_number_masked ||
+                      selectedSummary.data?.insurance_number_masked ||
+                      selected.insurance_number_masked}
+                    {selectedSummary.data?.active_insurance?.valid_from || selectedSummary.data?.active_insurance?.valid_to
+                      ? ` · Hiệu lực: ${selectedSummary.data.active_insurance.valid_from || '—'} → ${selectedSummary.data.active_insurance.valid_to || '—'}`
+                      : ''}
+                    {selectedSummary.data?.active_insurance?.notes
+                      ? ` · Ghi chú: ${selectedSummary.data.active_insurance.notes}`
+                      : ''}
+                    <br />
+                    Hệ thống sẽ <b>tự động giữ và gắn lại thẻ BHYT này</b> cho ca tái khám. Chỉ nhập bên dưới nếu bệnh nhân đổi hoặc gia hạn thẻ BHYT mới.
+                  </Alert>
+                ) : (
+                  <Alert severity="info">
+                    Chưa kết nối hệ thống BHYT quốc gia. Nhân viên nhập hoặc dán mã thẻ BHYT và đối chiếu thủ công.
+                  </Alert>
+                )}
                 <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 2 }}>
                   <TextField
-                    label="Mã BHYT"
+                    label={selected ? 'Mã BHYT mới (để trống nếu giữ thẻ cũ)' : 'Mã BHYT'}
                     placeholder="Nhập hoặc dán mã BHYT 15 ký tự…"
                     autoComplete="off"
                     spellCheck={false}
@@ -666,9 +708,37 @@ export function ReceptionWizard() {
               </>
             )}
 
-            {step === 5 && (
+            {step === 5 && (() => {
+              const symptomText = `${draft.reason_for_visit} ${draft.initial_symptoms}`.toLowerCase()
+              const suggestedCode = /ho|sốt|đờm|khó thở|phổi|hô hấp|ngực/.test(symptomText)
+                ? 'RESPIRATORY'
+                : /tim|huyết áp|nhịp tim|đau ngực|mạch/.test(symptomText)
+                  ? 'CARDIOLOGY'
+                  : 'GENERAL'
+              const suggestedDept = consultationDepartments.find((d) => d.code === suggestedCode) || consultationDepartments[0]
+              return (
               <>
                 <Typography variant="h6">Điều phối đến khoa và phòng</Typography>
+                {suggestedDept && (
+                  <Alert
+                    severity="info"
+                    action={
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => {
+                          const nextRooms = suggestedDept.rooms.filter((room) => room.room_type === 'CONSULTATION')
+                          set('department_id', suggestedDept.id)
+                          set('room_id', nextRooms[0]?.id || '')
+                        }}
+                      >
+                        Chọn khoa gợi ý
+                      </Button>
+                    }
+                  >
+                    Gợi ý điều phối theo triệu chứng: <b>{suggestedDept.name_vi}</b>
+                  </Alert>
+                )}
                 <TextField
                   select
                   label="Khoa"
@@ -710,7 +780,8 @@ export function ReceptionWizard() {
                   ))}
                 </TextField>
               </>
-            )}
+              )
+            })()}
 
             {step === 6 && (
               <>
@@ -728,6 +799,12 @@ export function ReceptionWizard() {
                   <b>Nơi đến:</b> {departments.data?.find((d) => d.id === draft.department_id)?.name_vi} ·{' '}
                   {rooms.find((room) => room.id === draft.room_id)?.name}
                 </Typography>
+                {!selected && (
+                  <Alert severity="info">
+                    Tài khoản Cổng Bệnh nhân sẽ tạo mặc định — <b>Tên đăng nhập (Số CCCD):</b> {draft.citizen_id.trim()} ·{' '}
+                    <b>Mật khẩu mặc định (SĐT):</b> {draft.phone.replace(/[\s.-]/g, '')}
+                  </Alert>
+                )}
                 <FormControlLabel
                   control={<Checkbox required checked={confirmed} onChange={(_, checked) => setConfirmed(checked)} />}
                   label="Tôi đã đối chiếu thông tin với bệnh nhân"
@@ -757,6 +834,8 @@ export function ReceptionWizard() {
           </Stack>
         </CardContent>
       </Card>
+
+      <ReceptionEncountersPanel departments={consultationDepartments} />
 
       <Dialog open={!!recovery} onClose={() => setRecovery(null)} fullWidth maxWidth="xs">
         <DialogTitle>Đối chiếu CCCD trước khi cấp lại</DialogTitle>

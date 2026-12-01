@@ -35,6 +35,10 @@ class Actor:
         assert self.user_id is not None
         return self.user_id
 
+    @property
+    def display_name(self) -> str:
+        return (self.user.display_name or self.user.email or "").strip()
+
 
 async def current_actor(db: Db, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> Actor:
     if credentials is None:

@@ -27,6 +27,7 @@ import { Link, useOutletContext } from 'react-router-dom'
 import { api, type CurrentUser } from '../../services/api/client'
 import { Department, DiagnosticItem, Dispense, Encounter, Invoice, QueueTicket } from './types'
 import { LabAttachmentUploader } from './LabAttachmentUploader'
+import { DicomPanel } from '../imaging/DicomPanel'
 import { workflowLabel } from './labels'
 import { QueryState } from '../../components/common/QueryState'
 import { useTranslation } from 'react-i18next'
@@ -469,13 +470,14 @@ function inferLabFlag(rawValue: string, refRange?: string): 'NORMAL' | 'HIGH' | 
 }
 
 export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' }) {
+  const me = useOutletContext<CurrentUser>()
   const cache = useQueryClient()
   const [values, setValues] = useState<Record<string, string>>({})
   const [touchedValues, setTouchedValues] = useState<Record<string, boolean>>({})
   const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([])
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'WAITING' | 'IN_PROGRESS' | 'DONE'>('ALL')
   const [metaDrafts, setMetaDrafts] = useState<
-    Record<string, { unit?: string; reference_range?: string; flag?: string; flagManual?: boolean; notes?: string }>
+    Record<string, { unit?: string; reference_range?: string; flag?: string; flagManual?: boolean; notes?: string; signer_name?: string }>
   >({})
 
   const query = useQuery({
@@ -488,6 +490,27 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
     mutationFn: ({ path, body }: { path: string; body?: object }) =>
       api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
     onSuccess: () => void cache.invalidateQueries({ queryKey: ['diagnostic-queue', category] }),
+  })
+
+  const acceptImagingItem = useMutation({
+    mutationFn: async (item: DiagnosticItem) => {
+      if (item.status === 'WAITING') {
+        await api('/diagnostic-items/' + item.id + '/start', { method: 'POST' })
+      }
+      if (!item.study) {
+        await api('/diagnostic-items/' + item.id + '/imaging-study', { method: 'POST' })
+      }
+      return item
+    },
+    onSuccess: (item) => {
+      setValues((prev) => ({
+        ...prev,
+        [item.id]:
+          prev[item.id] ||
+          `Đã chụp ${item.service.name_vi} đạt chuẩn kỹ thuật và tải ảnh DICOM hoàn tất.`,
+      }))
+      void cache.invalidateQueries({ queryKey: ['diagnostic-queue', category] })
+    },
   })
 
   const availableServices = useMemo(() => {
@@ -539,94 +562,96 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {category === 'LAB'
-              ? 'Bước 1: Chọn loại xét nghiệm từ danh mục · Bước 2: Nhập giá trị thực tế vào bảng cấu trúc chuẩn.'
-              : 'Thực hiện chụp chiếu X-quang/CT/MRI, tích hợp lưu trữ DICOM và mô hình AI hỗ trợ.'}
+              ? 'Nhận mẫu (ký rõ họ tên) → Nhập giá trị xét nghiệm theo cấu trúc chuẩn → Ký xác nhận trả kết quả về phòng khám.'
+              : 'Nhận ca chụp (ký rõ họ tên) → Chụp & tải ảnh DICOM (.dcm) → Ký gửi phim về phòng khám (Bác sĩ sẽ trực tiếp chạy AI Vision E2 & Hermes).'}
           </Typography>
         </Box>
       </Box>
 
-      <ErrorLine error={action.error} />
+      <ErrorLine error={action.error || acceptImagingItem.error} />
       <QueryState
         pending={query.isPending}
         error={query.error instanceof Error ? query.error : null}
         retry={() => query.refetch()}
       />
 
-      {category === 'LAB' && (
-        <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-          <Stack spacing={2}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
-                  Bước 1 — Chọn loại xét nghiệm theo danh mục & trạng thái
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  Chọn một hoặc nhiều loại xét nghiệm để hiển thị đúng danh sách chỉ số cần nhập ở Bước 2.
-                </Typography>
-              </Box>
-              <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.8 }}>
-                {(
-                  [
-                    ['ALL', 'Tất cả'],
-                    ['WAITING', 'Chờ nhận mẫu'],
-                    ['IN_PROGRESS', 'Đang nhập KQ'],
-                    ['DONE', 'Đã hoàn tất'],
-                  ] as const
-                ).map(([key, label]) => (
-                  <Chip
-                    key={key}
-                    label={label}
-                    size="small"
-                    color={statusFilter === key ? 'primary' : 'default'}
-                    variant={statusFilter === key ? 'filled' : 'outlined'}
-                    onClick={() => setStatusFilter(key)}
-                    sx={{ fontWeight: 700 }}
-                  />
-                ))}
-              </Stack>
-            </Stack>
-
-            {availableServices.length > 0 && (
-              <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-                <Button
+      <Paper elevation={0} sx={{ p: 2.5, borderRadius: 3, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
+        <Stack spacing={2}>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
+            <Box>
+              <Typography variant="subtitle1" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                {category === 'LAB'
+                  ? 'Bước 1 — Chọn loại xét nghiệm theo danh mục & trạng thái'
+                  : 'Bộ lọc hàng đợi chụp X-quang / Chẩn đoán hình ảnh'}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {category === 'LAB'
+                  ? 'Chọn một hoặc nhiều loại xét nghiệm để hiển thị đúng danh sách chỉ số cần nhập ở Bước 2.'
+                  : 'Chỉ hiển thị luồng chụp & tải ảnh DICOM riêng của KTV CĐHA (tách biệt hoàn toàn khỏi khám lâm sàng và xét nghiệm).'}
+              </Typography>
+            </Box>
+            <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 0.8 }}>
+              {(
+                [
+                  ['ALL', 'Tất cả'],
+                  ['WAITING', category === 'LAB' ? 'Chờ nhận mẫu' : 'Chờ nhận chụp'],
+                  ['IN_PROGRESS', category === 'LAB' ? 'Đang nhập KQ' : 'Đang chụp & tải DICOM'],
+                  ['DONE', 'Đã hoàn tất'],
+                ] as const
+              ).map(([key, label]) => (
+                <Chip
+                  key={key}
+                  label={label}
                   size="small"
-                  variant={selectedServiceIds.length === 0 ? 'contained' : 'outlined'}
-                  onClick={() => setSelectedServiceIds([])}
+                  color={statusFilter === key ? 'primary' : 'default'}
+                  variant={statusFilter === key ? 'filled' : 'outlined'}
+                  onClick={() => setStatusFilter(key)}
                   sx={{ fontWeight: 700 }}
-                >
-                  Tất cả loại ({query.data?.length || 0})
-                </Button>
-                {availableServices.map((svc) => (
-                  <FormControlLabel
-                    key={svc.id}
-                    control={
-                      <Checkbox
-                        size="small"
-                        checked={selectedServiceIds.includes(svc.id)}
-                        onChange={() => toggleServiceFilter(svc.id)}
-                      />
-                    }
-                    label={
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {svc.name_vi} <span style={{ opacity: 0.65 }}>({svc.count})</span>
-                      </Typography>
-                    }
-                    sx={{
-                      m: 0,
-                      px: 1.2,
-                      py: 0.2,
-                      borderRadius: 2,
-                      border: '1px solid',
-                      borderColor: selectedServiceIds.includes(svc.id) ? 'primary.main' : 'divider',
-                      bgcolor: selectedServiceIds.includes(svc.id) ? 'rgba(36, 120, 207, 0.06)' : 'transparent',
-                    }}
-                  />
-                ))}
-              </Stack>
-            )}
+                />
+              ))}
+            </Stack>
           </Stack>
-        </Paper>
-      )}
+
+          {availableServices.length > 0 && (
+            <Stack direction="row" spacing={1.5} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+              <Button
+                size="small"
+                variant={selectedServiceIds.length === 0 ? 'contained' : 'outlined'}
+                onClick={() => setSelectedServiceIds([])}
+                sx={{ fontWeight: 700 }}
+              >
+                Tất cả dịch vụ ({query.data?.length || 0})
+              </Button>
+              {availableServices.map((svc) => (
+                <FormControlLabel
+                  key={svc.id}
+                  control={
+                    <Checkbox
+                      size="small"
+                      checked={selectedServiceIds.includes(svc.id)}
+                      onChange={() => toggleServiceFilter(svc.id)}
+                    />
+                  }
+                  label={
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      {svc.name_vi} <span style={{ opacity: 0.65 }}>({svc.count})</span>
+                    </Typography>
+                  }
+                  sx={{
+                    m: 0,
+                    px: 1.2,
+                    py: 0.2,
+                    borderRadius: 2,
+                    border: '1px solid',
+                    borderColor: selectedServiceIds.includes(svc.id) ? 'primary.main' : 'divider',
+                    bgcolor: selectedServiceIds.includes(svc.id) ? 'rgba(36, 120, 207, 0.06)' : 'transparent',
+                  }}
+                />
+              ))}
+            </Stack>
+          )}
+        </Stack>
+      </Paper>
 
       <Stack spacing={2}>
         {!query.isPending && !query.isError && filteredItems.length === 0 && (
@@ -661,12 +686,20 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
                         Bệnh nhân: <b>{item.patient_name}</b> · Mã ca khám: <b>{item.encounter_code}</b>
+                        {item.order?.ordered_by_name ? ` · BS chỉ định: ${item.order.ordered_by_name}` : ''}
                       </Typography>
+                      {(item.received_by_name || item.verified_by_name) && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                          {item.received_by_name ? `Người nhận ca: ${item.received_by_name}` : ''}
+                          {item.received_by_name && item.verified_by_name ? ' · ' : ''}
+                          {item.verified_by_name ? `Người ký trả kết quả: ${item.verified_by_name}` : ''}
+                        </Typography>
+                      )}
                     </Box>
                     <StateBadge value={item.status} />
                   </Stack>
 
-                  {item.status === 'WAITING' && (
+                  {item.status === 'WAITING' && category === 'LAB' && (
                     <Button
                       variant="contained"
                       size="small"
@@ -674,59 +707,51 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                       onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/start' })}
                       sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
                     >
-                      Bắt đầu thực hiện
+                      {`Nhận mẫu xét nghiệm (Ký nhận: ${me.display_name})`}
                     </Button>
                   )}
 
-                  {category === 'IMAGING' && (
-                    <Stack direction="row" spacing={1.5} sx={{ pt: 1, flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-                      {!item.study ? (
-                        <Button
-                          variant="contained"
+                  {category === 'IMAGING' && (item.status === 'WAITING' || !item.study) && (
+                    <Button
+                      variant="contained"
+                      size="small"
+                      disabled={acceptImagingItem.isPending || action.isPending}
+                      onClick={() => acceptImagingItem.mutate(item)}
+                      sx={{ alignSelf: 'flex-start', fontWeight: 700 }}
+                    >
+                      {item.status === 'WAITING'
+                        ? `Nhận ca chụp & Mở khung tải DICOM (Ký nhận: ${me.display_name})`
+                        : 'Khởi tạo khung tải DICOM cho ca chụp'}
+                    </Button>
+                  )}
+
+                  {category === 'IMAGING' && item.study && (
+                    <Stack spacing={1.5} sx={{ pt: 0.5 }}>
+                      <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
+                        <Chip
                           size="small"
-                          disabled={action.isPending}
-                          onClick={() => action.mutate({ path: '/diagnostic-items/' + item.id + '/imaging-study' })}
+                          color="primary"
+                          label={`Mã ca ảnh: ${item.study.code} · Trạng thái ảnh: ${workflowLabel(item.study.status, 'vi')}`}
                           sx={{ fontWeight: 700 }}
-                        >
-                          Tạo ca ảnh DICOM
-                        </Button>
-                      ) : (
-                        <>
-                          <Chip
-                            size="small"
-                            color="primary"
-                            label={`Ca ảnh: ${item.study.code} (${item.study.status})`}
-                            sx={{ fontWeight: 700 }}
-                          />
+                        />
+                        {!['DRAFT', 'UPLOADING'].includes(item.study.status) && (
                           <Button
                             component={Link}
-                            to={`/staff/studies/${item.study.id}/setup`}
-                            variant="contained"
-                            size="small"
-                            sx={{ fontWeight: 700 }}
-                          >
-                            Tải DICOM & Nhập thông tin
-                          </Button>
-                          <Button
-                            component={Link}
-                            to={`/staff/studies/${item.study.id}`}
+                            to={`/staff/studies/${item.study.id}/viewer?encounter=${item.order.encounter_id}`}
                             variant="outlined"
                             size="small"
                             sx={{ fontWeight: 600 }}
                           >
-                            Mở chi tiết ca ảnh & Chạy AI
+                            Kiểm tra ảnh trên trình xem DICOM
                           </Button>
-                        </>
-                      )}
-                      <Button
-                        component={Link}
-                        to="/staff/studies"
-                        variant="outlined"
-                        size="small"
-                        sx={{ fontWeight: 600 }}
-                      >
-                        Mở danh sách ảnh DICOM & AI
-                      </Button>
+                        )}
+                      </Stack>
+
+                      <DicomPanel
+                        id={item.study.id}
+                        editable={item.status === 'IN_PROGRESS' && ['DRAFT', 'UPLOADING'].includes(item.study.status)}
+                        onChanged={() => void query.refetch()}
+                      />
                     </Stack>
                   )}
 
@@ -844,12 +869,24 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                         <TextField
                           label="Ghi chú kỹ thuật viên (tùy chọn)"
                           size="small"
-                          fullWidth
+                          sx={{ flex: 1.4 }}
                           value={metaDrafts[item.id]?.notes ?? ''}
                           onChange={(e) =>
                             setMetaDrafts({
                               ...metaDrafts,
                               [item.id]: { ...metaDrafts[item.id], notes: e.target.value },
+                            })
+                          }
+                        />
+                        <TextField
+                          label="Họ tên người ký xác nhận kết quả *"
+                          size="small"
+                          sx={{ flex: 1 }}
+                          value={metaDrafts[item.id]?.signer_name ?? me.display_name}
+                          onChange={(e) =>
+                            setMetaDrafts({
+                              ...metaDrafts,
+                              [item.id]: { ...metaDrafts[item.id], signer_name: e.target.value },
                             })
                           }
                         />
@@ -865,34 +902,40 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                                 reference_range: effectiveRef,
                                 flag: currentFlag,
                                 notes: metaDrafts[item.id]?.notes ?? '',
+                                signer_name: (metaDrafts[item.id]?.signer_name ?? me.display_name).trim(),
                               },
                             })
                           }
-                          sx={{ minWidth: 170, fontWeight: 700 }}
+                          sx={{ minWidth: 190, fontWeight: 700 }}
                         >
-                          Xác nhận kết quả
+                          Ký xác nhận & Trả kết quả
                         </Button>
                       </Stack>
                     </Stack>
                   )}
 
-                  {category === 'IMAGING' && item.status === 'IN_PROGRESS' && (
+                  {category === 'IMAGING' && item.status === 'IN_PROGRESS' && item.study && (
                     <Stack spacing={1.5} sx={{ pt: 1 }}>
+                      {['DRAFT', 'UPLOADING'].includes(item.study.status) && (
+                        <Alert severity="info" sx={{ borderRadius: 2 }}>
+                          Bước tiếp theo: Bấm <b>Tải DICOM lên</b> ở khung trên để chọn tệp <code>.dcm</code>, sau đó bấm <b>Hoàn tất nhập ảnh</b> trước khi ký gửi phim về Bác sĩ.
+                        </Alert>
+                      )}
                       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
                         <TextField
-                          label="Kết luận hình ảnh chẩn đoán"
-                          value={rawVal}
+                          label="Ghi nhận hoàn tất chụp / Mô tả kỹ thuật *"
+                          value={values[item.id] ?? `Đã chụp ${item.service.name_vi} đạt chuẩn kỹ thuật và tải ảnh DICOM hoàn tất.`}
                           onChange={(e) => setValues({ ...values, [item.id]: e.target.value })}
                           fullWidth
                           size="small"
-                          placeholder="Ví dụ: Không phát hiện tổn thương nhu mô..."
+                          placeholder="Ví dụ: Đã chụp X-quang ngực thẳng PA đạt chuẩn kỹ thuật và tải ảnh DICOM..."
                         />
                       </Stack>
                       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5}>
                         <TextField
                           label="Ghi chú kỹ thuật viên (tùy chọn)"
                           size="small"
-                          fullWidth
+                          sx={{ flex: 1.4 }}
                           value={metaDrafts[item.id]?.notes ?? ''}
                           onChange={(e) =>
                             setMetaDrafts({
@@ -901,27 +944,55 @@ export function DiagnosticQueuePage({ category }: { category: 'LAB' | 'IMAGING' 
                             })
                           }
                         />
+                        <TextField
+                          label="Họ tên người chụp & ký gửi kết quả *"
+                          size="small"
+                          sx={{ flex: 1 }}
+                          value={metaDrafts[item.id]?.signer_name ?? me.display_name}
+                          onChange={(e) =>
+                            setMetaDrafts({
+                              ...metaDrafts,
+                              [item.id]: { ...metaDrafts[item.id], signer_name: e.target.value },
+                            })
+                          }
+                        />
                         <Button
                           variant="contained"
-                          disabled={!trimmedVal || action.isPending}
+                          disabled={
+                            !(values[item.id] ?? `Đã chụp ${item.service.name_vi} đạt chuẩn kỹ thuật và tải ảnh DICOM hoàn tất.`).trim() ||
+                            ['DRAFT', 'UPLOADING'].includes(item.study.status) ||
+                            action.isPending
+                          }
                           onClick={() =>
                             action.mutate({
                               path: '/diagnostic-items/' + item.id + '/result',
                               body: {
-                                value: trimmedVal,
+                                value: (
+                                  values[item.id] ??
+                                  `Đã chụp ${item.service.name_vi} đạt chuẩn kỹ thuật và tải ảnh DICOM hoàn tất.`
+                                ).trim(),
                                 unit: catalogUnit,
                                 reference_range: catalogRef,
                                 flag: '',
                                 notes: metaDrafts[item.id]?.notes ?? '',
+                                signer_name: (metaDrafts[item.id]?.signer_name ?? me.display_name).trim(),
                               },
                             })
                           }
-                          sx={{ minWidth: 170, fontWeight: 700 }}
+                          sx={{ minWidth: 210, fontWeight: 700 }}
                         >
-                          Xác nhận kết quả
+                          Ký gửi phim về Bác sĩ
                         </Button>
                       </Stack>
                     </Stack>
+                  )}
+
+                  {category === 'IMAGING' && ['COMPLETED', 'VERIFIED'].includes(item.status) && doneResult && (
+                    <Alert severity="success" sx={{ borderRadius: 2 }}>
+                      <b>Đã ký gửi phim về phòng khám:</b> {doneResult.value}
+                      {doneResult.notes ? ` — ${doneResult.notes}` : ''}
+                      {doneResult.entered_by_name ? ` · KTV thực hiện: ${doneResult.entered_by_name}` : ''}
+                    </Alert>
                   )}
 
                   {category === 'LAB' && ['COMPLETED', 'VERIFIED'].includes(item.status) && doneResult && (
@@ -1344,10 +1415,22 @@ export function AdmissionPage() {
     department_name: string
     reason: string
     status: string
+    requested_by_name?: string
+    admitted_by_name?: string
+    admitted_at?: string | null
+    guardian_name?: string
+    guardian_phone?: string
+    care_level?: string
+    expected_days?: number | null
+    admission_notes?: string
     available_beds: Array<{ id: string; code: string; room_name: string }>
   }
 
+  const me = useOutletContext<CurrentUser>()
   const cache = useQueryClient()
+  const [drafts, setDrafts] = useState<
+    Record<string, { guardian_name: string; guardian_phone: string; care_level: string; expected_days: string; admission_notes: string; signer_name: string }>
+  >({})
   const query = useQuery({
     queryKey: ['admissions'],
     queryFn: () => api<AdmissionRow[]>('/admissions/queue'),
@@ -1355,8 +1438,8 @@ export function AdmissionPage() {
   })
 
   const action = useMutation({
-    mutationFn: ({ path, bedId }: { path: string; bedId?: string }) =>
-      api(path, { method: 'POST', body: bedId ? JSON.stringify({ bed_id: bedId }) : undefined }),
+    mutationFn: ({ path, body }: { path: string; body?: object }) =>
+      api(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined }),
     onSuccess: () => void cache.invalidateQueries({ queryKey: ['admissions'] }),
   })
 
@@ -1382,7 +1465,7 @@ export function AdmissionPage() {
             Tiếp nhận nội trú & Điều phối giường bệnh
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Xếp giường cho bệnh nhân nhập viện, hỗ trợ chuyển giường và quản lý xuất viện.
+            Sắp xếp phòng/giường trống, cập nhật thông tin lưu trú người bệnh, ký xác nhận tiếp nhận và quản lý xuất viện.
           </Typography>
         </Box>
       </Box>
@@ -1401,78 +1484,124 @@ export function AdmissionPage() {
           </Alert>
         )}
 
-        {query.data?.map((row) => (
-          <Card key={row.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
-            <CardContent sx={{ p: 3 }}>
-              <Stack spacing={2.5}>
-                <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Box>
-                    <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
-                      {row.patient_name}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      Mã ca: <b>{row.encounter_code}</b> · Khoa tiếp nhận: <b>{row.department_name}</b>
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
-                      Lý do nhập viện: {row.reason}
-                    </Typography>
-                  </Box>
-                  <StateBadge value={row.status} />
+        {query.data?.map((row) => {
+          const draft = drafts[row.id] ?? {
+            guardian_name: row.guardian_name || '',
+            guardian_phone: row.guardian_phone || '',
+            care_level: row.care_level || 'STANDARD',
+            expected_days: row.expected_days ? String(row.expected_days) : '',
+            admission_notes: row.admission_notes || '',
+            signer_name: me.display_name,
+          }
+          const setField = (key: keyof typeof draft, val: string) =>
+            setDrafts((prev) => ({ ...prev, [row.id]: { ...draft, [key]: val } }))
+
+          return (
+            <Card key={row.id} sx={{ borderRadius: 3, border: '1px solid', borderColor: 'divider' }}>
+              <CardContent sx={{ p: 3 }}>
+                <Stack spacing={2.5}>
+                  <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Box>
+                      <Typography variant="h6" sx={{ fontWeight: 800, color: 'primary.dark' }}>
+                        {row.patient_name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Mã ca: <b>{row.encounter_code}</b> · Khoa tiếp nhận: <b>{row.department_name}</b>
+                        {row.requested_by_name ? ` · BS chỉ định: ${row.requested_by_name}` : ''}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
+                        Lý do nhập viện: {row.reason}
+                      </Typography>
+                      {row.admitted_by_name && (
+                        <Typography variant="caption" color="success.dark" sx={{ display: 'block', mt: 0.5, fontWeight: 700 }}>
+                          Người ký tiếp nhận nội trú: {row.admitted_by_name}
+                          {row.admitted_at ? ` (${new Date(row.admitted_at).toLocaleString('vi-VN')})` : ''}
+                          {row.guardian_name ? ` · Người nhà: ${row.guardian_name} (${row.guardian_phone || '—'})` : ''}
+                        </Typography>
+                      )}
+                    </Box>
+                    <StateBadge value={row.status} />
+                  </Stack>
+
+                  {row.status !== 'ADMITTED' && (
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', md: 'repeat(3, 1fr)' }, gap: 1.5 }}>
+                      <TextField size="small" label="Họ tên người nhà liên hệ" value={draft.guardian_name} onChange={(e) => setField('guardian_name', e.target.value)} />
+                      <TextField size="small" label="SĐT người nhà" value={draft.guardian_phone} onChange={(e) => setField('guardian_phone', e.target.value)} />
+                      <TextField select size="small" label="Mức độ chăm sóc" value={draft.care_level} onChange={(e) => setField('care_level', e.target.value)}>
+                        <MenuItem value="STANDARD">Chăm sóc thường quy</MenuItem>
+                        <MenuItem value="CLOSE_MONITORING">Theo dõi sát (Cấp II)</MenuItem>
+                        <MenuItem value="INTENSIVE">Hồi sức tích cực (Cấp I)</MenuItem>
+                      </TextField>
+                      <TextField size="small" type="number" label="Dự kiến số ngày nằm viện" value={draft.expected_days} onChange={(e) => setField('expected_days', e.target.value)} />
+                      <TextField size="small" label="Ghi chú tiếp nhận nội trú" value={draft.admission_notes} onChange={(e) => setField('admission_notes', e.target.value)} />
+                      <TextField size="small" label="Họ tên người ký tiếp nhận *" value={draft.signer_name} onChange={(e) => setField('signer_name', e.target.value)} />
+                    </Box>
+                  )}
+
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                    {row.status === 'ADMITTED'
+                      ? 'Chọn giường trống để chuyển giường:'
+                      : 'Chọn phòng & giường trống để khóa giường và xác nhận nhập viện:'}
+                  </Typography>
+
+                  <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
+                    {row.available_beds.map((bed, index) => (
+                      <Button
+                        key={bed.id}
+                        variant={index === 0 ? 'contained' : 'outlined'}
+                        size="small"
+                        disabled={action.isPending}
+                        onClick={() =>
+                          action.mutate({
+                            path: '/admissions/' + row.id + (row.status === 'ADMITTED' ? '/transfer-bed' : '/assign-bed'),
+                            body: row.status === 'ADMITTED'
+                              ? { bed_id: bed.id }
+                              : {
+                                  bed_id: bed.id,
+                                  guardian_name: draft.guardian_name,
+                                  guardian_phone: draft.guardian_phone,
+                                  care_level: draft.care_level,
+                                  expected_days: draft.expected_days ? Number(draft.expected_days) : null,
+                                  admission_notes: draft.admission_notes,
+                                  signer_name: draft.signer_name.trim() || me.display_name,
+                                },
+                          })
+                        }
+                        sx={{ fontWeight: 700, borderRadius: 2 }}
+                      >
+                        {bed.room_name} · Giường {bed.code}
+                      </Button>
+                    ))}
+                  </Stack>
+
+                  {!row.available_beds.length && (
+                    <Alert severity="warning" sx={{ borderRadius: 2 }}>
+                      Chưa có giường trống nào trong khoa này.
+                    </Alert>
+                  )}
+
+                  {row.status === 'ADMITTED' && (
+                    <Box sx={{ pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
+                      <Button
+                        color="error"
+                        variant="outlined"
+                        size="small"
+                        disabled={action.isPending}
+                        onClick={() =>
+                          window.confirm('Xác nhận hoàn tất xuất viện cho bệnh nhân này?') &&
+                          action.mutate({ path: '/admissions/' + row.id + '/discharge' })
+                        }
+                        sx={{ fontWeight: 700 }}
+                      >
+                        Xác nhận xuất viện
+                      </Button>
+                    </Box>
+                  )}
                 </Stack>
-
-                <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                  {row.status === 'ADMITTED'
-                    ? 'Chọn giường trống để chuyển giường:'
-                    : 'Giường đầu tiên là gợi ý theo phòng và mã giường. Nhân viên bấm để xác nhận:'}
-                </Typography>
-
-                <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap', gap: 1 }}>
-                  {row.available_beds.map((bed, index) => (
-                    <Button
-                      key={bed.id}
-                      variant={index === 0 ? 'contained' : 'outlined'}
-                      size="small"
-                      disabled={action.isPending}
-                      onClick={() =>
-                        action.mutate({
-                          path: '/admissions/' + row.id + (row.status === 'ADMITTED' ? '/transfer-bed' : '/assign-bed'),
-                          bedId: bed.id,
-                        })
-                      }
-                      sx={{ fontWeight: 700, borderRadius: 2 }}
-                    >
-                      {bed.room_name} · Giường {bed.code}
-                    </Button>
-                  ))}
-                </Stack>
-
-                {!row.available_beds.length && (
-                  <Alert severity="warning" sx={{ borderRadius: 2 }}>
-                    Chưa có giường trống nào trong khoa này.
-                  </Alert>
-                )}
-
-                {row.status === 'ADMITTED' && (
-                  <Box sx={{ pt: 1, borderTop: '1px dashed', borderColor: 'divider' }}>
-                    <Button
-                      color="error"
-                      variant="outlined"
-                      size="small"
-                      disabled={action.isPending}
-                      onClick={() =>
-                        window.confirm('Xác nhận hoàn tất xuất viện cho bệnh nhân này?') &&
-                        action.mutate({ path: '/admissions/' + row.id + '/discharge' })
-                      }
-                      sx={{ fontWeight: 700 }}
-                    >
-                      Xác nhận xuất viện
-                    </Button>
-                  </Box>
-                )}
-              </Stack>
-            </CardContent>
-          </Card>
-        ))}
+              </CardContent>
+            </Card>
+          )
+        })}
       </Stack>
     </Stack>
   )

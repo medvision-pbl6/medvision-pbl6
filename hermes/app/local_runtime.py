@@ -64,6 +64,7 @@ _LIVE_RESULT_CODES = {
     "MULTIPLE_CALLS_UNSUPPORTED", "MODEL_OR_TERMINAL_MISMATCH",
     "PROVIDER_FAILED_OR_INCOMPLETE", "SIWC_TERMINAL_MISSING",
     "SIWC_RESPONSE_FAILED", "SIWC_TRANSPORT_FAILED",
+    "SIWC_USAGE_LIMIT_EXCEEDED",
     "COMPLETED_EMPTY_OUTPUT", "STREAM_TERMINAL_OUTPUT_MISMATCH",
 }
 _LIVE_CLASSIFIER_CODES = _LIVE_RESULT_CODES | {"FUNCTION_CALL_ACCEPTED", "UNOBSERVED"}
@@ -280,6 +281,20 @@ def _unknown_live(ledger: AttemptLedger | None, reason: str,
     except (LedgerError, OSError, ValueError):
         counts = None
         snapshot = None
+    if child_code == "SIWC_USAGE_LIMIT_EXCEEDED":
+        return EXIT_UNSUPPORTED, {
+            "mode": "live-synthetic", "code": "SIWC_USAGE_LIMIT_EXCEEDED",
+            "reason": "OPENAI_SUBSCRIPTION_USAGE_LIMIT_EXCEEDED",
+            "provenance": "UNOBSERVED", "run_id": ledger.run_id if ledger is not None else "UNKNOWN",
+            "live_posts": counts["attempted"] if counts else 0,
+            "live_attempted_posts": counts["attempted"] if counts else 0,
+            "completed_events": counts["completed"] if counts else 0,
+            "native_skill_view_calls": counts["tool_result_accepted"] if counts else 0,
+            "wire_guard_receipts": counts["armed"] if counts else 0,
+            "last_local_event": snapshot["events"][-1]["kind"] if snapshot else "UNKNOWN",
+            "child_code": child_code,
+            "provider_received_or_billed": "FALSE_RATE_LIMITED",
+        }
     return EXIT_UNSUPPORTED, {
         "mode": "live-synthetic", "code": "LIVE_RESULT_UNKNOWN", "reason": reason,
         "provenance": "UNOBSERVED", "run_id": ledger.run_id if ledger is not None else "UNKNOWN",

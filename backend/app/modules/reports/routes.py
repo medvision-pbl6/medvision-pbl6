@@ -152,7 +152,7 @@ async def release(version_id: UUID, payload: ConfirmInput, request: Request, db:
                 from app.modules.hospital.models import DiagnosticOrderItem
                 item = await get_row(db, DiagnosticOrderItem, study.diagnostic_order_item_id, lock=True)
                 if item.status in {"WAITING", "IN_PROGRESS"}:
-                    await verify_diagnostic_item(db, item, actor.id, request=request)
+                    await verify_diagnostic_item(db, item, actor.id, request=request, verifier_name=actor.display_name)
 
         elif study.status != "RELEASED":
             raise DomainError("REPORT_NOT_READY", "Study is not ready for release")

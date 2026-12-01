@@ -4,7 +4,7 @@ import { ReportsPanel } from './ReportsPanel'
 import { AnalysisPanel } from './AnalysisPanel'
 import { Button, Chip, Paper, Stack, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import { api, type CurrentUser } from '../../services/api/client'
 import type { Study, TimelineEvent } from '../../services/api/types'
 import { PageTitle, QueryState } from '../../components/common/QueryState'
@@ -23,7 +23,15 @@ export function StudyDetailPage() {
   const patientView = useLocation().pathname.startsWith('/patient/')
   const study = useQuery({ queryKey: ['study', id, patientView], queryFn: () => api<Study>('/studies/' + id + (patientView ? '?own=true' : '')), refetchInterval: 5000 })
   const internal = !patientView && me.permissions.includes('studies.read')
-  const events = useQuery({ queryKey: ['timeline', id], queryFn: () => api<TimelineEvent[]>('/studies/' + id + '/timeline'), enabled: internal, refetchInterval: 5000 })
+  const events = useQuery({ queryKey: ['timeline', id], queryFn: () => api<TimelineEvent[]>('/studies/' + id + '/timeline'), enabled: internal && !study.data?.encounter_id, refetchInterval: 5000 })
+  if (!patientView && study.data?.encounter_id) {
+    if (me.roles.includes('DOCTOR')) {
+      return <Navigate to={`/doctor/encounters/${study.data.encounter_id}#section-results`} replace />
+    }
+    if (me.roles.includes('IMAGING_STAFF')) {
+      return <Navigate to="/imaging/queue" replace />
+    }
+  }
   const prefix = me.roles.includes('DOCTOR') ? '/doctor' : '/staff'
   return <>
     <QueryState pending={study.isPending} error={study.error} retry={study.refetch} />

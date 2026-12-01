@@ -204,9 +204,13 @@ export function HermesE2Demo({
 
       {run.isError && <Alert severity="error">{t('analysis.e2DemoError', { error: run.error.message })}</Alert>}
       {run.data && run.data.status !== 'VERIFIED' && (
-        <Alert severity="error">
+        <Alert severity={run.data.code === 'SIWC_USAGE_LIMIT_EXCEEDED' ? 'warning' : 'error'}>
           <Stack spacing={1}>
-            <Typography>{t('analysis.e2DemoBlocked', { code: run.data.code })}</Typography>
+            <Typography sx={{ fontWeight: 600 }}>
+              {run.data.code === 'SIWC_USAGE_LIMIT_EXCEEDED'
+                ? 'Tài khoản ChatGPT Plus (SIWC) tạm thời đã hết hạn mức sử dụng từ OpenAI (subscription_sharing_usage_limit_exceeded). Vui lòng đợi OpenAI reset hạn mức hoặc bấm "Đánh giá không cần Hermes" bên dưới để tiếp tục duyệt 14 nhãn AI và ký báo cáo độc lập.'
+                : t('analysis.e2DemoBlocked', { code: run.data.code })}
+            </Typography>
             <Stack direction="row" spacing={1} sx={{ flexWrap: 'wrap' }}>
               <Chip size="small" label={run.data.model} />
               <Chip size="small" label={t('analysis.e2DemoPosts', { count: run.data.responses_posts ?? 0 })} />
@@ -352,7 +356,11 @@ export function HermesE2Demo({
         )}
 
         {reassess.data && reassess.data.status !== 'VERIFIED' && (
-          <Alert severity="error">{t('analysis.e2DemoBlocked', { code: reassess.data.code })}</Alert>
+          <Alert severity={reassess.data.code === 'SIWC_USAGE_LIMIT_EXCEEDED' ? 'warning' : 'error'}>
+            {reassess.data.code === 'SIWC_USAGE_LIMIT_EXCEEDED'
+              ? 'Tài khoản ChatGPT Plus (SIWC) tạm thời đã hết hạn mức sử dụng từ OpenAI (subscription_sharing_usage_limit_exceeded). Vui lòng đợi reset hạn mức rồi thử lại Lượt 2.'
+              : t('analysis.e2DemoBlocked', { code: reassess.data.code })}
+          </Alert>
         )}
 
         {state.status === 'REASSESSED' && (

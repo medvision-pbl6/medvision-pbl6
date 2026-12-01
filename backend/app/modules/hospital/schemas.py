@@ -64,6 +64,7 @@ class ResultInput(BaseModel):
     reference_range: str = Field(default="", max_length=120)
     flag: str = Field(default="", max_length=30)
     notes: str = Field(default="", max_length=10000)
+    signer_name: str = Field(default="", max_length=150)
 
     @field_validator("value")
     @classmethod
@@ -121,6 +122,12 @@ class AdmissionInput(BaseModel):
 class BedAssignmentInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     bed_id: UUID
+    guardian_name: str = Field(default="", max_length=150)
+    guardian_phone: str = Field(default="", max_length=40)
+    care_level: Literal["STANDARD", "CLOSE_MONITORING", "INTENSIVE"] = "STANDARD"
+    expected_days: int | None = Field(default=None, ge=1, le=365)
+    admission_notes: str = Field(default="", max_length=5000)
+    signer_name: str = Field(default="", max_length=150)
 
 
 class DepartmentInput(BaseModel):

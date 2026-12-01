@@ -2,9 +2,10 @@ import { ViewerOverlays } from './ViewerOverlays'
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Box, Button, Paper, Stack, TextField, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { RenderingEngine, Enums, imageLoader, init, cache, metaData, utilities, type StackViewport, type Types } from '@cornerstonejs/core'
 import { api } from '../../services/api/client'
+import type { Study } from '../../services/api/types'
 import { PageTitle, QueryState } from '../../components/common/QueryState'
 import type { ImagingInstance } from './DicomPanel'
 import { useTranslation } from 'react-i18next'
@@ -51,6 +52,8 @@ function initialize() {
 export default function ViewerPage() {
   const { t } = useTranslation('study')
   const { id = '' } = useParams()
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
   const element = useRef<HTMLDivElement>(null)
   const viewport = useRef<StackViewport | null>(null)
   const [error, setError] = useState<Error | null>(null)
@@ -59,7 +62,22 @@ export default function ViewerPage() {
   const [center, setCenter] = useState(128)
   const [width, setWidth] = useState(256)
   const [invert, setInvert] = useState(false)
+  const study = useQuery({ queryKey: ['study', id, false], queryFn: () => api<Study>('/studies/' + id) })
   const images = useQuery({ queryKey: ['imaging', id], queryFn: () => api<{ items: ImagingInstance[] }>('/studies/' + id + '/imaging') })
+  const backEncounterId = searchParams.get('encounter') || study.data?.encounter_id || null
+  const section = location.pathname.split('/')[1] || 'doctor'
+  const backPath =
+    section === 'doctor' && backEncounterId
+      ? `/doctor/encounters/${backEncounterId}#section-results`
+      : section === 'staff' && backEncounterId
+        ? '/imaging/queue'
+        : `/${section}/studies/${id}`
+  const backLabel =
+    section === 'doctor' && backEncounterId
+      ? '← Quay lại Hồ sơ Ca khám'
+      : section === 'staff' && backEncounterId
+        ? '← Quay lại Hàng đợi Chẩn đoán hình ảnh'
+        : '← Quay lại Chi tiết Ca ảnh'
   const total = images.data?.items.reduce((n, row) => n + row.frames, 0) ?? 0
   useEffect(() => {
     if (!images.data?.items.length || !element.current) return
@@ -98,7 +116,14 @@ export default function ViewerPage() {
   const zoom = (factor: number) => { const v = viewport.current; if (v) { v.setZoom(v.getZoom() * factor); v.render() } }
   const pan = (x: number, y: number) => { const v = viewport.current; if (v) { const p = v.getPan(); v.setPan([p[0] + x, p[1] + y]); v.render() } }
   return <>
-    <PageTitle title={t('viewer.title')} subtitle={t('viewer.subtitle')} />
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 1.5, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
+      <Box>
+        <PageTitle title={t('viewer.title')} subtitle={t('viewer.subtitle')} />
+      </Box>
+      <Button component={Link} to={backPath} variant="outlined" sx={{ fontWeight: 700, alignSelf: { xs: 'flex-start', sm: 'center' } }}>
+        {backLabel}
+      </Button>
+    </Stack>
     <QueryState pending={images.isPending} error={images.error || error} retry={images.refetch} />
     {images.data && !total && <Alert severity="info" sx={{ mb: 2 }}>{t('viewer.empty')}</Alert>}
     <Paper variant="outlined" sx={{ p: 2, mb: 2, borderRadius: 3 }}>

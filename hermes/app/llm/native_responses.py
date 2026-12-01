@@ -513,7 +513,12 @@ class _CompletionFacade:
         except NativeBoundaryError as error:
             state.last_error_code = error.code
             raise
-        except Exception:
+        except Exception as exc:
+            err_code = getattr(exc, "code", None)
+            status_code = getattr(exc, "status_code", None)
+            if err_code == "subscription_sharing_usage_limit_exceeded" or status_code == 429:
+                state.last_error_code = "SIWC_USAGE_LIMIT_EXCEEDED"
+                raise NativeBoundaryError("SIWC_USAGE_LIMIT_EXCEEDED") from None
             state.last_error_code = "SIWC_TRANSPORT_FAILED"
             raise NativeBoundaryError("SIWC_TRANSPORT_FAILED") from None
         finally:

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Stack, Step, StepLabel, Stepper } from '@mui/material'
-import { Link, useOutletContext, useParams } from 'react-router-dom'
+import { Link, Navigate, useOutletContext, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { api, type CurrentUser } from '../../services/api/client'
 import type { Study } from '../../services/api/types'
@@ -12,12 +12,21 @@ import { useTranslation } from 'react-i18next'
 export function StudySetupPage() {
   const { t } = useTranslation('study')
   const me = useOutletContext<CurrentUser>()
-  const canClinical = me.permissions.includes('clinical.read')
-  const canWriteClinical = me.permissions.includes('clinical.write')
+  const isImagingStaffOnly = me.roles.includes('IMAGING_STAFF') && !me.roles.includes('DOCTOR')
+  const canClinical = !isImagingStaffOnly && me.permissions.includes('clinical.read')
+  const canWriteClinical = !isImagingStaffOnly && me.permissions.includes('clinical.write')
   const { id = '' } = useParams()
   const [step, setStep] = useState(0)
   const effectiveStep = canClinical ? step : 2
   const study = useQuery({ queryKey: ['study', id], queryFn: () => api<Study>('/studies/' + id) })
+  if (study.data?.encounter_id) {
+    if (me.roles.includes('DOCTOR')) {
+      return <Navigate to={`/doctor/encounters/${study.data.encounter_id}#section-results`} replace />
+    }
+    if (isImagingStaffOnly) {
+      return <Navigate to="/imaging/queue" replace />
+    }
+  }
   const editable = !!study.data && canWriteClinical && ['DRAFT', 'UPLOADING', 'NEED_MORE_DATA'].includes(study.data.status)
   const detailPrefix = me.roles.includes('DOCTOR') ? '/doctor' : '/staff'
   return <>

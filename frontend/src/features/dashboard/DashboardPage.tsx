@@ -206,9 +206,10 @@ export function DashboardPage() {
   const cards =
     role === 'doctor'
       ? [
-          [t('cards.readyForReview'), 'READY_FOR_REVIEW'],
-          [t('cards.reviewInProgress'), 'DOCTOR_REVIEWING'],
-          [t('cards.reviewed'), 'REVIEWED'],
+          ['Ca chờ khám lâm sàng mới', 'WAITING_CONSULTATION'],
+          ['Ca đang chờ kết quả CLS', 'WAITING_DIAGNOSTICS'],
+          ['Đã có CLS · Chờ đọc phim & Kết luận', 'WAITING_RECONSULTATION'],
+          ['Ca đã chốt chẩn đoán', 'DIAGNOSED'],
         ]
       : [
           [t('cards.myStudies'), ''],
@@ -222,9 +223,11 @@ export function DashboardPage() {
         api<Page<Study>>(
           status === 'REPORTS'
             ? '/reports/released?page_size=1'
-            : '/studies?page_size=1' +
-                (role === 'patient' ? '&own=true' : '') +
-                (status ? '&status=' + status : '')
+            : role === 'doctor'
+              ? '/encounters?page_size=1' + (status ? '&status=' + status : '')
+              : '/studies?page_size=1' +
+                  (role === 'patient' ? '&own=true' : '') +
+                  (status ? '&status=' + status : '')
         ),
       refetchInterval: 15000,
     })),
@@ -368,14 +371,24 @@ export function DashboardPage() {
 
       <Stack direction="row" spacing={2} sx={{ pt: 1, flexWrap: 'wrap', gap: 1.5 }}>
         {role === 'doctor' && (
-          <Button
-            variant="contained"
-            component={Link}
-            to="/doctor/worklist"
-            sx={{ fontWeight: 700, borderRadius: 2 }}
-          >
-            {t('openWorklist')}
-          </Button>
+          <>
+            <Button
+              variant="contained"
+              component={Link}
+              to="/doctor/queue"
+              sx={{ fontWeight: 700, borderRadius: 2 }}
+            >
+              Mở Hàng đợi Phòng khám
+            </Button>
+            <Button
+              variant="outlined"
+              component={Link}
+              to="/doctor/worklist"
+              sx={{ fontWeight: 700, borderRadius: 2 }}
+            >
+              Danh sách Hồ sơ Ca khám
+            </Button>
+          </>
         )}
       </Stack>
 

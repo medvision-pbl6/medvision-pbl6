@@ -13,7 +13,7 @@ export interface ImagingInstance {
   view_position: string; body_part_examined: string; ai_compatibility_code: string
   window_center: number; window_width: number; sop_instance_uid: string
 }
-export function DicomPanel({ id, editable }: { id: string; editable: boolean }) {
+export function DicomPanel({ id, editable, onChanged }: { id: string; editable: boolean; onChanged?: () => void }) {
   const { t } = useTranslation('study')
   const { error: translateError } = useWorkflowI18n()
   const cache = useQueryClient()
@@ -21,7 +21,7 @@ export function DicomPanel({ id, editable }: { id: string; editable: boolean }) 
   const [total, setTotal] = useState(0), [page, setPage] = useState(1)
   const images = useQuery({ queryKey: ['imaging', id], queryFn: () => api<{ items: ImagingInstance[] }>('/studies/' + id + '/imaging') })
   const incompatible = images.data?.items.find(row => row.ai_compatibility_code)
-  const refresh = () => { void cache.invalidateQueries({ queryKey: ['imaging', id] }); void cache.invalidateQueries({ queryKey: ['study', id] }); void cache.invalidateQueries({ queryKey: ['timeline', id] }) }
+  const refresh = () => { void cache.invalidateQueries({ queryKey: ['imaging', id] }); void cache.invalidateQueries({ queryKey: ['study', id] }); void cache.invalidateQueries({ queryKey: ['timeline', id] }); onChanged?.() }
   const upload = useMutation({ mutationFn: async (files: File[]) => {
     setOutcomes([]); setTotal(files.length)
     for (const file of files) {

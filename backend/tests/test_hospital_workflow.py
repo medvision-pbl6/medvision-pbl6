@@ -1,5 +1,3 @@
-import re
-
 from fastapi.testclient import TestClient
 
 from tests.conftest import login
@@ -44,8 +42,8 @@ def test_outpatient_flow_returns_results_and_completes_pharmacy(client: TestClie
         "portal_email": "hospital-flow-patient@example.com",
     })
     patient = registration["patient"]
-    assert registration["temporary_password"]
-    assert re.fullmatch(r"[a-z0-9]+\.\d{4}", registration["username"])
+    assert registration["username"] == "TEST-CCCD-001"
+    assert registration["temporary_password"] == "0900000001"
     encounter = post(client, "/encounters", receptionist, {
         "patient_id": patient["id"], "reason_for_visit": "Ho và sốt", "initial_symptoms": "Ho", "priority": "ROUTINE",
     })
@@ -586,3 +584,74 @@ def test_blank_diagnostic_result_value_is_rejected() -> None:
 
     with pytest.raises(ValidationError):
         ResultInput(value="   ", unit="G/L", reference_range="4.0 - 10.0", flag="NORMAL")
+
+
+def test_reception_encounters_date_filter_and_cccd_phone_default_credentials(client: TestClient) -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    admin = login(client, "admin")
+    receptionist = login(client, "receptionist")
+
+    floor = post(client, "/admin/floors", admin, {"code": "REC-D-F1", "name": "Tầng Lễ tân Ngày", "sort_order": 40})
+    clinic = post(client, "/admin/departments", admin, {
+        "code": "REC-D-CL", "name_vi": "Khoa Khám Theo Ngày", "name_en": "Date Clinic", "kind": "CLINICAL",
+    })
+    clinic_room = post(client, "/admin/rooms", admin, {
+        "department_id": clinic["id"], "floor_id": floor["id"], "code": "PK-RD",
+        "name": "Phòng khám Theo Ngày", "room_type": "CONSULTATION",
+    })
+
+    checkin = post(client, "/reception/check-in", receptionist, {
+        "new_patient": {
+            "full_name": "Phạm Văn Tiếp Đón Ngày",
+            "date_of_birth": "1994-09-12",
+            "sex": "MALE",
+            "phone": "0905667788",
+            "citizen_id": "048094112233",
+            "insurance_number": "DN4480941122334",
+        },
+        "reason_for_visit": "Khám tổng quát định kỳ",
+        "initial_symptoms": "Mệt nhẹ buổi chiều",
+        "priority": "ROUTINE",
+        "department_id": clinic["id"],
+        "room_id": clinic_room["id"],
+    })
+    assert checkin["credentials"]["username"] == "048094112233"
+    assert checkin["credentials"]["temporary_password"] == "0905667788"
+
+    # Patient signs in with CCCD as username and Phone as initial password
+    patient_login = client.post("/api/v1/auth/login", json={
+        "email": "048094112233",
+        "password": "0905667788",
+    })
+    assert patient_login.status_code == 200, patient_login.text
+    assert patient_login.json()["user"]["display_name"] == "Phạm Văn Tiếp Đón Ngày"
+
+    today_vn = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date().isoformat()
+    today_list = client.get(
+        f"/api/v1/encounters?from_date={today_vn}&to_date={today_vn}&department_id={clinic['id']}",
+        headers=receptionist,
+    )
+    assert today_list.status_code == 200, today_list.text
+    items = today_list.json()["items"]
+    assert len(items) == 1
+    assert items[0]["id"] == checkin["encounter"]["id"]
+    assert items[0]["department_name"] == "Khoa Khám Theo Ngày"
+    assert items[0]["room_code"] == "PK-RD"
+    assert items[0]["ticket_number"] == checkin["ticket"]["ticket_number"]
+    assert "citizen_id" not in items[0]
+
+    past_list = client.get(
+        f"/api/v1/encounters?from_date=2020-01-01&to_date=2020-01-01&department_id={clinic['id']}",
+        headers=receptionist,
+    )
+    assert past_list.status_code == 200
+    assert past_list.json()["total"] == 0
+
+    bad_range = client.get(
+        "/api/v1/encounters?from_date=2026-11-27&to_date=2026-11-20",
+        headers=receptionist,
+    )
+    assert bad_range.status_code == 422
+    assert bad_range.json()["error"]["code"] == "INVALID_DATE_RANGE"

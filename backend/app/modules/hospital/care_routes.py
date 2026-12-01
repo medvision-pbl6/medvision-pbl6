@@ -116,8 +116,21 @@ async def ensure_diagnostic_item_access(db: Db, item: DiagnosticOrderItem, actor
     return service
 
 
-async def verify_diagnostic_item(db: Db, item: DiagnosticOrderItem, actor_id: UUID, request: Request | None = None) -> None:
+async def verify_diagnostic_item(
+    db: Db,
+    item: DiagnosticOrderItem,
+    actor_id: UUID,
+    request: Request | None = None,
+    verifier_name: str = "",
+) -> None:
     item.status = "VERIFIED"; item.verified_by = actor_id; item.verified_at = utcnow()
+    if verifier_name:
+        item.verified_by_name = verifier_name
+    if item.received_by is None:
+        item.received_by = actor_id
+        item.received_at = utcnow()
+        if verifier_name:
+            item.received_by_name = verifier_name
     ticket = await db.scalar(select(QueueTicket).where(
         QueueTicket.diagnostic_order_item_id == item.id,
         QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"])).with_for_update())
@@ -241,6 +254,7 @@ async def place_diagnostic_order(
     }
 
     order = DiagnosticOrder(encounter_id=encounter.id, ordered_by=actor.id,
+                            ordered_by_name=actor.display_name,
                             reason=payload.reason, status="ORDERED")
     db.add(order); await db.flush()
     items = []
@@ -326,6 +340,9 @@ async def start_diagnostic(item_id: UUID, request: Request, db: Db, actor: Resul
         transition_ticket(db, ticket, "IN_SERVICE", actor.id, request)
         ticket.service_started_at = utcnow()
     item.status = "IN_PROGRESS"; order.status = "IN_PROGRESS"
+    item.received_by = actor.id
+    item.received_by_name = actor.display_name
+    item.received_at = utcnow()
     record(db, actor.id, "diagnostic_item.start", "diagnostic_order_item", item.id, request=request)
     await db.commit()
     return serialize(item)
@@ -341,12 +358,14 @@ async def complete_result(item_id: UUID, payload: ResultInput, request: Request,
     existing = await db.scalar(select(DiagnosticResult).where(DiagnosticResult.order_item_id == item.id))
     if existing:
         raise DomainError("RESULT_ALREADY_EXISTS", "Diagnostic result already exists", 409)
+    signer = payload.signer_name.strip() or actor.display_name
     result = DiagnosticResult(order_item_id=item.id, entered_by=actor.id,
+                              entered_by_name=signer,
                               unit=payload.unit or service.unit,
                               reference_range=payload.reference_range or service.reference_range,
                               value=payload.value, flag=payload.flag, notes=payload.notes)
     db.add(result); await db.flush()
-    await verify_diagnostic_item(db, item, actor.id, request=request)
+    await verify_diagnostic_item(db, item, actor.id, request=request, verifier_name=signer)
     record(db, actor.id, "diagnostic_item.verify", "diagnostic_result", result.id, request=request)
     await db.commit()
     return serialize(result)
@@ -422,20 +441,32 @@ async def create_imaging_study(item_id: UUID, request: Request, db: Db,
     existing = await db.scalar(select(Study).where(Study.diagnostic_order_item_id == item.id))
     if existing:
         return serialize(existing)
+    if item.received_by is None:
+        item.received_by = actor.id
+        item.received_by_name = actor.display_name
+        item.received_at = utcnow()
     study = Study(code="S-" + uuid4().hex[:12].upper(), patient_id=encounter.patient_id,
                   encounter_id=encounter.id, diagnostic_order_item_id=item.id,
-                  created_by=actor.id, description=service.name_vi,
-                  modality="DX", priority=item.priority, status="DRAFT")
+                  created_by=actor.id,
+                  performed_by=actor.id, performed_by_name=actor.display_name, performed_at=utcnow(),
+                  description=service.name_vi,
+                  modality="CT" if service.code == "CHEST_CT" else "DX",
+                  priority=item.priority, status="DRAFT")
     db.add(study); await db.flush()
     from app.modules.clinical.models import ClinicalInformation
     existing_clinical = await db.scalar(select(ClinicalInformation).where(ClinicalInformation.study_id == study.id))
     chief = (encounter.reason_for_visit or order.reason or "").strip()
+    history_parts = [part for part in [encounter.initial_symptoms, encounter.physical_examination] if part]
+    note_parts = [part for part in [
+        f"Sinh hiệu: {encounter.vital_signs}" if encounter.vital_signs else "",
+        encounter.initial_notes,
+    ] if part]
     if existing_clinical is None and chief:
         db.add(ClinicalInformation(
             study_id=study.id,
             chief_complaint=chief,
-            history=encounter.initial_symptoms or "",
-            notes=item.notes or encounter.initial_notes or "",
+            history="\n".join(history_parts),
+            notes=item.notes or "\n".join(note_parts),
             updated_by=actor.id,
         ))
     db.add(StudyEvent(study_id=study.id, actor_id=actor.id, from_state="", to_state="DRAFT", reason="Created from imaging order"))
@@ -563,7 +594,8 @@ async def pay_invoice(invoice_id: UUID, payload: PaymentInput, request: Request,
         QueueTicket.status.in_(["WAITING", "CALLED", "IN_SERVICE"])).with_for_update())
     if active_billing_ticket and active_billing_ticket.status != "IN_SERVICE":
         raise DomainError("PAYMENT_NOT_STARTED", "Call and start payment before confirming", 409)
-    invoice.paid_amount = payload.amount; invoice.status = "PAID"; invoice.paid_at = utcnow(); invoice.cashier_id = actor.id
+    invoice.paid_amount = payload.amount; invoice.status = "PAID"; invoice.paid_at = utcnow()
+    invoice.cashier_id = actor.id; invoice.cashier_name = actor.display_name
     invoice.payment_method = payload.payment_method; invoice.payment_reference = payload.reference
     invoice.payment_note = payload.note
     transition_encounter(db, encounter, "PAID", actor.id, request=request)
@@ -651,7 +683,7 @@ async def update_dispense(dispense_id: UUID, target: str, request: Request,
     target = target.upper()
     if target not in transitions.get(dispense.status, set()):
         raise DomainError("INVALID_PHARMACY_TRANSITION", "Invalid pharmacy status transition", 409)
-    dispense.status = target; dispense.pharmacist_id = actor.id
+    dispense.status = target; dispense.pharmacist_id = actor.id; dispense.pharmacist_name = actor.display_name
     prescription = await get_row(db, Prescription, dispense.prescription_id)
     encounter = await get_row(db, Encounter, prescription.encounter_id, lock=True)
     if target == "READY":
@@ -724,7 +756,7 @@ async def request_admission(encounter_id: UUID, payload: AdmissionInput, request
         raise DomainError("INVALID_ADMISSION_STATE", "Admission cannot be requested from this state", 409)
     await get_row(db, Department, payload.department_id)
     row = Admission(encounter_id=encounter.id, department_id=payload.department_id,
-                    requested_by=actor.id, reason=payload.reason)
+                    requested_by=actor.id, requested_by_name=actor.display_name, reason=payload.reason)
     db.add(row); await db.flush()
     await close_consultation_tickets(db, encounter.id, actor.id, request=request)
     transition_encounter(db, encounter, "ADMISSION_REQUESTED", actor.id, request=request)
@@ -748,6 +780,14 @@ async def assign_bed(admission_id: UUID, payload: BedAssignmentInput, request: R
         raise DomainError("BED_DEPARTMENT_MISMATCH", "Bed is outside the admission department", 422)
     encounter = await get_row(db, Encounter, admission.encounter_id, lock=True)
     bed.status = "OCCUPIED"; admission.bed_id = bed.id; admission.status = "ADMITTED"
+    admission.admitted_by = actor.id
+    admission.admitted_by_name = payload.signer_name.strip() or actor.display_name
+    admission.admitted_at = utcnow()
+    admission.guardian_name = payload.guardian_name.strip()
+    admission.guardian_phone = payload.guardian_phone.strip()
+    admission.care_level = payload.care_level
+    admission.expected_days = payload.expected_days
+    admission.admission_notes = payload.admission_notes.strip()
     transition_encounter(db, encounter, "ADMITTED", actor.id, request=request)
     db.add(Notification(patient_id=encounter.patient_id, encounter_id=encounter.id,
                         type="ADMISSION_ASSIGNED", title="Đã xếp giường", message=f"Giường {bed.code}, phòng {room.name}"))
