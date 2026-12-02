@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Alert, Button, MenuItem, Paper, Stack, TextField } from '@mui/material'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../services/api/client'
 import type { Page, Patient, Study } from '../../services/api/types'
 import { PageTitle, QueryState } from '../../components/common/QueryState'
@@ -19,6 +19,17 @@ export function NewStudyPage() {
   const create = useMutation({ mutationFn: () => api<Study>('/studies', { method: 'POST', body: JSON.stringify(form) }),
     onSuccess: study => navigate('/staff/studies/' + study.id + '/setup') })
   return <><PageTitle title={t('new.title')} subtitle={t('new.subtitle')} />
+    <Alert
+      severity="info"
+      sx={{ mb: 2.5, maxWidth: 720, borderRadius: 2.5 }}
+      action={
+        <Button component={Link} to="/imaging/queue" size="small" color="inherit" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
+          Mở Hàng đợi CĐHA
+        </Button>
+      }
+    >
+      Lưu ý: Với ca chụp theo chỉ định bác sĩ từ lượt khám V3, KTV Chẩn đoán hình ảnh hãy tiếp nhận & tải ảnh DICOM trực tiếp tại <b>Hàng đợi CĐHA</b>. Biểu mẫu bên dưới dành cho ca chụp độc lập (legacy).
+    </Alert>
     <Paper variant="outlined" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 720, borderRadius: 3 }}><form onSubmit={e => { e.preventDefault(); create.mutate() }}><Stack spacing={3}>
       <TextField label={t('new.searchPatient')} value={search} onChange={e => setSearch(e.target.value)} helperText={t('new.searchHelper')} />
       <QueryState pending={patients.isPending} error={patients.error || selected.error} retry={patients.refetch} />

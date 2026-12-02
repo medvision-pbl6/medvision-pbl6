@@ -3,6 +3,7 @@ import { Alert, Box, Button, Chip, Divider, MenuItem, Paper, Stack, TextField, T
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../services/api/client'
 import { QueryState } from '../../components/common/QueryState'
+import { useToast } from '../../components/common/ToastProvider'
 import type { AIData, Finding } from './AnalysisPanel'
 import { useTranslation } from 'react-i18next'
 import { useWorkflowI18n } from '../../utils/workflowI18n'
@@ -67,7 +68,7 @@ function FindingReview({ finding, id, latest, onSaved }: { finding: Finding; id:
         variant={latest ? 'outlined' : 'contained'}
         disabled={save.isPending || (action !== 'ACCEPT' && !reason.trim()) || (action === 'EDIT' && !correction.trim())}
         onClick={() => save.mutate()}
-        sx={{ height: 40, whiteSpace: 'nowrap' }}
+        sx={{ minHeight: 44, whiteSpace: 'nowrap' }}
       >
         {t('review.recordAction')}
       </Button>
@@ -85,6 +86,7 @@ export function ReviewPanel({ id, status, doctorId }: { id: string; status: stri
   const { t } = useTranslation('study')
   const { action: actionLabel } = useWorkflowI18n()
   const cache = useQueryClient()
+  const toast = useToast()
   const [addition, setAddition] = useState('')
   const [reason, setReason] = useState('')
   const review = useQuery({ queryKey: ['review', id], queryFn: () => api<ReviewData>('/studies/' + id + '/review') })
@@ -113,7 +115,10 @@ export function ReviewPanel({ id, status, doctorId }: { id: string; status: stri
         })
       }
     },
-    onSuccess: refresh,
+    onSuccess: () => {
+      refresh()
+      toast.success('Đã chấp nhận nhanh các nhãn AI còn lại.')
+    },
   })
 
   const completeReview = useMutation({
@@ -134,7 +139,10 @@ export function ReviewPanel({ id, status, doctorId }: { id: string; status: stri
       }
       return api('/studies/' + id + '/review/complete', { method: 'POST' })
     },
-    onSuccess: refresh,
+    onSuccess: () => {
+      refresh()
+      toast.success('Đã hoàn tất thẩm định bác sĩ (Review). Bạn có thể soạn & ký phát hành báo cáo.')
+    },
   })
 
   const active = status === 'DOCTOR_REVIEWING' && review.data?.review?.doctor_id === doctorId

@@ -27,6 +27,7 @@ import { DiagnosticOrderBuilder } from './DiagnosticOrderBuilder'
 import { PrescriptionEditor } from './PrescriptionEditor'
 import { workflowLabel } from './labels'
 import { QueryState } from '../../components/common/QueryState'
+import { useToast } from '../../components/common/ToastProvider'
 import { useTranslation } from 'react-i18next'
 import {
   IconActivity,
@@ -45,6 +46,7 @@ export function DoctorEncounterPage() {
   const me = useOutletContext<CurrentUser>()
   const location = useLocation()
   const cache = useQueryClient()
+  const toast = useToast()
   const { i18n } = useTranslation()
 
   // State: Tab selection
@@ -122,10 +124,26 @@ export function DoctorEncounterPage() {
 
   // Mutation
   const mutation = useMutation({
-    mutationFn: ({ path, method = 'POST', body }: { path: string; method?: string; body: object }) =>
+    mutationFn: ({ path, method = 'POST', body }: { path: string; method?: string; body: object; successMessage?: string }) =>
       api(path, { method, body: JSON.stringify(body) }),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       void cache.invalidateQueries({ queryKey: ['encounter', id] })
+      const msg =
+        vars.successMessage ||
+        (vars.path.includes('/clinical')
+          ? 'Đã lưu thông tin khám lâm sàng.'
+          : vars.path.includes('/orders')
+            ? 'Đã gửi chỉ định cận lâm sàng.'
+            : vars.path.includes('/diagnoses')
+              ? 'Đã lưu chẩn đoán lâm sàng.'
+              : vars.path.includes('/treatment')
+                ? 'Đã lưu đơn thuốc & chuyển quầy thanh toán.'
+                : vars.path.includes('/admission')
+                  ? 'Đã gửi yêu cầu nhập viện nội trú.'
+                  : vars.path.includes('/start')
+                    ? 'Đã nhận ca và bắt đầu phiên khám.'
+                    : 'Đã lưu cập nhật ca khám thành công.')
+      toast.success(msg)
     },
   })
 
@@ -162,6 +180,37 @@ export function DoctorEncounterPage() {
       return () => window.clearTimeout(timer)
     }
   }, [encounter.data, location.hash])
+
+  // Sync sticky tab indicator while doctor scrolls through sections
+  useEffect(() => {
+    if (!encounter.data || typeof IntersectionObserver === 'undefined') return
+    const sectionIds = [
+      'section-context',
+      'section-clinical',
+      'section-orders',
+      'section-results',
+      'section-diagnosis',
+      'section-prescription',
+      'section-admission',
+    ]
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
+        if (visible?.target?.id) {
+          const idx = sectionIds.indexOf(visible.target.id)
+          if (idx >= 0) setCurrentTab(idx)
+        }
+      },
+      { rootMargin: '-140px 0px -55% 0px', threshold: [0.1, 0.35] },
+    )
+    for (const sid of sectionIds) {
+      const el = document.getElementById(sid)
+      if (el) observer.observe(el)
+    }
+    return () => observer.disconnect()
+  }, [encounter.data])
 
   if (encounter.isPending) {
     return (
@@ -325,6 +374,35 @@ export function DoctorEncounterPage() {
             {errorMessage}
           </Alert>
         )}
+
+        {/* 5-Stage Clinical Progress Checklist */}
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ mt: 2, pt: 1.75, borderTop: '1px dashed', borderColor: 'divider', flexWrap: 'wrap', alignItems: 'center' }}
+        >
+          <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700, mr: 0.5 }}>
+            Tiến trình ca khám:
+          </Typography>
+          {[
+            { label: '1. Lâm sàng', done: Boolean(row.initial_symptoms || row.physical_examination) },
+            { label: `2. CLS (${verifiedCount}/${diagnosticItems.length})`, done: diagnosticItems.length > 0 && verifiedCount === diagnosticItems.length },
+            { label: '3. Chẩn đoán', done: (row.diagnoses?.length || 0) > 0 },
+            { label: '4. Đơn thuốc / Nội trú', done: Boolean(row.prescription || row.admission) },
+            { label: '5. Hoàn tất', done: ['WAITING_PAYMENT', 'PAID', 'PHARMACY_WAITING', 'DISPENSED', 'ADMITTED', 'COMPLETED'].includes(row.status) },
+          ].map((milestone) => (
+            <Chip
+              key={milestone.label}
+              size="small"
+              icon={milestone.done ? <IconCheck sx={{ fontSize: 14 }} /> : undefined}
+              color={milestone.done ? 'success' : 'default'}
+              variant={milestone.done ? 'filled' : 'outlined'}
+              label={milestone.label}
+              sx={{ fontWeight: 600 }}
+            />
+          ))}
+        </Stack>
 
         {!activeConsultation && ['WAITING_CONSULTATION', 'WAITING_RECONSULTATION'].includes(row.status) && (() => {
           const openTicket = (row.tickets || []).find(

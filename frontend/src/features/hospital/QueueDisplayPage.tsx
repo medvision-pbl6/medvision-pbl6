@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Box, Card, CardContent, Chip, Stack, Typography } from '@mui/material'
+import { Alert, Box, Card, CardContent, Chip, Stack, Typography } from '@mui/material'
 import { useParams } from 'react-router-dom'
 import { api } from '../../services/api/client'
 import { PulseDot } from '../../components/common/LivingMotion'
@@ -17,6 +18,13 @@ type Display = {
 
 export function QueueDisplayPage() {
   const { roomId = '' } = useParams()
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   const query = useQuery({
     queryKey: ['public-queue', roomId],
     queryFn: () => api<Display>('/queue-display/' + roomId),
@@ -54,11 +62,26 @@ export function QueueDisplayPage() {
               <IconHospital sx={{ fontSize: 20 }} />
             </Box>
             <Chip
-              icon={<PulseDot color="#059669" ping />}
-              label={`Đang chờ: ${query.data?.waiting_count ?? 0} lượt`}
+              icon={<PulseDot color={query.isError ? '#DC2626' : '#059669'} ping={!query.isError} />}
+              label={query.isError ? 'Đang kết nối lại máy chủ…' : `Đang chờ: ${query.data?.waiting_count ?? 0} lượt`}
               sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', fontWeight: 700 }}
             />
+            <Chip
+              label={now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+              sx={{
+                bgcolor: 'background.paper',
+                border: '1px solid',
+                borderColor: 'divider',
+                fontWeight: 800,
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            />
           </Stack>
+          {query.isError && (
+            <Alert severity="warning" sx={{ mt: 1, borderRadius: 2 }}>
+              Mất kết nối tạm thời tới máy chủ gọi số. Màn hình sẽ tự động đồng bộ lại khi có mạng.
+            </Alert>
+          )}
           <Typography variant="h2" component="h1" sx={{ fontWeight: 800, color: 'primary.dark', mt: 1 }}>
             {query.data?.room || 'Phòng khám'}
           </Typography>

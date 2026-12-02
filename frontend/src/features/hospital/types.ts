@@ -130,5 +130,38 @@ export interface DiagnosticItem {
   study?: { id: string; code: string; status: string; performed_by_name?: string } | null
   result?: { value: string; unit: string; reference_range: string; flag: string; notes: string; entered_by_name?: string } | null
 }
-export interface Invoice { id: string; encounter_code: string; patient_name: string; total: string; paid_amount: string; outstanding_amount?: string; status: string; items?: Array<{ id: string; description: string; quantity: number; unit_price: string; amount?: string }>; location?: { room: string; room_id: string; ticket_number: string; ticket_id: string; ticket_status: string } | null }
-export interface Dispense { id: string; encounter_code: string; patient_name: string; status: string; items: Array<{ id: string; medication: string; strength: string; dose: string; frequency: string; duration: string; quantity: number; dispensed: boolean }> }
+export interface Invoice {
+  id: string
+  encounter_code: string
+  patient_name: string
+  total: string
+  paid_amount: string
+  outstanding_amount?: string
+  status: string
+  payment_method?: string
+  payment_reference?: string
+  payment_note?: string
+  cashier_name?: string
+  paid_at?: string | null
+  items?: Array<{ id: string; description: string; quantity: number; unit_price: string; amount?: string }>
+  location?: { room: string; room_id: string; ticket_number: string; ticket_id: string; ticket_status: string } | null
+}
+export interface Dispense {
+  id: string
+  encounter_code: string
+  patient_name: string
+  status: string
+  pharmacist_name?: string
+  dispensed_at?: string | null
+  items: Array<{
+    id: string
+    medication: string
+    strength: string
+    dose: string
+    frequency: string
+    duration: string
+    quantity: number
+    instructions?: string
+    dispensed: boolean
+  }>
+}

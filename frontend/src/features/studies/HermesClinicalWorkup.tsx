@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { api } from '../../services/api/client'
+import { ConfirmDialog } from '../../components/common/ConfirmDialog'
+import { useToast } from '../../components/common/ToastProvider'
 
 interface ClinicalWorkupTest {
   id: string
@@ -30,7 +32,9 @@ interface WorkupView {
 export function HermesClinicalWorkup({ studyId }: { studyId: string }) {
   const { t } = useTranslation('study')
   const cache = useQueryClient()
+  const toast = useToast()
   const [selected, setSelected] = useState<string[]>([])
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const query = useQuery({
     queryKey: ['hermes-clinical-workup', studyId],
     queryFn: () => api<WorkupView>('/studies/' + studyId + '/hermes-workup'),
@@ -44,6 +48,8 @@ export function HermesClinicalWorkup({ studyId }: { studyId: string }) {
       body: JSON.stringify({ assessment_id: workup?.assessment_id, service_codes: selected }),
     }),
     onSuccess: () => {
+      setConfirmOpen(false)
+      toast.success('Đã phê duyệt và tạo chỉ định cận lâm sàng.')
       for (const key of ['hermes-clinical-workup', 'study', 'timeline']) {
         void cache.invalidateQueries({ queryKey: [key, studyId] })
       }
@@ -61,7 +67,7 @@ export function HermesClinicalWorkup({ studyId }: { studyId: string }) {
             event.target.checked ? [...current, item.service_code] : current.filter(code => code !== item.service_code))} />}
           label={`${item.service_code} — ${item.reason}`} />)}
         <Button variant="contained" sx={{ alignSelf: 'flex-start' }} disabled={!selected.length || approve.isPending}
-          onClick={() => { if (window.confirm(t('analysis.clinicalWorkupConfirm'))) approve.mutate() }}>
+          onClick={() => setConfirmOpen(true)}>
           {t('analysis.clinicalWorkupApprove')}
         </Button>
       </>}
@@ -74,5 +80,16 @@ export function HermesClinicalWorkup({ studyId }: { studyId: string }) {
       </>}
       <Typography variant="caption">{t('analysis.clinicalWorkupGate')}: {query.data?.reassessment_gate}</Typography>
     </Stack>
+    <ConfirmDialog
+      open={confirmOpen}
+      title={t('analysis.clinicalWorkupApprove')}
+      confirmLabel={t('analysis.clinicalWorkupApprove')}
+      pending={approve.isPending}
+      error={approve.error}
+      onClose={() => setConfirmOpen(false)}
+      onConfirm={() => approve.mutate()}
+    >
+      <Typography>{t('analysis.clinicalWorkupConfirm')}</Typography>
+    </ConfirmDialog>
   </Paper>
 }

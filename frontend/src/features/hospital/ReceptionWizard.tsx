@@ -34,6 +34,7 @@ import {
 } from '../../utils/vnMedicalValidation'
 import { Department, Encounter } from './types'
 import { ReceptionEncountersPanel } from './ReceptionEncountersPanel'
+import { useToast } from '../../components/common/ToastProvider'
 
 const steps = [
   'Tìm bệnh nhân',
@@ -93,6 +94,7 @@ const initial: Draft = {
 
 export function ReceptionWizard() {
   const cache = useQueryClient()
+  const toast = useToast()
   const [step, setStep] = useState(0)
   const [queryText, setQueryText] = useState('')
   const [selected, setSelected] = useState<Patient | null>(null)
@@ -283,6 +285,36 @@ export function ReceptionWizard() {
           </Typography>
           Ca khám <b>{result.encounter.code}</b> · Số thứ tự <b>{result.ticket.ticket_number}</b>
         </Alert>
+        <Card
+          variant="outlined"
+          sx={{
+            maxWidth: 520,
+            borderStyle: 'dashed',
+            borderColor: 'primary.main',
+            bgcolor: 'background.paper',
+          }}
+        >
+          <CardContent>
+            <Stack spacing={1}>
+              <Typography variant="overline" color="primary.main" sx={{ fontWeight: 800 }}>
+                PHIẾU SỐ THỨ TỰ KHÁM BỆNH · MEDVISION
+              </Typography>
+              <Typography variant="h3" sx={{ fontWeight: 800, color: 'primary.dark', fontVariantNumeric: 'tabular-nums' }}>
+                {result.ticket.ticket_number}
+              </Typography>
+              <Typography variant="body2">
+                <b>Bệnh nhân:</b> {selected?.full_name || draft.full_name} · <b>Mã ca:</b> {result.encounter.code}
+              </Typography>
+              <Typography variant="body2">
+                <b>Phòng khám:</b> {departments.data?.find((d) => d.id === draft.department_id)?.name_vi} ·{' '}
+                {rooms.find((room) => room.id === draft.room_id)?.name}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                Thời gian tiếp đón: {new Date().toLocaleString('vi-VN')}
+              </Typography>
+            </Stack>
+          </CardContent>
+        </Card>
         {credentials && (
           <Alert severity="warning">
             <b>Thông tin tài khoản Cổng Bệnh nhân vừa tạo</b>
@@ -294,21 +326,31 @@ export function ReceptionWizard() {
             Bệnh nhân đăng nhập bằng Số CCCD và Số điện thoại, sau đó đổi sang mật khẩu cá nhân ở lần đăng nhập đầu tiên.
           </Alert>
         )}
-        <Button
-          variant="contained"
-          sx={{ alignSelf: 'flex-start' }}
-          onClick={() => {
-            setResult(null)
-            setCredentials(null)
-            setSelected(null)
-            setNewPatient(false)
-            setConfirmed(false)
-            setDraft(initial)
-            setStep(0)
-          }}
-        >
-          Tiếp nhận bệnh nhân khác
-        </Button>
+        <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+          <Button
+            variant="outlined"
+            onClick={() => {
+              window.print()
+              toast.info('Đã mở hộp thoại in phiếu số thứ tự.')
+            }}
+          >
+            In phiếu số thứ tự
+          </Button>
+          <Button
+            variant="contained"
+            onClick={() => {
+              setResult(null)
+              setCredentials(null)
+              setSelected(null)
+              setNewPatient(false)
+              setConfirmed(false)
+              setDraft(initial)
+              setStep(0)
+            }}
+          >
+            Tiếp nhận bệnh nhân khác
+          </Button>
+        </Stack>
 
         <ReceptionEncountersPanel departments={consultationDepartments} />
       </Stack>
@@ -472,16 +514,26 @@ export function ReceptionWizard() {
                     </Button>
                   ))}
                 </Stack>
-                <Button
-                  variant={newPatient && !selected ? 'contained' : 'outlined'}
-                  sx={{ alignSelf: 'flex-start' }}
-                  onClick={() => {
-                    setSelected(null)
-                    setNewPatient(true)
-                  }}
-                >
-                  Đây là bệnh nhân mới
-                </Button>
+                <Stack direction="row" spacing={1.5} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Button
+                    variant={newPatient && !selected ? 'contained' : 'outlined'}
+                    onClick={() => {
+                      setSelected(null)
+                      setNewPatient(true)
+                    }}
+                  >
+                    Đây là bệnh nhân mới
+                  </Button>
+                  {selected && (
+                    <Button
+                      variant="contained"
+                      color="success"
+                      onClick={() => setStep(3)}
+                    >
+                      Tiếp nhận nhanh ca tái khám (bỏ qua bước nhập lại hồ sơ) →
+                    </Button>
+                  )}
+                </Stack>
               </>
             )}
 

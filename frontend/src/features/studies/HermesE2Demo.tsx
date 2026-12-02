@@ -3,6 +3,8 @@ import { Alert, Box, Button, Checkbox, Chip, Divider, MenuItem, Paper, Stack, St
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { api } from '../../services/api/client'
+import { ConfirmDialog } from '../../components/common/ConfirmDialog'
+import { useToast } from '../../components/common/ToastProvider'
 
 interface DemoAvailability {
   available: boolean
@@ -79,8 +81,10 @@ export function HermesE2Demo({
 }) {
   const { t } = useTranslation('study')
   const cache = useQueryClient()
+  const toast = useToast()
   const [selected, setSelected] = useState<string[]>([])
   const [resultCodes, setResultCodes] = useState<Record<string, string>>({})
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [runIdempotencyKey, setRunIdempotencyKey] = useState(() => crypto.randomUUID())
   const [reassessIdempotencyKey, setReassessIdempotencyKey] = useState(() => crypto.randomUUID())
   const available = useQuery({
@@ -94,9 +98,10 @@ export function HermesE2Demo({
       method: 'POST',
       body: JSON.stringify({ idempotency_key: runIdempotencyKey }),
     }),
-    onSuccess: () => {
+    onSuccess: (data) => {
       setRunIdempotencyKey(crypto.randomUUID())
       void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] })
+      if (data.status === 'VERIFIED') toast.success('Đã hoàn tất phân tích Hermes Lượt 1.')
     },
   })
   const workup = useQuery({
@@ -108,21 +113,28 @@ export function HermesE2Demo({
     mutationFn: () => api('/studies/' + studyId + '/hermes-demo/workup/approve', {
       method: 'POST', body: JSON.stringify({ codes: selected }),
     }),
-    onSuccess: () => void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] }),
+    onSuccess: () => {
+      void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] })
+      toast.success('Đã phê duyệt đề xuất cận lâm sàng.')
+    },
   })
   const submitResult = useMutation({
     mutationFn: (code: string) => api('/studies/' + studyId + '/hermes-demo/workup/results', {
       method: 'POST', body: JSON.stringify({ code, result: resultCodes[code] }),
     }),
-    onSuccess: () => void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] }),
+    onSuccess: () => {
+      void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] })
+      toast.success('Đã ghi nhận kết quả cận lâm sàng cho Lượt 2.')
+    },
   })
   const reassess = useMutation({
     mutationFn: () => api<DemoResult>('/studies/' + studyId + '/hermes-demo/workup/reassess', {
       method: 'POST', body: JSON.stringify({ idempotency_key: reassessIdempotencyKey }),
     }),
-    onSuccess: () => {
+    onSuccess: (data) => {
       setReassessIdempotencyKey(crypto.randomUUID())
       void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] })
+      if (data.status === 'VERIFIED') toast.success('Đã hoàn tất chẩn đoán củng cố Hermes Lượt 2.')
     },
   })
   const reset = useMutation({
@@ -130,6 +142,7 @@ export function HermesE2Demo({
       method: 'POST',
     }),
     onSuccess: () => {
+      setResetConfirmOpen(false)
       setSelected([])
       setResultCodes({})
       setRunIdempotencyKey(crypto.randomUUID())
@@ -140,6 +153,7 @@ export function HermesE2Demo({
       reassess.reset()
       void cache.invalidateQueries({ queryKey: ['hermes-e2-workup', studyId] })
       void cache.invalidateQueries({ queryKey: ['hermes-e2-demo', studyId] })
+      toast.info('Đã đặt lại phiên phân tích Hermes.')
     },
   })
   const state = workup.data?.workup
@@ -153,7 +167,7 @@ export function HermesE2Demo({
         <Box>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
             <Typography variant="h6">{t('analysis.hermesTitle')} · {t('analysis.e2DemoTitle')}</Typography>
-            <Chip size="small" color="primary" variant="outlined" label="gpt-6.1-sol" />
+            <Chip size="small" color="primary" variant="outlined" label={available.data.model_version || 'Hermes'} />
             {state ? (
               <Chip
                 size="small"
@@ -178,14 +192,14 @@ export function HermesE2Demo({
         </Box>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexShrink: 0 }}>
           {!state && (
-            <Button variant="contained" disabled={run.isPending} onClick={() => {
-              if (window.confirm(t('analysis.e2DemoConfirm'))) run.mutate()
-            }}>{run.isPending ? t('analysis.e2DemoRunning') : t('analysis.e2DemoRun')}</Button>
+            <Button variant="contained" disabled={run.isPending} onClick={() => run.mutate()}>
+              {run.isPending ? t('analysis.e2DemoRunning') : t('analysis.e2DemoRun')}
+            </Button>
           )}
           {state && (
-            <Button variant="outlined" color="inherit" size="small" disabled={reset.isPending} onClick={() => {
-              if (window.confirm(t('analysis.workupResetConfirm'))) reset.mutate()
-            }}>{t('analysis.workupReset')}</Button>
+            <Button variant="outlined" color="inherit" size="small" disabled={reset.isPending} onClick={() => setResetConfirmOpen(true)}>
+              {t('analysis.workupReset')}
+            </Button>
           )}
         </Stack>
       </Stack>
@@ -279,7 +293,7 @@ export function HermesE2Demo({
             {state.requests.length > 0 && (
               <Button variant="contained"
                 disabled={!selected.length || approve.isPending} sx={{ alignSelf: 'flex-start', mt: 1 }}
-                onClick={() => { if (window.confirm(t('analysis.workupApproveConfirm'))) approve.mutate() }}>
+                onClick={() => approve.mutate()}>
                 {t('analysis.workupApprove')} ({selected.length})
               </Button>
             )}
@@ -316,7 +330,7 @@ export function HermesE2Demo({
                       <MenuItem value={code} key={code}>{RESULT_LABELS[code]}</MenuItem>)}
                   </TextField>
                   <Button variant="contained" disabled={!resultCodes[item.code] || submitResult.isPending}
-                    onClick={() => { if (window.confirm(t('analysis.workupResultConfirm'))) submitResult.mutate(item.code) }}>
+                    onClick={() => submitResult.mutate(item.code)}>
                     {t('analysis.workupRecordResult')}
                   </Button>
                 </Stack>
@@ -349,9 +363,9 @@ export function HermesE2Demo({
               3. Sẵn sàng tổng hợp đa bằng chứng (X-quang + Cận lâm sàng)
             </Typography>
             <Button variant="contained" color="primary" disabled={reassess.isPending}
-              sx={{ alignSelf: 'flex-start' }} onClick={() => {
-                if (window.confirm(t('analysis.workupReassessConfirm'))) reassess.mutate()
-              }}>{reassess.isPending ? t('analysis.e2DemoRunning') : t('analysis.workupReassess')}</Button>
+              sx={{ alignSelf: 'flex-start' }} onClick={() => reassess.mutate()}>
+              {reassess.isPending ? t('analysis.e2DemoRunning') : t('analysis.workupReassess')}
+            </Button>
           </Stack>
         )}
 
@@ -406,6 +420,18 @@ export function HermesE2Demo({
           </Stack>
         </>
       )}
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        title={t('analysis.workupReset')}
+        confirmLabel={t('analysis.workupReset')}
+        confirmColor="warning"
+        pending={reset.isPending}
+        error={reset.error}
+        onClose={() => setResetConfirmOpen(false)}
+        onConfirm={() => reset.mutate()}
+      >
+        <Typography>{t('analysis.workupResetConfirm')}</Typography>
+      </ConfirmDialog>
     </Stack>
   </Paper>
 }

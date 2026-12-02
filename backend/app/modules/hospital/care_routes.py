@@ -531,11 +531,18 @@ async def treatment_plan(encounter_id: UUID, payload: TreatmentInput, request: R
 
 
 @router.get("/billing/queue")
-async def billing_queue(db: Db, actor: Annotated[Actor, Depends(require("billing.read"))]) -> list[dict[str, Any]]:
+async def billing_queue(
+    db: Db,
+    actor: Annotated[Actor, Depends(require("billing.read"))],
+    include_paid: bool = Query(default=False),
+) -> list[dict[str, Any]]:
+    statuses = ["PENDING", "PAID"] if include_paid else ["PENDING"]
     rows = (await db.execute(select(Invoice, Encounter, Patient.full_name)
         .join(Encounter, Encounter.id == Invoice.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
-        .where(Invoice.status == "PENDING").order_by(Invoice.created_at).limit(200))).all()
+        .where(Invoice.status.in_(statuses))
+        .order_by(Invoice.created_at.desc() if include_paid else Invoice.created_at)
+        .limit(200))).all()
     if not rows:
         return []
     enc_ids = [enc.id for _, enc, _ in rows]
@@ -632,13 +639,19 @@ async def pay_invoice(invoice_id: UUID, payload: PaymentInput, request: Request,
 
 
 @router.get("/pharmacy/queue")
-async def pharmacy_queue(db: Db, actor: Annotated[Actor, Depends(require("pharmacy.read"))]) -> list[dict[str, Any]]:
+async def pharmacy_queue(
+    db: Db,
+    actor: Annotated[Actor, Depends(require("pharmacy.read"))],
+    include_dispensed: bool = Query(default=False),
+) -> list[dict[str, Any]]:
+    statuses = ["WAITING", "PREPARING", "READY", "DISPENSED"] if include_dispensed else ["WAITING", "PREPARING", "READY"]
     rows = (await db.execute(select(PharmacyDispense, Prescription, Encounter, Patient.full_name)
         .join(Prescription, Prescription.id == PharmacyDispense.prescription_id)
         .join(Encounter, Encounter.id == Prescription.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
-        .where(PharmacyDispense.status.in_(["WAITING", "PREPARING", "READY"]))
-        .order_by(PharmacyDispense.created_at).limit(200))).all()
+        .where(PharmacyDispense.status.in_(statuses))
+        .order_by(PharmacyDispense.created_at.desc() if include_dispensed else PharmacyDispense.created_at)
+        .limit(200))).all()
     if not rows:
         return []
     presc_ids = [presc.id for _, presc, _, _ in rows]
@@ -715,13 +728,19 @@ async def update_dispense(dispense_id: UUID, target: str, request: Request,
 
 
 @router.get("/admissions/queue")
-async def admissions_queue(db: Db, actor: Annotated[Actor, Depends(require("admissions.read"))]) -> list[dict[str, Any]]:
+async def admissions_queue(
+    db: Db,
+    actor: Annotated[Actor, Depends(require("admissions.read"))],
+    include_discharged: bool = Query(default=False),
+) -> list[dict[str, Any]]:
+    statuses = ["REQUESTED", "BED_ASSIGNMENT", "ADMITTED", "DISCHARGED"] if include_discharged else ["REQUESTED", "BED_ASSIGNMENT", "ADMITTED"]
     rows = (await db.execute(select(Admission, Encounter, Patient.full_name, Department.name_vi)
         .join(Encounter, Encounter.id == Admission.encounter_id)
         .join(Patient, Patient.id == Encounter.patient_id)
         .join(Department, Department.id == Admission.department_id)
-        .where(Admission.status.in_(["REQUESTED", "BED_ASSIGNMENT", "ADMITTED"]))
-        .order_by(Admission.created_at).limit(200))).all()
+        .where(Admission.status.in_(statuses))
+        .order_by(Admission.created_at.desc() if include_discharged else Admission.created_at)
+        .limit(200))).all()
     if not rows:
         return []
     dept_ids = list({adm.department_id for adm, _, _, _ in rows})
@@ -853,5 +872,12 @@ async def patient_visits(db: Db, actor: CurrentActor) -> list[dict[str, Any]]:
     patient = await db.scalar(select(Patient).where(Patient.user_id == actor.id))
     if patient is None:
         raise DomainError("NOT_FOUND", "Patient profile not found", 404)
-    return [serialize(row) for row in await db.scalars(select(Encounter).where(
-        Encounter.patient_id == patient.id).order_by(Encounter.created_at.desc()))]
+    rows = (
+        await db.execute(
+            select(Encounter, Department.name_vi)
+            .outerjoin(Department, Department.id == Encounter.department_id)
+            .where(Encounter.patient_id == patient.id)
+            .order_by(Encounter.created_at.desc())
+        )
+    ).all()
+    return [{**serialize(row), "department_name": dept_name or ""} for row, dept_name in rows]

@@ -1,3 +1,5 @@
+import { localizeApiErrorMessage } from '../../utils/errorMessages'
+
 function resolveApiBaseUrl(): string {
   if (typeof window !== 'undefined') {
     const { hostname, protocol } = window.location
@@ -145,7 +147,9 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null)
-    throw new ApiError(response.status, error?.error?.message || 'Request failed', error?.error?.code || '')
+    const code = error?.error?.code || ''
+    const rawMessage = error?.error?.message || 'Request failed'
+    throw new ApiError(response.status, localizeApiErrorMessage(code, rawMessage), code)
   }
   if (mode === 'binary') return await response.arrayBuffer() as T
   return response.status === 204 ? undefined as T : response.json()
